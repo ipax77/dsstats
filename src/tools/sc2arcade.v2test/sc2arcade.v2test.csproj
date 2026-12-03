@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Share production pacing without bringing database services into this diagnostic. -->
+    <Compile Include="../../server/sc2arcade.crawler/Sc2ArcadeRequestPolicy.cs" Link="Sc2ArcadeRequestPolicy.cs" />
+  </ItemGroup>
+</Project>
