@@ -15,14 +15,23 @@ public partial class DecodeClient : IAsyncDisposable
 {
     private bool _initialized;
 
-    public async Task InitAsync(int workerCount)
+    public async Task InitAsync(int workerCount, CancellationToken cancellationToken = default)
     {
         if (_initialized) return;
 
         await JSHost.ImportAsync("DecodeClient", "../Clients/DecodeClient.razor.js");
-        InitWorkerPool(workerCount);
-        await WaitForAllReadyJs();
-        _initialized = true;
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            InitWorkerPool(workerCount);
+            await WaitForAllReadyJs().WaitAsync(cancellationToken);
+            _initialized = true;
+        }
+        catch
+        {
+            TerminateWorkerPool();
+            throw;
+        }
     }
 
     /// <summary>

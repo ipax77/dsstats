@@ -5,28 +5,36 @@
 import { dotnet } from '../_framework/dotnet.js';
 import { compressSpawnPlaybackPayload } from '../_content/dsstats.indexedDb/js/spawn-playback-compression.js';
 
-const { getAssemblyExports, getConfig } = await dotnet.create();
+try {
+    await startWorker();
+} catch (error) {
+    self.postMessage({ type: 'error', error: String(error) });
+}
 
-const config = getConfig();
-const assemblyExports = await getAssemblyExports(config.mainAssemblyName);
-const workerApi = assemblyExports.dsstats.pwa.Workers.ReplayDecodeWorker;
+async function startWorker() {
+    const { getAssemblyExports, getConfig } = await dotnet.create();
 
-// Signal to the pool manager that this worker is ready to accept jobs.
-self.postMessage({ type: 'ready' });
+    const config = getConfig();
+    const assemblyExports = await getAssemblyExports(config.mainAssemblyName);
+    const workerApi = assemblyExports.dsstats.pwa.Workers.ReplayDecodeWorker;
 
-self.onmessage = async (e) => {
-    const { jobId, bytes } = e.data;
-    try {
-        const resultJson = await workerApi.DecodeReplayAsync(bytes);
-        self.postMessage({ type: 'result', jobId, resultJson: await compressSpawnPlaybackSidecar(resultJson) });
-    } catch (err) {
-        self.postMessage({
-            type: 'result',
-            jobId,
-            resultJson: JSON.stringify({ success: false, error: String(err) })
-        });
-    }
-};
+    // Signal to the pool manager that this worker is ready to accept jobs.
+    self.postMessage({ type: 'ready' });
+
+    self.onmessage = async (e) => {
+        const { jobId, bytes } = e.data;
+        try {
+            const resultJson = await workerApi.DecodeReplayAsync(bytes);
+            self.postMessage({ type: 'result', jobId, resultJson: await compressSpawnPlaybackSidecar(resultJson) });
+        } catch (err) {
+            self.postMessage({
+                type: 'result',
+                jobId,
+                resultJson: JSON.stringify({ success: false, error: String(err) })
+            });
+        }
+    };
+}
 
 async function compressSpawnPlaybackSidecar(resultJson) {
     let result;

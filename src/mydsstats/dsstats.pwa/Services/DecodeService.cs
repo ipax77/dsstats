@@ -56,7 +56,7 @@ public partial class DecodeService : IDisposable
     };
 
     [SupportedOSPlatform("browser")]
-    private async Task EnsureWorkersAsync(int cpuCores)
+    private async Task EnsureWorkersAsync(int cpuCores, CancellationToken cancellationToken = default)
     {
         cpuCores = PwaConfig.NormalizeCpuCores(cpuCores);
 
@@ -69,8 +69,10 @@ public partial class DecodeService : IDisposable
             _decodeClient = null;
         }
 
-        _decodeClient = new DecodeClient();
-        await _decodeClient.InitAsync(cpuCores);
+        _currentWorkerCount = -1;
+        var client = new DecodeClient();
+        await client.InitAsync(cpuCores, cancellationToken);
+        _decodeClient = client;
 
         _currentWorkerCount = cpuCores;
     }
@@ -281,7 +283,7 @@ public partial class DecodeService : IDisposable
                 Info = $"Starting decode of {totalFiles} replays..."
             });
             var workerCount = PwaConfig.NormalizeCpuCores(config.CPUCores);
-            await EnsureWorkersAsync(workerCount);
+            await EnsureWorkersAsync(workerCount, decodeCts.Token);
             var options = new ParallelOptions
             {
                 MaxDegreeOfParallelism = workerCount,

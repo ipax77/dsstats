@@ -129,7 +129,9 @@
 		</span>
 		@if (PwaUpdateService.IsUpdateAvailable)
 		{
-			<button class="btn btn-warning btn-sm" @onclick="ApplyUpdate" disabled="@isApplyingUpdate">
+			<button class="btn btn-warning btn-sm" @onclick="ApplyUpdate"
+					disabled="@(isApplyingUpdate || isDecoding || DecodeService.Decoding)"
+					title="Finish or cancel decoding before updating.">
 				<i class="bi bi-arrow-clockwise me-1"></i>Reload to update
 			</button>
 		}
@@ -312,6 +314,8 @@
 
 	private async Task ApplyUpdate()
 	{
+		if (isApplyingUpdate || isDecoding || DecodeService.Decoding) return;
+
 		isApplyingUpdate = true;
 		await InvokeAsync(StateHasChanged);
 

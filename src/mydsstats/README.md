@@ -37,6 +37,36 @@ The same environment can be passed as an MSBuild property:
 dotnet publish src/mydsstats/dsstats.pwa/dsstats.pwa.csproj -c Release -p:DsstatsPwaEnvironment=Development
 ```
 
+## Hosting And Updates
+
+Publish and deploy the complete `wwwroot` directory together. This app disables
+WASM asset fingerprinting, so runtime files such as `_framework/dotnet.js` and
+the worker scripts reuse their URLs between releases. Do not serve these files,
+`index.html`, or `service-worker-assets.js` with a year-long `immutable` HTTP
+cache policy. Otherwise an existing browser can combine files from different
+releases even when a fresh/private browser works.
+
+For Apache, replace the site's blanket immutable cache rule with revalidation
+in its existing site directory configuration (requires `mod_headers`):
+
+```apache
+Header onsuccess unset Cache-Control
+Header always set Cache-Control "no-cache"
+```
+
+Remove any competing `Cache-Control` rules and verify the actual response
+headers after reloading Apache. `no-cache` allows HTTP caching with revalidation;
+the service worker still supplies the versioned offline cache. Apply updates
+after decoding finishes or is cancelled, and close other tabs running the app
+before updating. The update button is disabled while this tab is decoding.
+
+If an existing browser is stuck after an interrupted update, close all app tabs
+and reopen, then try a hard reload. If necessary, use browser developer tools to
+unregister this site's service worker and delete only its `offline-cache-*`
+entries under Cache Storage, then reload. Keep IndexedDB intact: it contains
+local replays and saved folder handles. Do not use the blanket Clear site data
+action for this recovery.
+
 ## IndexedDB And Replay Sidecars
 
 Replay JSON, list metadata, ratings, directory handles, and spawn playback

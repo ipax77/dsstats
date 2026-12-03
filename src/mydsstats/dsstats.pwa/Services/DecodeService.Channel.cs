@@ -1,6 +1,7 @@
 
 using System.Diagnostics;
 using System.Runtime.Versioning;
+using System.Runtime.InteropServices.JavaScript;
 using System.Threading.Channels;
 using System.Collections.Concurrent;
 using dsstats.indexedDb.Services;
@@ -49,7 +50,8 @@ public partial class DecodeService
 
         try
         {
-            await EnsureWorkersAsync(workerCount);
+            OnDecodeStateChanged(new DecodeInfoEventArgs { Info = "Starting replay decoder..." });
+            await EnsureWorkersAsync(workerCount, token);
             _decodeClient!.ConsumeBrowserPause();
 
             var readChannel = Channel.CreateBounded<ReadItem>(new BoundedChannelOptions(workerCount)
@@ -153,6 +155,12 @@ public partial class DecodeService
                     }
                     catch (OperationCanceledException)
                     {
+                        throw;
+                    }
+                    catch (JSException)
+                    {
+                        // A failed worker is a pipeline failure, not a bad replay.
+                        // Stop the run so remaining files are not added to the ignore list.
                         throw;
                     }
                     catch (Exception ex)

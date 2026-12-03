@@ -4,6 +4,7 @@ namespace dsstats.pwa.Services;
 
 public sealed class PwaUpdateService(
     IJSRuntime jsRuntime,
+    DecodeService decodeService,
     ILogger<PwaUpdateService> logger) : IAsyncDisposable
 {
     private readonly SemaphoreSlim _initializeLock = new(1, 1);
@@ -52,7 +53,7 @@ public sealed class PwaUpdateService(
     {
         await InitializeAsync();
 
-        if (_module is null)
+        if (_module is null || decodeService.Decoding)
         {
             return;
         }
