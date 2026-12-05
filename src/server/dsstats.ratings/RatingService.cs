@@ -27,6 +27,7 @@ public partial class RatingService(
             await BatchImportCombinedReplays();
 
             var arcadeMatches = await GetArcadeMatches();
+            await StagePlayerReplayCounts();
             int processed = 0;
 
             // DateTime fromTime = DateTime.MinValue;
@@ -109,7 +110,8 @@ public partial class RatingService(
         }
         catch (Exception ex)
         {
-            logger.LogError("failed creating rating: {error}", ex.Message);
+            logger.LogError(ex, "Failed creating ratings.");
+            throw;
         }
         finally
         {
@@ -119,7 +121,7 @@ public partial class RatingService(
         logger.LogWarning("Ratings produced in {time} min", Math.Round(sw.Elapsed.TotalMinutes, 2));
     }
 
-    private async Task ClearRatings()
+    internal async Task ClearRatings()
     {
         await using var context = await stagingContextFactory.CreateDbContextAsync();
 
@@ -136,30 +138,54 @@ public partial class RatingService(
 
             DROP TABLE IF EXISTS ArcadeReplayRatings_tmp;
             CREATE TABLE ArcadeReplayRatings_tmp LIKE ArcadeReplayRatings;
+
+            DROP TABLE IF EXISTS PlayerReplayCounts_tmp;
+            CREATE TABLE PlayerReplayCounts_tmp LIKE PlayerReplayCounts;
         ");
     }
 
-    private async Task SwapStagingTables()
+    internal async Task SwapStagingTables()
     {
         await using var context = await stagingContextFactory.CreateDbContextAsync();
+        // Retrying cleanup is safe; a previous successful publication may have left
+        // old tables behind. Live tables are never dropped here.
+        await DropOldRatingTables(context);
+        await context.PlayerReplayCounts.ExecuteUpdateAsync(setters => setters
+            .SetProperty(x => x.PublishedAtUtc, DateTime.UtcNow));
         var sql = @"
             RENAME TABLE 
                 ReplayPlayerRatings TO ReplayPlayerRatings_old,
                 ReplayRatings TO ReplayRatings_old,
                 PlayerRatings TO PlayerRatings_old,
                 ArcadeReplayRatings TO ArcadeReplayRatings_old,
+                PlayerReplayCounts TO PlayerReplayCounts_old,
                 ReplayPlayerRatings_tmp TO ReplayPlayerRatings,
                 ReplayRatings_tmp TO ReplayRatings,
                 PlayerRatings_tmp TO PlayerRatings,
-                ArcadeReplayRatings_tmp TO ArcadeReplayRatings;
-
-            DROP TABLE ReplayPlayerRatings_old;
-            DROP TABLE ReplayRatings_old;
-            DROP TABLE PlayerRatings_old;
-            DROP TABLE ArcadeReplayRatings_old;
+                ArcadeReplayRatings_tmp TO ArcadeReplayRatings,
+                PlayerReplayCounts_tmp TO PlayerReplayCounts;
         ";
         await context.Database.ExecuteSqlRawAsync(sql);
+        try
+        {
+            await DropOldRatingTables(context);
+        }
+        catch (Exception ex)
+        {
+            // The atomic rename already succeeded. Cleanup failure must not report
+            // the published ratings/counts as failed or cause the swap to be repeated.
+            logger.LogWarning(ex, "Ratings and player counts were published, but old table cleanup failed.");
+        }
     }
+
+    private static Task<int> DropOldRatingTables(DsstatsContext context) =>
+        context.Database.ExecuteSqlRawAsync("""
+            DROP TABLE IF EXISTS ReplayPlayerRatings_old;
+            DROP TABLE IF EXISTS ReplayRatings_old;
+            DROP TABLE IF EXISTS PlayerRatings_old;
+            DROP TABLE IF EXISTS ArcadeReplayRatings_old;
+            DROP TABLE IF EXISTS PlayerReplayCounts_old;
+            """);
 
     private async Task SavePlayerRatings(Dictionary<int, Dictionary<RatingType, PlayerRatingCalcDto>> playerRatingsDict)
     {

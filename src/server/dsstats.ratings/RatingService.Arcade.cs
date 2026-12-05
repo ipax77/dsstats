@@ -7,6 +7,9 @@ namespace dsstats.ratings;
 
 public partial class RatingService
 {
+    // All matching entry points share the cache and must observe preceding writes.
+    // Unique DB indexes additionally protect against other processes/instances.
+    private readonly SemaphoreSlim _matchingLock = new(1, 1);
     private Dictionary<ReplayMatchDto, string> _arcadeCache = [];
     private DateTime _arcadeCacheStart = DateTime.MinValue;
     private DateTime _arcadeCacheEnd = DateTime.MinValue;
@@ -17,7 +20,31 @@ public partial class RatingService
     private static readonly TimeSpan ArcadeOffset = TimeSpan.FromHours(12);
 
 
-    public async Task FindSc2ArcadeMatches()
+    public Task FindSc2ArcadeMatches() => RunMatching(FindSc2ArcadeMatchesCore);
+
+    public Task MatchNewDsstatsReplays(DateTime? dsstatsImportedAfter = null) =>
+        RunMatching(() => MatchNewDsstatsReplaysCore(dsstatsImportedAfter));
+
+    public Task MatchWithNewArcadeReplays(DateTime? arcadeImportedAfter = null) =>
+        RunMatching(() => MatchWithNewArcadeReplaysCore(arcadeImportedAfter));
+
+    private async Task RunMatching(Func<Task> action)
+    {
+        await _matchingLock.WaitAsync();
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            _arcadeCache.Clear();
+            _arcadeCacheStart = DateTime.MinValue;
+            _arcadeCacheEnd = DateTime.MinValue;
+            _matchingLock.Release();
+        }
+    }
+
+    private async Task FindSc2ArcadeMatchesCore()
     {
 
         await using var context = await contextFactory.CreateDbContextAsync();
@@ -30,7 +57,8 @@ public partial class RatingService
 
         var existingMatches = await context.ReplayArcadeMatches
             .ToDictionaryAsync(k => k.ReplayId, v => v.ArcadeReplayId);
-        HashSet<int> matches = [];
+        HashSet<int> savedArcadeReplays = new(existingMatches.Values);
+        HashSet<int> matches = new(savedArcadeReplays);
 
         while (true)
         {
@@ -49,6 +77,10 @@ public partial class RatingService
 
             foreach (var dsstatsReplay in dsstatsReplays)
             {
+                // Preserve both sides of existing links, including when a full
+                // backfill is rerun after importing additional replays.
+                if (existingMatches.ContainsKey(dsstatsReplay.ReplayId))
+                    continue;
                 var dsKey = dsKeys[dsstatsReplay];
                 var arcadeReplays = await GetArcadeChunkCached(dsstatsReplay.Gametime, context, true);
                 if (arcadeReplays.Count == 0)
@@ -78,7 +110,7 @@ public partial class RatingService
             {
                 break;
             }
-            await SaveMatches(matchesDict, existingMatches, context);
+            await SaveMatches(matchesDict, existingMatches, savedArcadeReplays, context);
             logger.LogWarning("Arcade matches found {matches}/{total} {per}",
     matchesDict.Count, totalDsstatsReplays, ((matchesDict.Count == 0 || totalDsstatsReplays == 0) ? 0 : (double)matchesDict.Count / totalDsstatsReplays).ToString("P2"));
             matchesDict.Clear();
@@ -88,12 +120,12 @@ public partial class RatingService
         _arcadeCacheStart = DateTime.MinValue;
         _arcadeCacheEnd = DateTime.MinValue;
 
-        await SaveMatches(matchesDict, existingMatches, context);
+        await SaveMatches(matchesDict, existingMatches, savedArcadeReplays, context);
         logger.LogWarning("Arcade matches found {matches}/{total} {per}",
             matchesDict.Count, totalDsstatsReplays, (totalDsstatsReplays == 0) ? "0.00%" : ((double)matchesDict.Count / totalDsstatsReplays).ToString("P2"));
     }
 
-    public async Task MatchNewDsstatsReplays(DateTime? dsstatsImportedAfter = null)
+    private async Task MatchNewDsstatsReplaysCore(DateTime? dsstatsImportedAfter)
     {
         await using var context = await contextFactory.CreateDbContextAsync();
 
@@ -105,6 +137,7 @@ public partial class RatingService
         // Get unmatched dsstats replays imported recently
         var newDsstatsReplays = await context.Replays
             .Where(r => r.Imported > dsstatsImportedAfter)
+            .Where(r => !context.ReplayArcadeMatchExclusions.Any(e => e.ReplayId == r.ReplayId))
             .Where(r => !context.ReplayArcadeMatches.Any(m => m.ReplayId == r.ReplayId))
             .OrderBy(r => r.Gametime)
             .Select(s => new ReplayMatchDto()
@@ -140,7 +173,7 @@ public partial class RatingService
         await ProcessReplaysForMatching(newDsstatsReplays, context, "new DsstatsReplays");
     }
 
-    public async Task MatchWithNewArcadeReplays(DateTime? arcadeImportedAfter = null)
+    private async Task MatchWithNewArcadeReplaysCore(DateTime? arcadeImportedAfter)
     {
         await using var context = await contextFactory.CreateDbContextAsync();
 
@@ -179,6 +212,7 @@ public partial class RatingService
 
         var unmatchedDsstatsInRange = await context.Replays
             .Where(r => r.Gametime >= startDate && r.Gametime <= endDate)
+            .Where(r => !context.ReplayArcadeMatchExclusions.Any(e => e.ReplayId == r.ReplayId))
             .Where(r => !context.ReplayArcadeMatches.Any(m => m.ReplayId == r.ReplayId))
             .OrderBy(r => r.Gametime)
             .Select(s => new ReplayMatchDto()
@@ -238,7 +272,8 @@ public partial class RatingService
             .ToDictionaryAsync(k => k.ReplayId, v => v.ArcadeReplayId);
 
         Dictionary<int, int> matchesDict = [];
-        HashSet<int> usedArcadeReplays = new(existingMatches.Values);
+        HashSet<int> savedArcadeReplays = new(existingMatches.Values);
+        HashSet<int> usedArcadeReplays = new(savedArcadeReplays);
         int matched = 0;
 
         try
@@ -273,14 +308,10 @@ public partial class RatingService
                     // Save in batches of 100
                     if (matchesDict.Count >= 100)
                     {
-                        await SaveMatches(matchesDict, existingMatches, context);
+                        await SaveMatches(matchesDict, existingMatches, savedArcadeReplays, context);
                         logger.LogInformation("Saved batch: {matched} matches so far for {desc}",
                             matched, operationDescription);
 
-                        foreach (var kvp in matchesDict)
-                        {
-                            existingMatches[kvp.Key] = kvp.Value;
-                        }
                         matchesDict.Clear();
                     }
                 }
@@ -296,7 +327,7 @@ public partial class RatingService
         // Final save
         if (matchesDict.Count > 0)
         {
-            await SaveMatches(matchesDict, existingMatches, context);
+            await SaveMatches(matchesDict, existingMatches, savedArcadeReplays, context);
         }
 
         logger.LogWarning("Matched {matched}/{total} {desc} ({per})",
@@ -306,9 +337,11 @@ public partial class RatingService
             dsstatsReplays.Count == 0 ? "0.00%" : ((double)matched / dsstatsReplays.Count).ToString("P2"));
     }
 
-    private async Task SaveMatches(Dictionary<int, int> matchesDict, Dictionary<int, int> existingMatches, DsstatsContext context)
+    private async Task SaveMatches(Dictionary<int, int> matchesDict, Dictionary<int, int> existingMatches,
+        HashSet<int> savedArcadeReplays, DsstatsContext context)
     {
-
+        // Keep this set across batches; rebuilding it for every 100 matches
+        // would repeatedly scan the entire historical link population.
         List<ReplayArcadeMatch> matches = [];
         foreach (var kvp in matchesDict)
         {
@@ -319,6 +352,12 @@ public partial class RatingService
                     logger.LogWarning("New match for {id}: old: {oldId} : new: {newId}",
                         kvp.Key, match, kvp.Value);
                 }
+                continue;
+            }
+            if (!savedArcadeReplays.Add(kvp.Value))
+            {
+                logger.LogWarning("Skipping match for {id}: Arcade replay {arcadeId} is already linked",
+                    kvp.Key, kvp.Value);
                 continue;
             }
             matches.Add(new ReplayArcadeMatch()
@@ -412,6 +451,7 @@ public partial class RatingService
     {
         return await context.Replays
             .OrderBy(o => o.Gametime)
+            .Where(r => !context.ReplayArcadeMatchExclusions.Any(e => e.ReplayId == r.ReplayId))
             .Where(x => continueCalc ? x.Imported > fromDate : x.Gametime > fromDate
                 && x.PlayerCount == 6
                 && x.Duration > 300

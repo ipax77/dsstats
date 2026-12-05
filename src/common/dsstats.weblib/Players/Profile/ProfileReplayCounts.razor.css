@@ -1,0 +1,14 @@
+.replay-coverage { border:1px solid #ffffff1f; border-radius:4px; padding:18px 22px; margin-bottom:20px }
+.coverage-heading { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px 16px }
+h3 { margin:0; font-size:1rem; font-weight:600 }
+.coverage-heading span, p { color:#9baec5; font-size:.73rem }
+dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin:16px 0 12px }
+dt { color:#a9b8cc; font-size:.78rem; font-weight:400 }
+dd { margin:4px 0 0; font-size:1.75rem; font-weight:550; overflow-wrap:anywhere }
+p { margin:0; line-height:1.5 }
+.coverage-heading + p { margin-top:12px }
+@media (max-width:600px) {
+    .replay-coverage { padding:16px }
+    dl { gap:8px }
+    dd { font-size:1.35rem }
+}

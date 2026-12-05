@@ -1,0 +1,28 @@
+@using dsstats.shared
+
+<section class="replay-coverage" aria-label="Lifetime replay coverage">
+    <div class="coverage-heading">
+        <h3>Lifetime replay coverage</h3>
+        @if (Counts is { } counts)
+        {
+            <span>As of <time datetime="@counts.AsOfUtc.ToString("O")">@counts.AsOfUtc.ToString("dd MMM yyyy, HH:mm") UTC</time></span>
+        }
+    </div>
+    @if (Counts is { } coverage)
+    {
+        <dl>
+            <div><dt>dsstats replays</dt><dd>@coverage.DsstatsReplayCount.ToString("N0")</dd></div>
+            <div><dt>Arcade replays</dt><dd>@coverage.ArcadeReplayCount.ToString("N0")</dd></div>
+            <div><dt title="dsstats replays linked to an Arcade replay containing this player">Matched replays</dt><dd>@coverage.MatchedReplayCount.ToString("N0")</dd></div>
+        </dl>
+        <p>All game modes · Updated with daily ratings. Matched replays count dsstats replays linked to Arcade records.</p>
+    }
+    else
+    {
+        <p>Counts will be available after the next full daily rating calculation.</p>
+    }
+</section>
+
+@code {
+    [Parameter] public PlayerReplayCountsDto? Counts { get; set; }
+}

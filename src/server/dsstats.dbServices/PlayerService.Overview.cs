@@ -79,6 +79,7 @@ public partial class PlayerService : IPlayerProfileService
             TopRating = calculated.TopRating,
             AverageScanCount = scanCounts.Count == 0 ? null : Math.Round(scanCounts.Average(), 2),
             ScanCountReplays = scanCounts.Count,
+            ReplayCounts = await GetReplayCounts(playerId.Value, context, token),
             Replays = recent.Replays
         };
     }

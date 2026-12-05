@@ -21,7 +21,17 @@ public sealed record PlayerOverview
     public TopRating TopRating { get; init; } = new();
     public double? AverageScanCount { get; init; }
     public int ScanCountReplays { get; init; }
+    public PlayerReplayCountsDto? ReplayCounts { get; init; }
     public List<ReplayListDto> Replays { get; init; } = [];
+}
+
+public sealed record PlayerReplayCountsDto
+{
+    public long DsstatsReplayCount { get; init; }
+    public long ArcadeReplayCount { get; init; }
+    public long MatchedReplayCount { get; init; }
+    public DateTime AsOfUtc { get; init; }
+    public DateTime PublishedAtUtc { get; init; }
 }
 
 public sealed record PlayerProfileDetails

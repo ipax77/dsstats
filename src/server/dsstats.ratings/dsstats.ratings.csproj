@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<ItemGroup>
+		<InternalsVisibleTo Include="dsstats.tests" />
 		<ProjectReference Include="..\dsstats.db\dsstats.db.csproj" />
 	</ItemGroup>
 

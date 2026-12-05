@@ -14,7 +14,7 @@ using Microsoft.Extensions.Options;
 namespace dsstats.tests;
 
 [TestClass]
-public class ArcadeMatchDb
+public partial class ArcadeMatchDb
 {
     private ServiceProvider BuildServiceProvider(out SqliteConnection connection)
     {

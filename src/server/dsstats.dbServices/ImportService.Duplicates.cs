@@ -120,6 +120,12 @@ public partial class ImportService
 
             if (replay is not null)
             {
+                // Include links in the same SaveChanges transaction as the deletion.
+                // This also works before the FK migration has been deployed.
+                var links = await context.ReplayArcadeMatches
+                    .Where(x => x.ReplayId == replay.ReplayId)
+                    .ToListAsync();
+                context.ReplayArcadeMatches.RemoveRange(links);
                 // The optional upgrade relationship otherwise leaves rows with a null ReplayPlayerId.
                 context.PlayerUpgrades.RemoveRange(replay.Players.SelectMany(player => player.Upgrades));
                 context.Replays.Remove(replay);
