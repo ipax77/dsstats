@@ -58,7 +58,7 @@
         return refineryTimes;
     }
 
-    private static int GetRefValue(int i, int refTime, int duration)
+    private static int GetRefValue(int i, int builtAtSeconds, int durationSeconds)
     {
         int refCost = i switch
         {
@@ -69,8 +69,8 @@
             _ => 150
         };
 
-        var refDuration = duration - Convert.ToInt32(refTime / 22.4);
-        return Convert.ToInt32(refDuration * 0.5) - refCost;
+        var activeSeconds = durationSeconds - builtAtSeconds;
+        return Convert.ToInt32(activeSeconds * 0.5) - refCost;
     }
 
     private string GasIncomePercentageFromTeamIncome(int total)
