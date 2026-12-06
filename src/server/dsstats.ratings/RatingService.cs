@@ -368,9 +368,11 @@ public partial class RatingService(
             .ToListAsync();
     }
 
-    private async Task<HashSet<int>> GetArcadeMatches()
+    internal async Task<HashSet<int>> GetArcadeMatches()
     {
         await using var context = await contextFactory.CreateDbContextAsync();
+        // Daily work follows import time, including newly uploaded historical
+        // games. Full historical matching remains an explicit recovery operation.
         await MatchNewDsstatsReplays();
         var data = await context.ReplayArcadeMatches
             .Select(s => s.ArcadeReplayId)

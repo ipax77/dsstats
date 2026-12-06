@@ -252,6 +252,15 @@ The repair committed at `2026-12-05T22:34:04Z`:
 
 These are source records, not deleted games. Releasing an exclusion requires reviewing the replay and removing its exclusion row; matching can then consider it again. The exclusion FK cascades if the source replay is later deleted.
 
-Reconciliation removed 1,994 stale/ineligible `CombinedReplays` rows and updated 29 mode values. No additional missing source rows needed insertion. A new full ratings calculation was then started against the repaired inputs.
+Reconciliation removed 1,994 stale/ineligible `CombinedReplays` rows and updated 29 mode values. No additional missing source rows needed insertion. The full ratings calculation completed successfully at `2026-12-05T22:45:30Z` in 8.95 minutes, processing 9,751,673 input records and publishing the ratings and count tables together.
+
+Post-publication verification:
+
+- 508,700 one-to-one links; zero orphan links, repeated dsstats IDs, or repeated Arcade IDs. Both unique indexes and both cascading foreign keys are installed.
+- All 2,019 reviewed assignments match the repair plan; all 2,006 discarded records are absent and contribute no remaining replay-rating rows.
+- 500,481 persisted count summaries for 500,481 players. Totals: 6,011,417 dsstats participations, 53,911,206 Arcade participations, and 2,968,155 matched participations. These totals count player participation, not unique games.
+- Zero invalid count bounds, including `MatchedReplayCount > ArcadeReplayCount`. Five sampled profiles, including corrected identities and the previously inflated player 3903, agree exactly with source-table counts. Player 3903 now has 3,305 matched replays versus 3,461 Arcade replays.
+- All five exclusions remain unmatched. No stale `CombinedReplays` rows, staging/old rating tables, or temporary restore databases remain. MySQL redo logging is enabled.
+- All-category rated player participations increased from 55,139,991 to 55,336,935, consistent with removing stale links that previously suppressed real Arcade games, while also removing duplicate dsstats games.
 
 Validation for the exclusion change: 685 tests passed, with four existing parser skips; the PostgreSQL migrations project also compiled. Operational logs, the exact repair plan, before-change row audits, and resulting verification are stored under `C:/Users/pax77/.codex/visualizations/2026/12/05/01a247f5-949c-7302-a498-3c6f6d70abcc/dev-cleanup/`. These row audits are not a replacement for the user's recovery dumps.

@@ -16,6 +16,42 @@ public class ArcadeJobService(
     public bool IsRunning => _lock.CurrentCount == 0;
 
     /// <summary>
+    /// Starts explicit historical matching followed by ratings/counts publication.
+    /// Reserves the shared job lock before returning, so concurrent admin triggers
+    /// cannot both report that they started. Completion/failure is logged.
+    /// </summary>
+    public bool TryStartMatchRecovery()
+    {
+        if (!_lock.Wait(0))
+        {
+            return false;
+        }
+
+        _ = RunMatchRecoveryAsync();
+        return true;
+    }
+
+    private async Task RunMatchRecoveryAsync()
+    {
+        try
+        {
+            logger.LogInformation("Arcade match recovery started.");
+            await ratingService.FindSc2ArcadeMatches();
+            logger.LogInformation("Historical matching completed; rebuilding ratings and replay counts.");
+            await ratingService.CreateRatings();
+            logger.LogInformation("Arcade match recovery completed.");
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Arcade match recovery failed.");
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    /// <summary>
     /// Runs the full 3 AM arcade import pipeline.
     /// Returns false immediately if the job is already running.
     /// </summary>
