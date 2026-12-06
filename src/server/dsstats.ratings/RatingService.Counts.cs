@@ -1,4 +1,5 @@
 using dsstats.db;
+using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using System.Data;
@@ -44,24 +45,33 @@ public partial class RatingService
             SELECT p.PlayerId, COALESCE(ds.Total, 0), COALESCE(arcade.Total, 0), COALESCE(matched.Total, 0), {0}, {1}
             FROM Players p
             LEFT JOIN (
-                SELECT PlayerId, COUNT(DISTINCT ReplayId) AS Total
-                FROM ReplayPlayers GROUP BY PlayerId
+                SELECT rp.PlayerId, COUNT(DISTINCT rp.ReplayId) AS Total
+                FROM ReplayPlayers rp
+                JOIN Replays r ON r.ReplayId = rp.ReplayId
+                WHERE r.Gametime >= {2}
+                GROUP BY rp.PlayerId
             ) ds ON ds.PlayerId = p.PlayerId
             LEFT JOIN (
-                SELECT PlayerId, COUNT(DISTINCT ArcadeReplayId) AS Total
-                FROM ArcadeReplayPlayers GROUP BY PlayerId
+                SELECT ap.PlayerId, COUNT(DISTINCT ap.ArcadeReplayId) AS Total
+                FROM ArcadeReplayPlayers ap
+                JOIN ArcadeReplays ar ON ar.ArcadeReplayId = ap.ArcadeReplayId
+                WHERE ar.CreatedAt >= {2}
+                GROUP BY ap.PlayerId
             ) arcade ON arcade.PlayerId = p.PlayerId
             LEFT JOIN (
                 SELECT rp.PlayerId, COUNT(DISTINCT rp.ReplayId) AS Total
                 FROM ReplayPlayers rp
-                WHERE EXISTS (
+                JOIN Replays r ON r.ReplayId = rp.ReplayId
+                WHERE r.Gametime >= {2} AND EXISTS (
                     SELECT 1 FROM ReplayArcadeMatches m
                     JOIN ArcadeReplayPlayers ap ON ap.ArcadeReplayId = m.ArcadeReplayId
+                    JOIN ArcadeReplays ar ON ar.ArcadeReplayId = m.ArcadeReplayId
                     WHERE m.ReplayId = rp.ReplayId AND ap.PlayerId = rp.PlayerId
+                        AND ar.CreatedAt >= {2}
                 )
                 GROUP BY rp.PlayerId
             ) matched ON matched.PlayerId = p.PlayerId
-            """, new object[] { asOfUtc, asOfUtc }, token);
+            """, new object[] { asOfUtc, asOfUtc, PlayerReplayCountsDto.CoverageStartUtc }, token);
 
         if (await context.PlayerReplayCounts.AnyAsync(x =>
             x.DsstatsReplayCount < 0 || x.ArcadeReplayCount < 0 || x.MatchedReplayCount < 0 ||

@@ -20,35 +20,44 @@ public class ArcadeJobService(
     /// Reserves the shared job lock before returning, so concurrent admin triggers
     /// cannot both report that they started. Completion/failure is logged.
     /// </summary>
-    public bool TryStartMatchRecovery()
+    public bool TryStartMatchRecovery() => TryStartJob(RunMatchRecoveryAsync, "Arcade match recovery");
+
+    public bool TryStartFullRatingCalculation() => TryStartJob(ratingService.CreateRatings, "Full rating calculation");
+
+    private bool TryStartJob(Func<Task> run, string jobName)
     {
         if (!_lock.Wait(0))
         {
             return false;
         }
 
-        _ = RunMatchRecoveryAsync();
+        _ = RunJobAsync(run, jobName);
         return true;
     }
 
-    private async Task RunMatchRecoveryAsync()
+    private async Task RunJobAsync(Func<Task> run, string jobName)
     {
         try
         {
-            logger.LogInformation("Arcade match recovery started.");
-            await ratingService.FindSc2ArcadeMatches();
-            logger.LogInformation("Historical matching completed; rebuilding ratings and replay counts.");
-            await ratingService.CreateRatings();
-            logger.LogInformation("Arcade match recovery completed.");
+            logger.LogInformation("{JobName} started.", jobName);
+            await run();
+            logger.LogInformation("{JobName} completed.", jobName);
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Arcade match recovery failed.");
+            logger.LogError(ex, "{JobName} failed.", jobName);
         }
         finally
         {
             _lock.Release();
         }
+    }
+
+    private async Task RunMatchRecoveryAsync()
+    {
+        await ratingService.FindSc2ArcadeMatches();
+        logger.LogInformation("Historical matching completed; rebuilding ratings and replay counts.");
+        await ratingService.CreateRatings();
     }
 
     /// <summary>

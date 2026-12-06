@@ -22,10 +22,12 @@ public class AdminArcadeRecoveryTests
     [DataRow(null, "secret")]
     [DataRow("secret", null)]
     [DataRow("secret", "wrong")]
-    public void Recovery_RequiresConfiguredAdminKey(string? expected, string? provided)
+    public void RatingJobTriggers_RequireConfiguredAdminKey(string? expected, string? provided)
     {
         using var fixture = new Fixture(expected);
-        Assert.IsInstanceOfType<UnauthorizedResult>(fixture.Controller(provided).TriggerArcadeMatchRecovery());
+        var controller = fixture.Controller(provided);
+        Assert.IsInstanceOfType<UnauthorizedResult>(controller.TriggerArcadeMatchRecovery());
+        Assert.IsInstanceOfType<UnauthorizedResult>(controller.TriggerFullRatingCalculation());
         fixture.Ratings.VerifyNoOtherCalls();
         Assert.IsFalse(fixture.Job.IsRunning);
     }
@@ -52,6 +54,7 @@ public class AdminArcadeRecoveryTests
             fixture.Ratings.Verify(r => r.FindSc2ArcadeMatches(), Times.Once);
             fixture.Ratings.Verify(r => r.CreateRatings(), Times.Never);
             Assert.IsInstanceOfType<ConflictObjectResult>(controller.TriggerArcadeMatchRecovery());
+            Assert.IsInstanceOfType<ConflictObjectResult>(controller.TriggerFullRatingCalculation());
             Assert.IsFalse(await fixture.Job.RunCalcAsync());
             Assert.IsFalse(await fixture.Job.RunAsync());
 
@@ -63,6 +66,33 @@ public class AdminArcadeRecoveryTests
         finally
         {
             matching.TrySetResult();
+            publishing.TrySetResult();
+            await WaitForCompletion(fixture.Job);
+        }
+
+        fixture.Ratings.Verify(r => r.CreateRatings(), Times.Once);
+        fixture.Ratings.VerifyNoOtherCalls();
+        fixture.Import.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public async Task FullRatingCalculation_RunsRatingsOnly_AndExcludesOtherArcadeJobs()
+    {
+        using var fixture = new Fixture();
+        var publishing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Ratings.Setup(r => r.CreateRatings()).Returns(publishing.Task);
+        var controller = fixture.Controller("secret");
+        try
+        {
+            Assert.IsInstanceOfType<OkObjectResult>(controller.TriggerFullRatingCalculation());
+            Assert.IsTrue(fixture.Job.IsRunning);
+            Assert.IsInstanceOfType<ConflictObjectResult>(controller.TriggerFullRatingCalculation());
+            Assert.IsInstanceOfType<ConflictObjectResult>(controller.TriggerArcadeMatchRecovery());
+            Assert.IsFalse(await fixture.Job.RunCalcAsync());
+            Assert.IsFalse(await fixture.Job.RunAsync());
+        }
+        finally
+        {
             publishing.TrySetResult();
             await WaitForCompletion(fixture.Job);
         }

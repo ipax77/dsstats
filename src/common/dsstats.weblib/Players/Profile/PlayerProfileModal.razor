@@ -68,14 +68,16 @@
                     </strong><small>Most played</small></div>
                     <div class="metric"><span>Scans per replay</span><strong>@(overview.AverageScanCount?.ToString("N2") ?? "—")</strong><small>@(overview.ScanCountReplays > 0 ? $"Lifetime · {overview.ScanCountReplays:N0} replays with scan data" : "No scan data available")</small></div>
                 </section>
-                <nav class="category-strip" aria-label="Player rating categories">
-                    @foreach (var other in overview.Ratings.OrderBy(x => x.RatingType))
-                    {
-                        <button class="@(other.RatingType == overview.RatingType ? "selected" : "")" aria-pressed="@(other.RatingType == overview.RatingType)"
-                                @onclick="() => SelectRating(other.RatingType)">@Category(other.RatingType)<strong>@other.Rating.ToString("N0")</strong></button>
-                    }
-                </nav>
-                <ProfileReplayCounts Counts="overview.ReplayCounts" />
+                <div class="profile-toolbar">
+                    <nav class="category-strip" aria-label="Player rating categories">
+                        @foreach (var other in overview.Ratings.OrderBy(x => x.RatingType))
+                        {
+                            <button class="@(other.RatingType == overview.RatingType ? "selected" : "")" aria-pressed="@(other.RatingType == overview.RatingType)"
+                                    @onclick="() => SelectRating(other.RatingType)">@Category(other.RatingType)<strong>@other.Rating.ToString("N0")</strong></button>
+                        }
+                    </nav>
+                    <ProfileReplayCounts Counts="overview.ReplayCounts" />
+                </div>
                 <div class="progress-grid">
                     <section class="panel history-panel"><div class="section-heading"><h3>Rating progression</h3><span class="badge-label">LIFETIME</span></div>
                         <ProfileHistoryChart History="overview.History" />
@@ -216,7 +218,7 @@
                         </div>
                     </section>
                 }
-                <footer class="profile-footer">Rating history and detailed statistics reflect available rated replays. Lifetime replay coverage also includes unrated replays.</footer>
+                <footer class="profile-footer">Rating history and detailed statistics reflect available rated replays.</footer>
             }
         </div>
     </div>

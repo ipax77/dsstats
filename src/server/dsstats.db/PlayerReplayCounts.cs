@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace dsstats.db;
 
-/// <summary>Lifetime source coverage published by the daily full rating calculation.</summary>
+/// <summary>Replay coverage for the SC2Arcade period, published by the daily full rating calculation.</summary>
 public sealed class PlayerReplayCounts
 {
     public int PlayerId { get; set; }

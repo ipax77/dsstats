@@ -45,12 +45,12 @@ public sealed partial class PlayerReplayCountsMySqlTests
             await using var writer = fixture.CreateContext();
             writer.Replays.Add(new()
             {
-                ReplayId = 5, ReplayHash = "concurrent-import", Gametime = new(2020, 1, 1), Imported = DateTime.UtcNow,
+                ReplayId = 5, ReplayHash = "concurrent-import", Gametime = new(2021, 2, 2), Imported = DateTime.UtcNow,
                 Players = [new() { PlayerId = 1 }]
             });
             writer.ArcadeReplays.Add(new()
             {
-                ArcadeReplayId = 13, RegionId = 1, BnetRecordId = 13, CreatedAt = new(2020, 1, 1), Imported = DateTime.UtcNow,
+                ArcadeReplayId = 13, RegionId = 1, BnetRecordId = 13, CreatedAt = new(2021, 2, 2), Imported = DateTime.UtcNow,
                 Players = [new() { PlayerId = 1 }]
             });
             writer.ReplayArcadeMatches.Add(new() { ReplayId = 5, ArcadeReplayId = 13, MatchTime = DateTime.UtcNow });

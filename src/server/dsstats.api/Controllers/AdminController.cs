@@ -48,6 +48,23 @@ public class AdminController(
         return Ok(new { started = true });
     }
 
+    [HttpPost("trigger-full-rating-calculation")]
+    [EnableRateLimiting("admin")]
+    public IActionResult TriggerFullRatingCalculation()
+    {
+        if (!IsAuthorized())
+        {
+            return Unauthorized();
+        }
+
+        if (!arcadeJobService.TryStartFullRatingCalculation())
+        {
+            return Conflict(new { started = false, reason = "already running" });
+        }
+
+        return Ok(new { started = true });
+    }
+
     [HttpPost("trigger-build-detail-generation")]
     [EnableRateLimiting("admin")]
     public IActionResult TriggerBuildDetailGeneration()

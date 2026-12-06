@@ -27,6 +27,8 @@ public sealed record PlayerOverview
 
 public sealed record PlayerReplayCountsDto
 {
+    public static readonly DateTime CoverageStartUtc = new(2021, 2, 1, 0, 0, 0, DateTimeKind.Utc);
+
     public long DsstatsReplayCount { get; init; }
     public long ArcadeReplayCount { get; init; }
     public long MatchedReplayCount { get; init; }

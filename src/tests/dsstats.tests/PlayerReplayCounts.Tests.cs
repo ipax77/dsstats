@@ -15,7 +15,7 @@ namespace dsstats.tests;
 public sealed class PlayerReplayCountsTests
 {
     [TestMethod]
-    public async Task Aggregation_CountsDistinctLifetimeParticipationAndValidLinks()
+    public async Task Aggregation_CountsDistinctParticipationAndValidLinksSinceArcadeStart()
     {
         using var connection = new SqliteConnection("Filename=:memory:");
         await connection.OpenAsync();
@@ -24,8 +24,22 @@ public sealed class PlayerReplayCountsTests
         await context.Database.EnsureCreatedAsync();
         await UseLegacyLinkTable(context);
         Seed(context);
+        context.Replays.Add(new()
+        {
+            ReplayId = 5, ReplayHash = "before-arcade", Gametime = new(2021, 1, 31, 23, 59, 59),
+            Imported = new(2026, 1, 1), Players = [new() { PlayerId = 1 }]
+        });
+        context.ArcadeReplays.Add(new()
+        {
+            ArcadeReplayId = 9, RegionId = 1, BnetRecordId = 9, CreatedAt = new(2021, 1, 31, 23, 59, 59),
+            Imported = new(2026, 1, 1), Players = [new() { PlayerId = 1 }]
+        });
         await context.SaveChangesAsync();
         await AddLegacyLinks(context);
+        await context.Database.ExecuteSqlRawAsync("""
+            INSERT INTO ReplayArcadeMatches (ReplayId, ArcadeReplayId, MatchTime)
+            VALUES (5, 11, '2026-01-01'), (2, 9, '2026-01-01')
+            """);
 
         await Rebuild(context);
         var counts = await context.PlayerReplayCounts.AsNoTracking().ToDictionaryAsync(x => x.PlayerId);
@@ -129,13 +143,30 @@ public sealed class PlayerReplayCountsTests
             {
                 [nameof(ProfileReplayCounts.Counts)] = new PlayerReplayCountsDto
                 {
-                    DsstatsReplayCount = 120, ArcadeReplayCount = 200, MatchedReplayCount = 90,
+                    DsstatsReplayCount = 360, ArcadeReplayCount = 200, MatchedReplayCount = 190,
                     AsOfUtc = new(2026, 12, 5, 3, 30, 0, DateTimeKind.Utc)
                 }
             }));
             var html = rendered.ToHtmlString();
-            foreach (var expected in new[] { "Lifetime replay coverage", "dsstats replays", "Arcade replays", "Matched replays", ">120<", ">200<", ">90<", "2026-12-05T03:30:00", "UTC" })
+            foreach (var expected in new[] { "SC2Arcade coverage", 0.95.ToString("P1"), "2021-02-01", "Available on dsstats</dt>", "SC2Arcade replays</dt>", ">190</dd>", ">200</dd>", "2026-12-05T03:30:00", "UTC" })
                 StringAssert.Contains(html, expected);
+            Assert.IsFalse(html.Contains(">360</dd>"));
+
+            var legacy = await renderer.RenderComponentAsync<ProfileReplayCounts>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(ProfileReplayCounts.Counts)] = new PlayerReplayCountsDto
+                {
+                    DsstatsReplayCount = 3, ArcadeReplayCount = 1, MatchedReplayCount = 3
+                }
+            }));
+            Assert.IsFalse(legacy.ToHtmlString().Contains(3.0.ToString("P1")));
+            Assert.IsFalse(legacy.ToHtmlString().Contains(">3</dd>"));
+
+            var zeroArcade = await renderer.RenderComponentAsync<ProfileReplayCounts>(ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(ProfileReplayCounts.Counts)] = new PlayerReplayCountsDto { DsstatsReplayCount = 10 }
+            }));
+            StringAssert.Contains(zeroArcade.ToHtmlString(), "No SC2Arcade replays are available for this player.");
         });
     }
 
@@ -163,7 +194,7 @@ public sealed class PlayerReplayCountsTests
         for (int id = 1; id <= 4; id++)
             context.Replays.Add(new()
             {
-                ReplayId = id, ReplayHash = $"counts-{id}", Gametime = new(2020, 1, 1), Imported = new(2026, 1, 1),
+                ReplayId = id, ReplayHash = $"counts-{id}", Gametime = new(2021, 2, 1), Imported = new(2026, 1, 1),
                 Duration = 10, WinnerTeam = 0, GameMode = id == 1 ? GameMode.Standard : GameMode.Commanders,
                 Players = [new() { PlayerId = id == 4 ? 4 : 1 }]
             });
@@ -171,7 +202,7 @@ public sealed class PlayerReplayCountsTests
         for (int id = 10; id <= 12; id++)
             context.ArcadeReplays.Add(new()
             {
-                ArcadeReplayId = id, RegionId = 1, BnetRecordId = id, CreatedAt = new(2020, 1, 1), Imported = new(2026, 1, 1),
+                ArcadeReplayId = id, RegionId = 1, BnetRecordId = id, CreatedAt = new(2021, 2, 1), Imported = new(2026, 1, 1),
                 Players = [new() { PlayerId = id == 12 ? 2 : 1 }]
             });
         context.ArcadeReplayPlayers.Add(new() { ArcadeReplayId = 10, PlayerId = 1 });
