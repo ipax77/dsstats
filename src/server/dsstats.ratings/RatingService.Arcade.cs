@@ -7,34 +7,67 @@ namespace dsstats.ratings;
 
 public partial class RatingService
 {
-    private Dictionary<ReplayMatchDto, string> _arcadeCache = [];
+    // All matching entry points share the cache and must observe preceding writes.
+    // Unique DB indexes additionally protect against other processes/instances.
+    private readonly SemaphoreSlim _matchingLock = new(1, 1);
+    private Dictionary<string, List<ReplayMatchDto>> _arcadeCache = [];
     private DateTime _arcadeCacheStart = DateTime.MinValue;
     private DateTime _arcadeCacheEnd = DateTime.MinValue;
 
 
-    private const int ArcadeChunkSize = 25_000;
     private const int take = 5000;
     private static readonly TimeSpan ArcadeOffset = TimeSpan.FromHours(12);
 
 
-    public async Task FindSc2ArcadeMatches()
+    public Task FindSc2ArcadeMatches() => RunMatching(FindSc2ArcadeMatchesCore);
+
+    public Task MatchNewDsstatsReplays(DateTime? dsstatsImportedAfter = null) =>
+        RunMatching(() => MatchNewDsstatsReplaysCore(dsstatsImportedAfter));
+
+    public Task MatchWithNewArcadeReplays(DateTime? arcadeImportedAfter = null) =>
+        RunMatching(() => MatchWithNewArcadeReplaysCore(arcadeImportedAfter));
+
+    private async Task RunMatching(Func<Task> action)
+    {
+        await _matchingLock.WaitAsync();
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            _arcadeCache.Clear();
+            _arcadeCacheStart = DateTime.MinValue;
+            _arcadeCacheEnd = DateTime.MinValue;
+            _matchingLock.Release();
+        }
+    }
+
+    private async Task FindSc2ArcadeMatchesCore()
     {
 
         await using var context = await contextFactory.CreateDbContextAsync();
 
-        DateTime startDate = new DateTime(2021, 2, 1);
+        var firstArcadeTime = await context.ArcadeReplays
+            .MinAsync(r => (DateTime?)r.CreatedAt);
+        if (firstArcadeTime is null)
+            return;
+        DateTime startDate = firstArcadeTime.Value.Ticks < ArcadeOffset.Ticks
+            ? DateTime.MinValue : firstArcadeTime.Value - ArcadeOffset;
+        int lastReplayId = 0;
         Dictionary<int, int> matchesDict = [];
 
         int totalDsstatsReplays = 0;
-        bool shouldBreak = false;
+        int totalMatched = 0;
 
         var existingMatches = await context.ReplayArcadeMatches
             .ToDictionaryAsync(k => k.ReplayId, v => v.ArcadeReplayId);
-        HashSet<int> matches = [];
+        HashSet<int> savedArcadeReplays = new(existingMatches.Values);
+        HashSet<int> matches = new(savedArcadeReplays);
 
         while (true)
         {
-            var dsstatsReplays = await GetDsstatsChunk(startDate, take, context, false);
+            var dsstatsReplays = await GetDsstatsChunk(startDate, lastReplayId, take, context);
             if (dsstatsReplays.Count == 0)
             {
                 break;
@@ -49,17 +82,18 @@ public partial class RatingService
 
             foreach (var dsstatsReplay in dsstatsReplays)
             {
+                // Preserve both sides of existing links, including when a full
+                // backfill is rerun after importing additional replays.
+                if (existingMatches.ContainsKey(dsstatsReplay.ReplayId))
+                    continue;
                 var dsKey = dsKeys[dsstatsReplay];
-                var arcadeReplays = await GetArcadeChunkCached(dsstatsReplay.Gametime, context, true);
+                var arcadeReplays = await GetArcadeChunkCached(dsstatsReplay.Gametime, context);
                 if (arcadeReplays.Count == 0)
                 {
-                    shouldBreak = true;
-                    break;
+                    continue;
                 }
-                var reasonableReplays = arcadeReplays
-                    .Where(r => r.Value == dsKey
-                        && !matches.Contains(r.Key.ReplayId))
-                    .Select(s => s.Key);
+                var reasonableReplays = GetCandidates(arcadeReplays, dsKey, dsstatsReplay.Gametime)
+                    .Where(r => !matches.Contains(r.ReplayId));
                 if (!reasonableReplays.Any())
                 {
                     continue;
@@ -73,14 +107,10 @@ public partial class RatingService
             }
             var lastReplay = dsstatsReplays.Last();
             startDate = lastReplay.Gametime;
-
-            if (shouldBreak)
-            {
-                break;
-            }
-            await SaveMatches(matchesDict, existingMatches, context);
-            logger.LogWarning("Arcade matches found {matches}/{total} {per}",
-    matchesDict.Count, totalDsstatsReplays, ((matchesDict.Count == 0 || totalDsstatsReplays == 0) ? 0 : (double)matchesDict.Count / totalDsstatsReplays).ToString("P2"));
+            lastReplayId = lastReplay.ReplayId;
+            await SaveMatches(matchesDict, existingMatches, savedArcadeReplays, context);
+            totalMatched += matchesDict.Count;
+            logger.LogInformation("Arcade matches found {matches}/{total}", totalMatched, totalDsstatsReplays);
             matchesDict.Clear();
         }
 
@@ -88,12 +118,11 @@ public partial class RatingService
         _arcadeCacheStart = DateTime.MinValue;
         _arcadeCacheEnd = DateTime.MinValue;
 
-        await SaveMatches(matchesDict, existingMatches, context);
         logger.LogWarning("Arcade matches found {matches}/{total} {per}",
-            matchesDict.Count, totalDsstatsReplays, (totalDsstatsReplays == 0) ? "0.00%" : ((double)matchesDict.Count / totalDsstatsReplays).ToString("P2"));
+            totalMatched, totalDsstatsReplays, (totalDsstatsReplays == 0) ? "0.00%" : ((double)totalMatched / totalDsstatsReplays).ToString("P2"));
     }
 
-    public async Task MatchNewDsstatsReplays(DateTime? dsstatsImportedAfter = null)
+    private async Task MatchNewDsstatsReplaysCore(DateTime? dsstatsImportedAfter)
     {
         await using var context = await contextFactory.CreateDbContextAsync();
 
@@ -105,6 +134,7 @@ public partial class RatingService
         // Get unmatched dsstats replays imported recently
         var newDsstatsReplays = await context.Replays
             .Where(r => r.Imported > dsstatsImportedAfter)
+            .Where(r => !context.ReplayArcadeMatchExclusions.Any(e => e.ReplayId == r.ReplayId))
             .Where(r => !context.ReplayArcadeMatches.Any(m => m.ReplayId == r.ReplayId))
             .OrderBy(r => r.Gametime)
             .Select(s => new ReplayMatchDto()
@@ -140,7 +170,7 @@ public partial class RatingService
         await ProcessReplaysForMatching(newDsstatsReplays, context, "new DsstatsReplays");
     }
 
-    public async Task MatchWithNewArcadeReplays(DateTime? arcadeImportedAfter = null)
+    private async Task MatchWithNewArcadeReplaysCore(DateTime? arcadeImportedAfter)
     {
         await using var context = await contextFactory.CreateDbContextAsync();
 
@@ -179,6 +209,7 @@ public partial class RatingService
 
         var unmatchedDsstatsInRange = await context.Replays
             .Where(r => r.Gametime >= startDate && r.Gametime <= endDate)
+            .Where(r => !context.ReplayArcadeMatchExclusions.Any(e => e.ReplayId == r.ReplayId))
             .Where(r => !context.ReplayArcadeMatches.Any(m => m.ReplayId == r.ReplayId))
             .OrderBy(r => r.Gametime)
             .Select(s => new ReplayMatchDto()
@@ -238,7 +269,8 @@ public partial class RatingService
             .ToDictionaryAsync(k => k.ReplayId, v => v.ArcadeReplayId);
 
         Dictionary<int, int> matchesDict = [];
-        HashSet<int> usedArcadeReplays = new(existingMatches.Values);
+        HashSet<int> savedArcadeReplays = new(existingMatches.Values);
+        HashSet<int> usedArcadeReplays = new(savedArcadeReplays);
         int matched = 0;
 
         try
@@ -246,17 +278,15 @@ public partial class RatingService
             foreach (var dsstatsReplay in dsstatsReplays)
             {
                 var dsKey = GetOrderedToonKey(dsstatsReplay);
-                var arcadeReplays = await GetArcadeChunkCached(dsstatsReplay.Gametime, context, true);
+                var arcadeReplays = await GetArcadeChunkCached(dsstatsReplay.Gametime, context);
 
                 if (arcadeReplays.Count == 0)
                 {
                     continue;
                 }
 
-                var reasonableReplays = arcadeReplays
-                    .Where(r => r.Value == dsKey
-                        && !usedArcadeReplays.Contains(r.Key.ReplayId))
-                    .Select(s => s.Key);
+                var reasonableReplays = GetCandidates(arcadeReplays, dsKey, dsstatsReplay.Gametime)
+                    .Where(r => !usedArcadeReplays.Contains(r.ReplayId));
 
                 if (!reasonableReplays.Any())
                 {
@@ -273,14 +303,10 @@ public partial class RatingService
                     // Save in batches of 100
                     if (matchesDict.Count >= 100)
                     {
-                        await SaveMatches(matchesDict, existingMatches, context);
+                        await SaveMatches(matchesDict, existingMatches, savedArcadeReplays, context);
                         logger.LogInformation("Saved batch: {matched} matches so far for {desc}",
                             matched, operationDescription);
 
-                        foreach (var kvp in matchesDict)
-                        {
-                            existingMatches[kvp.Key] = kvp.Value;
-                        }
                         matchesDict.Clear();
                     }
                 }
@@ -296,7 +322,7 @@ public partial class RatingService
         // Final save
         if (matchesDict.Count > 0)
         {
-            await SaveMatches(matchesDict, existingMatches, context);
+            await SaveMatches(matchesDict, existingMatches, savedArcadeReplays, context);
         }
 
         logger.LogWarning("Matched {matched}/{total} {desc} ({per})",
@@ -306,9 +332,11 @@ public partial class RatingService
             dsstatsReplays.Count == 0 ? "0.00%" : ((double)matched / dsstatsReplays.Count).ToString("P2"));
     }
 
-    private async Task SaveMatches(Dictionary<int, int> matchesDict, Dictionary<int, int> existingMatches, DsstatsContext context)
+    private async Task SaveMatches(Dictionary<int, int> matchesDict, Dictionary<int, int> existingMatches,
+        HashSet<int> savedArcadeReplays, DsstatsContext context)
     {
-
+        // Keep this set across batches; rebuilding it for every 100 matches
+        // would repeatedly scan the entire historical link population.
         List<ReplayArcadeMatch> matches = [];
         foreach (var kvp in matchesDict)
         {
@@ -321,6 +349,12 @@ public partial class RatingService
                 }
                 continue;
             }
+            if (!savedArcadeReplays.Add(kvp.Value))
+            {
+                logger.LogWarning("Skipping match for {id}: Arcade replay {arcadeId} is already linked",
+                    kvp.Key, kvp.Value);
+                continue;
+            }
             matches.Add(new ReplayArcadeMatch()
             {
                 ReplayId = kvp.Key,
@@ -331,42 +365,39 @@ public partial class RatingService
         }
         await context.AddRangeAsync(matches);
         await context.SaveChangesAsync();
+        foreach (var match in matches)
+            context.Entry(match).State = EntityState.Detached;
     }
 
-    private async Task<Dictionary<ReplayMatchDto, string>> GetArcadeChunkCached(DateTime dsstatsGameTime, DsstatsContext context, bool continueCalc)
+    private static IEnumerable<ReplayMatchDto> GetCandidates(
+        Dictionary<string, List<ReplayMatchDto>> cache, string roster, DateTime gametime)
     {
-        var windowStart = dsstatsGameTime - ArcadeOffset;
-        var windowEnd = windowStart + ArcadeOffset;
-        if (_arcadeCache.Count == 0)
-        {
-            var cache = await GetArcadeChunk(windowStart, ArcadeChunkSize, context);
-            if (cache.Count == 0)
-            {
-                return [];
-            }
-            _arcadeCache = cache.ToDictionary(k => k, v => GetOrderedToonKey(v));
-            _arcadeCacheEnd = cache.Last().Gametime;
-            _arcadeCacheStart = windowStart;
-        }
-        else if (windowStart >= _arcadeCacheStart && windowEnd <= _arcadeCacheEnd)
-        {
+        // A cache is a prefetch range, not a game's candidate window. Never link
+        // repeated rosters days apart just because they share a cached chunk.
+        if (roster.Length == 0 || !cache.TryGetValue(roster, out var replays))
+            return [];
+        return replays.Where(r => (r.Gametime - gametime).Duration() <= ArcadeOffset);
+    }
+
+    private async Task<Dictionary<string, List<ReplayMatchDto>>> GetArcadeChunkCached(
+        DateTime gametime, DsstatsContext context)
+    {
+        var windowStart = gametime.Ticks < ArcadeOffset.Ticks
+            ? DateTime.MinValue : gametime - ArcadeOffset;
+        var windowEnd = gametime > DateTime.MaxValue - ArcadeOffset
+            ? DateTime.MaxValue : gametime + ArcadeOffset;
+        if (windowStart >= _arcadeCacheStart && windowEnd <= _arcadeCacheEnd)
             return _arcadeCache;
-        }
-        else
-        {
-            var cache = await GetArcadeChunk(dsstatsGameTime, ArcadeChunkSize, context);
-            if (cache.Count == 0)
-            {
-                return [];
-            }
-            _arcadeCacheEnd = cache.Last().Gametime;
-            var takeOver = _arcadeCache.Keys.Where(x => x.Gametime >= windowStart);
-            _arcadeCache = takeOver.Concat(cache).GroupBy(k => k.ReplayId).Select(g => g.First()).ToDictionary(k => k, v => GetOrderedToonKey(v));
-        }
+
+        // Load a complete time range, including the look-behind on every refresh.
+        // A fixed row limit could truncate a busy period, and refreshing from
+        // gametime skipped earlier lobbies after a gap in the upload history.
         _arcadeCacheStart = windowStart;
-
-
-        logger.LogInformation("arcade cache: {start} - {end}", _arcadeCacheStart.ToShortDateString(), _arcadeCacheEnd.ToShortDateString());
+        _arcadeCacheEnd = windowEnd > DateTime.MaxValue.AddDays(-1) ? DateTime.MaxValue : windowEnd.AddDays(1);
+        var replays = await GetArcadeChunk(_arcadeCacheStart, _arcadeCacheEnd, context);
+        _arcadeCache = replays.GroupBy(GetOrderedToonKey)
+            .ToDictionary(g => g.Key, g => g.ToList());
+        logger.LogInformation("arcade cache: {start} - {end}", _arcadeCacheStart, _arcadeCacheEnd);
         return _arcadeCache;
     }
 
@@ -408,14 +439,16 @@ public partial class RatingService
         return score / maxScore; // normalized between 0 and 1
     }
 
-    private async Task<List<ReplayMatchDto>> GetDsstatsChunk(DateTime fromDate, int take, DsstatsContext context, bool continueCalc)
+    private async Task<List<ReplayMatchDto>> GetDsstatsChunk(DateTime fromDate, int lastReplayId, int take, DsstatsContext context)
     {
         return await context.Replays
-            .OrderBy(o => o.Gametime)
-            .Where(x => continueCalc ? x.Imported > fromDate : x.Gametime > fromDate
-                && x.PlayerCount == 6
-                && x.Duration > 300
-                && x.WinnerTeam > 0)
+            .AsNoTracking()
+            .OrderBy(o => o.Gametime).ThenBy(o => o.ReplayId)
+            .Where(r => !context.ReplayArcadeMatchExclusions.Any(e => e.ReplayId == r.ReplayId))
+            .Where(r => !context.ReplayArcadeMatches.Any(m => m.ReplayId == r.ReplayId))
+            // Matching is independent of rating eligibility. Short recordings and
+            // unknown outcomes can still identify a game already present in Arcade.
+            .Where(r => r.Gametime > fromDate || (r.Gametime == fromDate && r.ReplayId > lastReplayId))
             .Take(take)
             .Select(s => new ReplayMatchDto()
             {
@@ -439,12 +472,12 @@ public partial class RatingService
             }).ToListAsync();
     }
 
-    private static async Task<List<ReplayMatchDto>> GetArcadeChunk(DateTime fromDate, int take, DsstatsContext context)
+    private static async Task<List<ReplayMatchDto>> GetArcadeChunk(DateTime fromDate, DateTime toDate, DsstatsContext context)
     {
         return await context.ArcadeReplays
-            .OrderBy(o => o.CreatedAt)
-            .Where(x => x.CreatedAt >= fromDate)
-            .Take(take)
+            .AsNoTracking()
+            .OrderBy(o => o.CreatedAt).ThenBy(o => o.ArcadeReplayId)
+            .Where(x => x.CreatedAt >= fromDate && x.CreatedAt <= toDate)
             .Select(s => new ReplayMatchDto()
             {
                 ReplayId = s.ArcadeReplayId,
@@ -471,8 +504,8 @@ public partial class RatingService
     public static string GetOrderedToonKey(ReplayMatchDto replay)
     {
         return string.Join(",", replay.Players
-            .Select(p => p.ToonId.Id)
-            .OrderBy(id => id));
+            .OrderBy(p => p.ToonId.Region).ThenBy(p => p.ToonId.Realm).ThenBy(p => p.ToonId.Id)
+            .Select(p => $"{p.ToonId.Region}:{p.ToonId.Realm}:{p.ToonId.Id}"));
     }
 }
 

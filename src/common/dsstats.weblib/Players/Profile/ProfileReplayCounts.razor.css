@@ -1,0 +1,9 @@
+.replay-coverage { position:relative; margin-inline-start:auto; color:#a9b8cc; font-size:.76rem }
+summary { cursor:pointer; padding:0 10px; line-height:44px; white-space:nowrap }
+summary strong { margin-inline-start:4px; color:#dce9fb; font-weight:600 }
+.coverage-details { position:absolute; z-index:2; inset-inline-end:0; top:100%; width:min(340px, calc(100vw - 48px)); padding:12px 14px; background:#17263c; border:1px solid #3a4e67; border-radius:7px; color:#bdc9da }
+dl { display:flex; flex-wrap:wrap; gap:8px 18px; margin:10px 0 }
+dt { font-weight:400 }
+dd { margin:2px 0 0; color:#edf2f9; font-weight:600 }
+p { margin:0 }
+p + p { margin-top:6px }

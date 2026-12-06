@@ -24,7 +24,8 @@ a { color:#a9d1ff; font-size:.83rem; text-decoration:none } a:hover { text-decor
 .metric small { color:#8295af; font-size:.73rem }
 .metric .commander { display:flex; align-items:center; gap:9px; font-size:1.2rem; flex-wrap:wrap }
 .commander-icon { display:inline-block; width:28px; height:28px; min-width:28px; background-size:contain; background-position:center; background-repeat:no-repeat; vertical-align:middle }
-.category-strip { display:flex; flex-wrap:wrap; gap:8px; margin:24px 0 }
+.profile-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin:24px 0 }
+.category-strip { display:flex; flex-wrap:wrap; gap:8px }
 .category-strip button { display:flex; align-items:center; gap:16px; border:1px solid #293a50; border-radius:7px; padding:7px 12px; background:transparent; color:#a9b8cc; font-size:.76rem }
 .category-strip .selected { background:#253042; border-color:#8a724f; color:#f1cd8c }
 .category-strip strong { font-weight:600 }

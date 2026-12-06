@@ -153,6 +153,12 @@ public class PlayerProfileTests
         factory.Setup(f => f.CreateClient("api")).Returns(client);
         var proxy = new dsstats.apiServices.PlayerProfileService(factory.Object);
         Assert.AreEqual("Alpha", (await proxy.GetOverview(Request()))!.Name);
+        handler.ReplayCounts = new()
+        {
+            DsstatsReplayCount = (long)int.MaxValue + 1, ArcadeReplayCount = 200, MatchedReplayCount = 90,
+            AsOfUtc = new(2026, 12, 4, 3, 30, 0, DateTimeKind.Utc), PublishedAtUtc = new(2026, 12, 4, 4, 0, 0, DateTimeKind.Utc)
+        };
+        Assert.AreEqual(handler.ReplayCounts, (await proxy.GetOverview(Request()))!.ReplayCounts);
         Assert.AreEqual("/api11/Players/overview", handler.Path);
         handler.Status = HttpStatusCode.NotFound;
         Assert.IsNull(await proxy.GetDetails(Request()));
@@ -170,11 +176,12 @@ public class PlayerProfileTests
     {
         public string? Path;
         public HttpStatusCode Status = HttpStatusCode.OK;
+        public PlayerReplayCountsDto? ReplayCounts;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Path = request.RequestUri!.AbsolutePath;
-            return Task.FromResult(new HttpResponseMessage(Status) { Content = JsonContent.Create(new PlayerOverview { Name = "Alpha" }) });
+            return Task.FromResult(new HttpResponseMessage(Status) { Content = JsonContent.Create(new PlayerOverview { Name = "Alpha", ReplayCounts = ReplayCounts }) });
         }
     }
 

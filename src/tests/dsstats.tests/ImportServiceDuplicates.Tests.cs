@@ -5,6 +5,8 @@ using dsstats.shared;
 using dsstats.shared.Interfaces;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -15,12 +17,16 @@ namespace dsstats.tests;
 public sealed class ImportServiceDuplicatesTests
 {
     [TestMethod]
-    public async Task LongerReplayReplacementDeletesOldUpgradesAndPreservesOtherReplays()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task LongerReplayReplacementDeletesOldUpgradesAndPreservesOtherReplays(bool legacyLinks)
     {
-        await using var fixture = await Fixture.Create();
+        await using var fixture = await Fixture.Create(legacyLinks);
         var original = CreateReplay("Direct Strike", 800, 100);
         var unrelated = CreateReplay("Another match", 900, 300, dayOffset: 1);
         await fixture.Importer.InsertReplays([original, unrelated]);
+        await fixture.AddLink(original.ComputeHash(), 1);
+        var unrelatedLink = await fixture.AddLink(unrelated.ComputeHash(), 2);
         var oldUpgrades = await fixture.Upgrades(original.ComputeHash());
         var unrelatedUpgrades = await fixture.Upgrades(unrelated.ComputeHash());
 
@@ -33,16 +39,22 @@ public sealed class ImportServiceDuplicatesTests
         CollectionAssert.AreEquivalent(new[] { 201, 202, 203, 204, 301, 302, 303, 304 },
             replacementUpgrades.Select(x => x.Gameloop).ToArray());
         await fixture.AssertIntact(replays: 2, upgrades: 16);
+        await fixture.AssertLinks(unrelatedLink);
     }
 
     [TestMethod]
-    public async Task CandidateDeduplicationDeletesOnlyDiscardedReplaysUpgrades()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task CandidateDeduplicationDeletesOnlyDiscardedReplaysUpgrades(bool legacyLinks)
     {
-        await using var fixture = await Fixture.Create();
+        await using var fixture = await Fixture.Create(legacyLinks);
         var keeper = CreateReplay("Keeper", 900, 200);
         var duplicate = CreateReplay("Duplicate", 800, 100);
         var unrelated = CreateReplay("Another match", 900, 300, dayOffset: 1);
         await fixture.Importer.InsertReplays([keeper, duplicate, unrelated]);
+        var keeperLink = await fixture.AddLink(keeper.ComputeHash(), 1);
+        await fixture.AddLink(duplicate.ComputeHash(), 2);
+        var unrelatedLink = await fixture.AddLink(unrelated.ComputeHash(), 3);
         var keeperUpgrades = await fixture.Upgrades(keeper.ComputeHash());
         var duplicateUpgrades = await fixture.Upgrades(duplicate.ComputeHash());
         var unrelatedUpgrades = await fixture.Upgrades(unrelated.ComputeHash());
@@ -54,6 +66,7 @@ public sealed class ImportServiceDuplicatesTests
         CollectionAssert.AreEqual(keeperUpgrades, await fixture.Upgrades(keeper.ComputeHash()));
         CollectionAssert.AreEqual(unrelatedUpgrades, await fixture.Upgrades(unrelated.ComputeHash()));
         await fixture.AssertIntact(replays: 2, upgrades: 16);
+        await fixture.AssertLinks(keeperLink, unrelatedLink);
     }
 
     [TestMethod]
@@ -95,9 +108,11 @@ public sealed class ImportServiceDuplicatesTests
     }
 
     [TestMethod]
-    public async Task FailedReplayDeletionRollsBackUpgradeDeletion()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task FailedReplayDeletionRollsBackUpgradeDeletion(bool legacyLinks)
     {
-        await using var fixture = await Fixture.Create();
+        await using var fixture = await Fixture.Create(legacyLinks);
         var keeper = CreateReplay("Keeper", 900, 200);
         var duplicate = CreateReplay("Duplicate", 800, 100);
         await fixture.Importer.InsertReplays([keeper, duplicate]);
@@ -109,11 +124,13 @@ public sealed class ImportServiceDuplicatesTests
                 BEGIN SELECT RAISE(ABORT, 'Deletion blocked for rollback test'); END;
                 """);
         }
+        var duplicateLink = await fixture.AddLink(duplicate.ComputeHash(), 1);
 
         await Assert.ThrowsExactlyAsync<DbUpdateException>(() => fixture.Importer.CheckDuplicateCandidates());
 
         CollectionAssert.AreEqual(duplicateUpgrades, await fixture.Upgrades(duplicate.ComputeHash()));
         await fixture.AssertIntact(replays: 2, upgrades: 16);
+        await fixture.AssertLinks(duplicateLink);
     }
 
     private sealed record UpgradeSnapshot(int Id, int? ReplayPlayerId, int UpgradeId, int Gameloop);
@@ -123,7 +140,7 @@ public sealed class ImportServiceDuplicatesTests
         public IDbContextFactory<DsstatsContext> Factory { get; } = services.GetRequiredService<IDbContextFactory<DsstatsContext>>();
         public IImportService Importer { get; } = services.GetRequiredService<IImportService>();
 
-        public static async Task<Fixture> Create()
+        public static async Task<Fixture> Create(bool legacyLinks = false)
         {
             var connection = new SqliteConnection("Filename=:memory:");
             await connection.OpenAsync();
@@ -136,6 +153,8 @@ public sealed class ImportServiceDuplicatesTests
             var fixture = new Fixture(connection, services);
             await using var context = await fixture.Factory.CreateDbContextAsync();
             await context.Database.MigrateAsync();
+            if (legacyLinks)
+                await context.GetService<IMigrator>().MigrateAsync("20261205212145_PlayerReplayCounts");
             return fixture;
         }
 
@@ -148,6 +167,25 @@ public sealed class ImportServiceDuplicatesTests
                 .ToArrayAsync();
             Assert.HasCount(8, upgrades);
             return upgrades;
+        }
+
+        public async Task<int> AddLink(string replayHash, int arcadeId)
+        {
+            await using var context = await Factory.CreateDbContextAsync();
+            var replayId = await context.Replays.Where(x => x.ReplayHash == replayHash)
+                .Select(x => x.ReplayId).SingleAsync();
+            context.ArcadeReplays.Add(new() { ArcadeReplayId = arcadeId, BnetRecordId = arcadeId });
+            var link = new ReplayArcadeMatch { ReplayId = replayId, ArcadeReplayId = arcadeId };
+            context.ReplayArcadeMatches.Add(link);
+            await context.SaveChangesAsync();
+            return link.ReplayArcadeMatchId;
+        }
+
+        public async Task AssertLinks(params int[] expected)
+        {
+            await using var context = await Factory.CreateDbContextAsync();
+            CollectionAssert.AreEquivalent(expected,
+                await context.ReplayArcadeMatches.Select(x => x.ReplayArcadeMatchId).ToArrayAsync());
         }
 
         public async Task AssertDeleted(UpgradeSnapshot[] deleted)

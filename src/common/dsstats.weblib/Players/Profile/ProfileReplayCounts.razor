@@ -1,0 +1,38 @@
+@using dsstats.shared
+
+<details class="replay-coverage">
+    <summary>SC2Arcade coverage <strong>@Percentage</strong></summary>
+    <div class="coverage-details">
+        @if (Counts is { } coverage)
+        {
+            <p>SC2Arcade replays since @PlayerReplayCountsDto.CoverageStartUtc.ToString("yyyy-MM-dd").</p>
+            <dl>
+                <div><dt>Available on dsstats</dt><dd>@(AvailableCount?.ToString("N0") ?? "—")</dd></div>
+                <div><dt>SC2Arcade replays</dt><dd>@coverage.ArcadeReplayCount.ToString("N0")</dd></div>
+            </dl>
+            @if (coverage.ArcadeReplayCount == 0)
+            {
+                <p>No SC2Arcade replays are available for this player.</p>
+            }
+            <p>As of <time datetime="@coverage.AsOfUtc.ToString("O")">@coverage.AsOfUtc.ToString("dd MMM yyyy, HH:mm") UTC</time></p>
+        }
+        else
+        {
+            <p>Counts will be available after the next full daily rating calculation.</p>
+        }
+    </div>
+</details>
+
+@code {
+    [Parameter] public PlayerReplayCountsDto? Counts { get; set; }
+
+    // Current replay links are one-to-one. A legacy snapshot can contain more matches than Arcade replays.
+    private long? AvailableCount => Counts is { } counts && counts.MatchedReplayCount <= counts.ArcadeReplayCount
+        ? counts.MatchedReplayCount
+        : null;
+
+    private string Percentage => Counts is { ArcadeReplayCount: > 0 } counts &&
+        AvailableCount is { } available
+        ? (available / (double)counts.ArcadeReplayCount).ToString("P1")
+        : "—";
+}

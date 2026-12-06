@@ -102,6 +102,8 @@ namespace dsstats.migrations.sqlite.Migrations
 
                     b.HasIndex("PlayerId");
 
+                    b.HasIndex("PlayerId", "ArcadeReplayId");
+
                     b.ToTable("ArcadeReplayPlayers");
                 });
 
@@ -729,6 +731,33 @@ namespace dsstats.migrations.sqlite.Migrations
                     b.ToTable("PlayerUpgrades");
                 });
 
+            modelBuilder.Entity("dsstats.db.PlayerReplayCounts", b =>
+                {
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("ArcadeReplayCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("AsOfUtc")
+                        .HasPrecision(6)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("DsstatsReplayCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("MatchedReplayCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("PublishedAtUtc")
+                        .HasPrecision(6)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("PlayerId");
+
+                    b.ToTable("PlayerReplayCounts");
+                });
+
             modelBuilder.Entity("dsstats.db.Replay", b =>
                 {
                     b.Property<int>("ReplayId")
@@ -836,6 +865,14 @@ namespace dsstats.migrations.sqlite.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("ReplayArcadeMatchId");
+
+                    b.HasIndex("ArcadeReplayId")
+                        .IsUnique();
+
+                    b.HasIndex("ReplayId")
+                        .IsUnique();
+
+                    b.HasIndex("ReplayId", "ArcadeReplayId");
 
                     b.ToTable("ReplayArcadeMatches");
                 });
@@ -987,6 +1024,8 @@ namespace dsstats.migrations.sqlite.Migrations
                     b.HasIndex("PlayerId");
 
                     b.HasIndex("ReplayId");
+
+                    b.HasIndex("PlayerId", "ReplayId");
 
                     b.ToTable("ReplayPlayers");
                 });
@@ -2249,6 +2288,33 @@ namespace dsstats.migrations.sqlite.Migrations
             modelBuilder.Entity("dsstats.db.UnitModels.DsWeapon", b =>
                 {
                     b.Navigation("BonusDamages");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayArcadeMatch", b =>
+                {
+                    b.HasOne("dsstats.db.Replay", null)
+                        .WithOne()
+                        .HasForeignKey("dsstats.db.ReplayArcadeMatch", "ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("dsstats.db.ArcadeReplay", null)
+                        .WithOne()
+                        .HasForeignKey("dsstats.db.ReplayArcadeMatch", "ArcadeReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayArcadeMatchExclusion", b =>
+                {
+                    b.Property<int>("ReplayId").HasColumnType("INTEGER");
+                    b.Property<string>("Reason").IsRequired().HasMaxLength(250).HasColumnType("TEXT");
+                    b.Property<DateTime>("ExcludedAtUtc").HasPrecision(0).HasColumnType("TEXT");
+                    b.HasKey("ReplayId");
+                    b.ToTable("ReplayArcadeMatchExclusions");
+                    b.HasOne("dsstats.db.Replay", null).WithOne()
+                        .HasForeignKey("dsstats.db.ReplayArcadeMatchExclusion", "ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade).IsRequired();
                 });
 #pragma warning restore 612, 618
         }

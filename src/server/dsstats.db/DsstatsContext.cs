@@ -17,6 +17,7 @@ public class StagingDsstatsContext : DsstatsContext
         modelBuilder.Entity<ReplayRating>().ToTable("ReplayRatings_tmp");
         modelBuilder.Entity<ReplayPlayerRating>().ToTable("ReplayPlayerRatings_tmp");
         modelBuilder.Entity<ArcadeReplayRating>().ToTable("ArcadeReplayRatings_tmp");
+        modelBuilder.Entity<PlayerReplayCounts>().ToTable("PlayerReplayCounts_tmp");
 
         base.OnModelCreating(modelBuilder);
     }
@@ -33,6 +34,7 @@ public class DsstatsContext : DbContext
     public DbSet<PlayerUpgrade> PlayerUpgrades { get; set; }
     public DbSet<Upgrade> Upgrades { get; set; }
     public DbSet<PlayerRating> PlayerRatings { get; set; }
+    public DbSet<PlayerReplayCounts> PlayerReplayCounts { get; set; }
     public DbSet<ReplayRating> ReplayRatings { get; set; }
     public DbSet<ReplayPlayerRating> ReplayPlayerRatings { get; set; }
     public DbSet<ReplayBuildDetail> ReplayBuildDetails { get; set; }
@@ -41,6 +43,7 @@ public class DsstatsContext : DbContext
     public DbSet<ArcadeReplay> ArcadeReplays { get; set; }
     public DbSet<ArcadeReplayPlayer> ArcadeReplayPlayers { get; set; }
     public DbSet<ReplayArcadeMatch> ReplayArcadeMatches { get; set; }
+    public DbSet<ReplayArcadeMatchExclusion> ReplayArcadeMatchExclusions { get; set; }
     public DbSet<CombinedReplay> CombinedReplays { get; set; }
     public DbSet<ArcadeReplayRating> ArcadeReplayRatings { get; set; }
     public DbSet<UploadJob> UploadJobs { get; set; }
@@ -76,6 +79,26 @@ public class DsstatsContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // No FK: this snapshot is replaced atomically with the rating tables, and may
+        // temporarily contain players removed since its source snapshot was taken.
+        modelBuilder.Entity<PlayerReplayCounts>().HasKey(x => x.PlayerId);
+        modelBuilder.Entity<PlayerReplayCounts>().Property(x => x.PlayerId).ValueGeneratedNever();
+        modelBuilder.Entity<ReplayPlayer>().HasIndex(x => x.PlayerId);
+        modelBuilder.Entity<ReplayPlayer>().HasIndex(x => new { x.PlayerId, x.ReplayId });
+        modelBuilder.Entity<ArcadeReplayPlayer>().HasIndex(x => x.PlayerId);
+        modelBuilder.Entity<ArcadeReplayPlayer>().HasIndex(x => new { x.PlayerId, x.ArcadeReplayId });
+        modelBuilder.Entity<ReplayArcadeMatch>().HasIndex(x => new { x.ReplayId, x.ArcadeReplayId });
+        modelBuilder.Entity<ReplayArcadeMatch>().HasIndex(x => x.ReplayId).IsUnique();
+        modelBuilder.Entity<ReplayArcadeMatch>().HasIndex(x => x.ArcadeReplayId).IsUnique();
+        modelBuilder.Entity<ReplayArcadeMatch>().HasOne<Replay>().WithOne()
+            .HasForeignKey<ReplayArcadeMatch>(x => x.ReplayId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<ReplayArcadeMatch>().HasOne<ArcadeReplay>().WithOne()
+            .HasForeignKey<ReplayArcadeMatch>(x => x.ArcadeReplayId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<ReplayArcadeMatchExclusion>().HasKey(x => x.ReplayId);
+        modelBuilder.Entity<ReplayArcadeMatchExclusion>().Property(x => x.ReplayId).ValueGeneratedNever();
+        modelBuilder.Entity<ReplayArcadeMatchExclusion>().HasOne<Replay>().WithOne()
+            .HasForeignKey<ReplayArcadeMatchExclusion>(x => x.ReplayId).OnDelete(DeleteBehavior.Cascade);
+
         modelBuilder.Entity<Replay>(entity =>
         {
             entity.HasIndex(i => i.ReplayHash).IsUnique();

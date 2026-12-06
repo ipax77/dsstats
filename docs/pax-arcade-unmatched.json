@@ -1,0 +1,600 @@
+[
+  {
+    "ArcadeReplayId": 4361812,
+    "CreatedAt": "2021-02-01T21:51:42",
+    "Duration": 343,
+    "Reason": "Realm metadata differs",
+    "Candidates": [
+      {
+        "ReplayId": 3726,
+        "Gametime": "2021-02-01T22:57:41",
+        "Duration": 294,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [
+          [
+            2,
+            1,
+            437944
+          ],
+          [
+            2,
+            1,
+            2276600
+          ]
+        ],
+        "ArcadeOnlyIdentities": [
+          [
+            2,
+            2,
+            437944
+          ],
+          [
+            2,
+            2,
+            2276600
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "ArcadeReplayId": 4350558,
+    "CreatedAt": "2021-02-04T20:47:50",
+    "Duration": 1236,
+    "Reason": "Realm metadata differs",
+    "Candidates": [
+      {
+        "ReplayId": 3743,
+        "Gametime": "2021-02-04T21:52:37",
+        "Duration": 212,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [
+          [
+            2,
+            1,
+            438475
+          ]
+        ],
+        "ArcadeOnlyIdentities": [
+          [
+            2,
+            2,
+            438475
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "ArcadeReplayId": 4170242,
+    "CreatedAt": "2021-03-19T23:55:13",
+    "Duration": 2985,
+    "Reason": "One player identity differs (sometimes also realm metadata)",
+    "Candidates": [
+      {
+        "ReplayId": 3878,
+        "Gametime": "2021-03-20T01:17:59",
+        "Duration": 1153,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [
+          [
+            2,
+            1,
+            86111
+          ],
+          [
+            2,
+            1,
+            2037751
+          ]
+        ],
+        "ArcadeOnlyIdentities": [
+          [
+            2,
+            1,
+            6869471
+          ],
+          [
+            2,
+            2,
+            2037751
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "ArcadeReplayId": 4027413,
+    "CreatedAt": "2021-04-23T22:08:02",
+    "Duration": 627,
+    "Reason": "No roster with at least five matching numeric player IDs within 12 hours",
+    "Candidates": []
+  },
+  {
+    "ArcadeReplayId": 3788246,
+    "CreatedAt": "2021-06-26T20:01:57",
+    "Duration": 308,
+    "Reason": "Realm metadata differs",
+    "Candidates": [
+      {
+        "ReplayId": 4033,
+        "Gametime": "2021-06-26T22:05:43",
+        "Duration": 0,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [
+          [
+            2,
+            1,
+            1861120
+          ]
+        ],
+        "ArcadeOnlyIdentities": [
+          [
+            2,
+            2,
+            1861120
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "ArcadeReplayId": 3519115,
+    "CreatedAt": "2021-11-02T21:04:33",
+    "Duration": 701,
+    "Reason": "Realm metadata differs",
+    "Candidates": [
+      {
+        "ReplayId": 4366,
+        "Gametime": "2021-11-02T22:07:55",
+        "Duration": 0,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [
+          [
+            2,
+            1,
+            1672727
+          ],
+          [
+            2,
+            1,
+            2021920
+          ]
+        ],
+        "ArcadeOnlyIdentities": [
+          [
+            2,
+            2,
+            1672727
+          ],
+          [
+            2,
+            2,
+            2021920
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "ArcadeReplayId": 3426147,
+    "CreatedAt": "2021-11-30T19:44:46",
+    "Duration": 1161,
+    "Reason": "No roster with at least five matching numeric player IDs within 12 hours",
+    "Candidates": []
+  },
+  {
+    "ArcadeReplayId": 3426097,
+    "CreatedAt": "2021-11-30T20:04:59",
+    "Duration": 1128,
+    "Reason": "No roster with at least five matching numeric player IDs within 12 hours",
+    "Candidates": []
+  },
+  {
+    "ArcadeReplayId": 3426015,
+    "CreatedAt": "2021-11-30T20:24:50",
+    "Duration": 1044,
+    "Reason": "No roster with at least five matching numeric player IDs within 12 hours",
+    "Candidates": []
+  },
+  {
+    "ArcadeReplayId": 3425933,
+    "CreatedAt": "2021-11-30T20:42:40",
+    "Duration": 402,
+    "Reason": "No roster with at least five matching numeric player IDs within 12 hours",
+    "Candidates": []
+  },
+  {
+    "ArcadeReplayId": 3425814,
+    "CreatedAt": "2021-11-30T21:21:47",
+    "Duration": 1141,
+    "Reason": "No roster with at least five matching numeric player IDs within 12 hours",
+    "Candidates": []
+  },
+  {
+    "ArcadeReplayId": 3425726,
+    "CreatedAt": "2021-11-30T21:43:17",
+    "Duration": 785,
+    "Reason": "No roster with at least five matching numeric player IDs within 12 hours",
+    "Candidates": []
+  },
+  {
+    "ArcadeReplayId": 3424579,
+    "CreatedAt": "2021-12-01T11:32:00",
+    "Duration": 1152,
+    "Reason": "No roster with at least five matching numeric player IDs within 12 hours",
+    "Candidates": []
+  },
+  {
+    "ArcadeReplayId": 3424537,
+    "CreatedAt": "2021-12-01T11:52:19",
+    "Duration": 1028,
+    "Reason": "No roster with at least five matching numeric player IDs within 12 hours",
+    "Candidates": []
+  },
+  {
+    "ArcadeReplayId": 3420752,
+    "CreatedAt": "2021-12-02T16:40:49",
+    "Duration": 1585,
+    "Reason": "No roster with at least five matching numeric player IDs within 12 hours",
+    "Candidates": []
+  },
+  {
+    "ArcadeReplayId": 3419732,
+    "CreatedAt": "2021-12-02T20:46:11",
+    "Duration": 911,
+    "Reason": "No roster with at least five matching numeric player IDs within 12 hours",
+    "Candidates": []
+  },
+  {
+    "ArcadeReplayId": 3417345,
+    "CreatedAt": "2021-12-03T17:32:57",
+    "Duration": 226,
+    "Reason": "Realm metadata differs",
+    "Candidates": [
+      {
+        "ReplayId": 4479,
+        "Gametime": "2021-12-03T18:35:11",
+        "Duration": 0,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [
+          [
+            2,
+            1,
+            1799818
+          ]
+        ],
+        "ArcadeOnlyIdentities": [
+          [
+            2,
+            2,
+            1799818
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "ArcadeReplayId": 3314590,
+    "CreatedAt": "2022-01-02T23:39:54",
+    "Duration": 2287,
+    "Reason": "No roster with at least five matching numeric player IDs within 12 hours",
+    "Candidates": []
+  },
+  {
+    "ArcadeReplayId": 3182485,
+    "CreatedAt": "2022-02-07T22:11:04",
+    "Duration": 1744,
+    "Reason": "Realm metadata differs",
+    "Candidates": [
+      {
+        "ReplayId": 4824,
+        "Gametime": "2022-02-07T23:11:21",
+        "Duration": 0,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [
+          [
+            2,
+            1,
+            1087204
+          ],
+          [
+            2,
+            1,
+            1817970
+          ],
+          [
+            2,
+            1,
+            2340855
+          ]
+        ],
+        "ArcadeOnlyIdentities": [
+          [
+            2,
+            2,
+            1087204
+          ],
+          [
+            2,
+            2,
+            1817970
+          ],
+          [
+            2,
+            2,
+            2340855
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "ArcadeReplayId": 3100406,
+    "CreatedAt": "2022-03-04T18:41:26",
+    "Duration": 1175,
+    "Reason": "Realm metadata differs",
+    "Candidates": [
+      {
+        "ReplayId": 4891,
+        "Gametime": "2022-03-04T20:01:01",
+        "Duration": 1149,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [
+          [
+            2,
+            1,
+            1726536
+          ]
+        ],
+        "ArcadeOnlyIdentities": [
+          [
+            2,
+            2,
+            1726536
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "ArcadeReplayId": 3043036,
+    "CreatedAt": "2022-03-21T19:44:25",
+    "Duration": 1034,
+    "Reason": "Realm metadata differs",
+    "Candidates": [
+      {
+        "ReplayId": 4993,
+        "Gametime": "2022-03-21T20:47:20",
+        "Duration": 113,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [
+          [
+            2,
+            1,
+            341323
+          ],
+          [
+            2,
+            1,
+            2014031
+          ]
+        ],
+        "ArcadeOnlyIdentities": [
+          [
+            2,
+            2,
+            341323
+          ],
+          [
+            2,
+            2,
+            2014031
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "ArcadeReplayId": 2934035,
+    "CreatedAt": "2022-04-21T20:24:13",
+    "Duration": 2929,
+    "Reason": "One player identity differs (sometimes also realm metadata)",
+    "Candidates": [
+      {
+        "ReplayId": 5083,
+        "Gametime": "2022-04-21T23:12:35",
+        "Duration": 2777,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [
+          [
+            2,
+            1,
+            86111
+          ],
+          [
+            2,
+            1,
+            439863
+          ]
+        ],
+        "ArcadeOnlyIdentities": [
+          [
+            2,
+            1,
+            5419642
+          ],
+          [
+            2,
+            2,
+            439863
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "ArcadeReplayId": 2375760,
+    "CreatedAt": "2022-10-28T21:31:58",
+    "Duration": 324,
+    "Reason": "Realm metadata differs",
+    "Candidates": [
+      {
+        "ReplayId": 5584,
+        "Gametime": "2022-10-28T23:38:27",
+        "Duration": 92,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [
+          [
+            2,
+            1,
+            247000
+          ]
+        ],
+        "ArcadeOnlyIdentities": [
+          [
+            2,
+            2,
+            247000
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "ArcadeReplayId": 2256736,
+    "CreatedAt": "2022-12-04T16:22:53",
+    "Duration": 310,
+    "Reason": "Realm metadata differs",
+    "Candidates": [
+      {
+        "ReplayId": 89996,
+        "Gametime": "2022-12-04T16:29:20",
+        "Duration": 285,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [
+          [
+            2,
+            1,
+            856655
+          ]
+        ],
+        "ArcadeOnlyIdentities": [
+          [
+            2,
+            2,
+            856655
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "ArcadeReplayId": 442860,
+    "CreatedAt": "2023-02-15T22:49:45",
+    "Duration": 901,
+    "Reason": "One player identity differs (sometimes also realm metadata)",
+    "Candidates": [
+      {
+        "ReplayId": 227066,
+        "Gametime": "2023-02-15T23:05:33",
+        "Duration": 741,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [
+          [
+            2,
+            1,
+            86111
+          ]
+        ],
+        "ArcadeOnlyIdentities": [
+          [
+            2,
+            1,
+            291678
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "ArcadeReplayId": 7047285,
+    "CreatedAt": "2024-09-21T18:40:41",
+    "Duration": 951,
+    "Reason": "Team assignments differ",
+    "Candidates": [
+      {
+        "ReplayId": 1119812,
+        "Gametime": "2024-09-21T18:57:07",
+        "Duration": 882,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [],
+        "ArcadeOnlyIdentities": []
+      }
+    ]
+  },
+  {
+    "ArcadeReplayId": 7094656,
+    "CreatedAt": "2024-10-01T19:17:33",
+    "Duration": 1462,
+    "Reason": "Competing uploaded recordings",
+    "Candidates": [
+      {
+        "ReplayId": 1119714,
+        "Gametime": "2024-10-01T19:41:50",
+        "Duration": 1410,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [],
+        "ArcadeOnlyIdentities": []
+      },
+      {
+        "ReplayId": 1138075,
+        "Gametime": "2024-10-01T19:38:38",
+        "Duration": 1180,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [],
+        "ArcadeOnlyIdentities": []
+      }
+    ]
+  },
+  {
+    "ArcadeReplayId": 7506028,
+    "CreatedAt": "2025-01-19T16:07:49",
+    "Duration": 1497,
+    "Reason": "Competing uploaded recordings",
+    "Candidates": [
+      {
+        "ReplayId": 1083701,
+        "Gametime": "2025-01-19T16:30:58",
+        "Duration": 1333,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [],
+        "ArcadeOnlyIdentities": []
+      },
+      {
+        "ReplayId": 1118841,
+        "Gametime": "2025-01-19T16:23:37",
+        "Duration": 971,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [],
+        "ArcadeOnlyIdentities": []
+      }
+    ]
+  },
+  {
+    "ArcadeReplayId": 7574122,
+    "CreatedAt": "2025-02-05T18:29:58",
+    "Duration": 721,
+    "Reason": "Team assignments differ",
+    "Candidates": [
+      {
+        "ReplayId": 1118751,
+        "Gametime": "2025-02-05T18:44:47",
+        "Duration": 707,
+        "ExistingArcadeReplayId": null,
+        "DsstatsOnlyIdentities": [],
+        "ArcadeOnlyIdentities": []
+      }
+    ]
+  }
+]
