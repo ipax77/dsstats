@@ -486,3 +486,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Localization uses the hand-written DsstatsLoc marker for resource lookup.
+/src/common/dsstats.localization/DsstatsLoc.Designer.cs

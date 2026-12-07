@@ -6,19 +6,4 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
-	<!-- <ItemGroup>
-		<Compile Update="DsstatsLoc.Designer.cs">
-			<DesignTime>True</DesignTime>
-			<AutoGen>True</AutoGen>
-			<DependentUpon>DsstatsLoc.resx</DependentUpon>
-		</Compile>
-	</ItemGroup> -->
-
-  <ItemGroup>
-		<EmbeddedResource Update="DsstatsLoc.resx">
-			<Generator>PublicResXFileCodeGenerator</Generator>
-			<LastGenOutput>DsstatsLoc.Designer.cs</LastGenOutput>
-		</EmbeddedResource>
-	</ItemGroup>
-
 </Project>
