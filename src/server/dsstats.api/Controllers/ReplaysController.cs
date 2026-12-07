@@ -51,6 +51,11 @@ public class ReplaysController(
     }
 
     [EnableRateLimiting("fixed")]
+    [HttpGet("ratings/{replayHash}")]
+    public async Task<IActionResult> GetReplayRatings(string replayHash, CancellationToken token)
+        => Ok(await replayRepository.GetReplayRatings(replayHash, token));
+
+    [EnableRateLimiting("fixed")]
     [HttpGet("rating/{replayHash}")]
     public async Task<IActionResult> GetReplayRating(string replayHash)
     {

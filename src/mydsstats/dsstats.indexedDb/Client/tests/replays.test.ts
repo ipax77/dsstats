@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { closeDB, DB_NAME, openDB } from '../db-core';
-import { getFilteredReplayLists, getFilteredReplayListsCount, getReplayByHash, saveReplayFull } from '../dsstatsDb';
+import { closeDB, DB_NAME, openDB, STORES } from '../db-core';
+import { getFilteredReplayLists, getFilteredReplayListsCount, getReplayByHash, getReplayRatings, saveReplayRatings, saveReplayFull } from '../dsstatsDb';
 import { ReplayDto, ReplayListDto, ReplayMeta } from '../dtos';
 
 export const getTestReplay = (id: number = 1): ReplayDto => ({
@@ -138,6 +138,27 @@ describe('dsstats IndexedDb', () => {
                 reject('Database deletion blocked');
             };
         });
+    });
+
+    it('upgrades a legacy ALL rating and recognizes a verified ALL-only collection', async () => {
+        const db = await openDB();
+        const all = { ratingType: 0, avgRating: 1100, leaverType: 0, isPreRating: false,
+            expectedWinProbability: 0.5, replayPlayerRatings: [] };
+        expect(await getReplayRatings("hash")).toEqual({ ratings: [], isComplete: false });
+        const legacy = { ...all, replayHash: "hash" };
+        await new Promise<void>((resolve, reject) => {
+            const tx = db.transaction(STORES.ratings, "readwrite");
+            tx.objectStore(STORES.ratings).put(legacy);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+        });
+        expect(await getReplayRatings("hash")).toEqual({ ratings: [legacy], isComplete: false });
+        const main = { ...all, ratingType: 4, avgRating: 1500 };
+        await saveReplayRatings("hash", [main, all]);
+        closeDB();
+        expect(await getReplayRatings("hash")).toEqual({ ratings: [main, all], isComplete: true });
+        await saveReplayRatings("hash", [all]);
+        expect(await getReplayRatings("hash")).toEqual({ ratings: [all], isComplete: true });
     });
 
     it('should create and retrieve a replay', async () => {

@@ -1,4 +1,5 @@
 @page "/replays"
+@inject dsstats.apiServices.DecoderReplayRatings DecoderRatings
 @using System.Collections.Frozen
 @using dsstats.shared
 @using dsstats.shared.Extensions
@@ -6,7 +7,7 @@
 
 <PageTitle>mydsstats - replays</PageTitle>
 
-<dsstats.weblib.Replays.ReplaysComponent ReplaysRequest="Request" OnRequestChanged="RequestChanged" />
+<dsstats.weblib.Replays.ReplaysComponent LoadRatings="replay => DecoderRatings.LoadAsync(replay)" ReplaysRequest="Request" OnRequestChanged="RequestChanged" />
 
 @code {
 	[SupplyParameterFromQuery]

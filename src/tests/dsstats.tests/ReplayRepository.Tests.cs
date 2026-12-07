@@ -1,6 +1,7 @@
 using dsstats.db;
 using dsstats.dbServices;
 using dsstats.shared;
+using dsstats.weblib.Replays;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -549,6 +550,49 @@ public sealed class ReplayRepositoryTests
             },
             TableOrders = [new() { Column = nameof(ReplayListDto.ReplayUserScore), Ascending = false }]
         };
+    }
+
+    [TestMethod]
+    [DataRow(RatingType.Standard)]
+    [DataRow(RatingType.StandardTE)]
+    [DataRow(RatingType.Commanders)]
+    [DataRow(RatingType.CommandersTE)]
+    public async Task DecoderRatings_UpgradeLegacyCacheAndSwitchPlayerDeltas(RatingType main)
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+        await SeedReplayAsync(fixture.Context, 1, DateTime.UtcNow, seedRating: false);
+        var cache = new SqliteReplayRatingCache(fixture.ServiceProvider.GetRequiredService<IDbContextFactory<DsstatsContext>>());
+        var details = (await fixture.Repository.GetReplayDetails("hash-1"))!;
+        var sidecars = new SpawnPlaybackSidecarCache(new DotNetSpawnPlaybackSidecarDecoder());
+        Assert.IsFalse(new ReplayHelper(details, sidecars).HasRating);
+
+        fixture.Context.ReplayRatings.Add(new ReplayRating { ReplayId = 1, RatingType = RatingType.All });
+        await fixture.Context.SaveChangesAsync();
+        var legacy = await cache.ReadAsync("hash-1", default);
+        Assert.IsFalse(legacy.IsComplete);
+        Assert.AreEqual(RatingType.All, legacy.Ratings.Single().RatingType);
+
+        var player = details.Replay.Players[0];
+        ReplayRatingDto Rating(RatingType type, double delta) => new()
+        {
+            RatingType = type,
+            ReplayPlayerRatings = [new() { ToonId = player.Player.ToonId, RatingType = type, RatingDelta = delta }]
+        };
+        await cache.SaveAsync("hash-1", [Rating(RatingType.All, 3), Rating(main, 9)], default);
+        var cached = await cache.ReadAsync("hash-1", default);
+        Assert.IsTrue(cached.IsComplete);
+        details.ReplayRatings = await fixture.Repository.GetReplayRatings("hash-1");
+        var helper = new ReplayHelper(details, sidecars);
+        Assert.AreEqual(main, helper.RatingType);
+        Assert.AreEqual(9d, helper.GetRating(player)!.RatingDelta);
+        helper.RatingType = RatingType.All;
+        Assert.AreEqual(3d, helper.GetRating(player)!.RatingDelta);
+        Assert.AreEqual(RatingType.All, (await fixture.Repository.GetReplayRating("hash-1"))!.RatingType);
+
+        await cache.SaveAsync("hash-1", [Rating(RatingType.All, 4)], default);
+        var refreshed = await cache.ReadAsync("hash-1", default);
+        Assert.IsTrue(refreshed.IsComplete);
+        Assert.AreEqual(4d, refreshed.Ratings.Single().ReplayPlayerRatings.Single().RatingDelta);
     }
 
     private static async Task SeedReplayAsync(

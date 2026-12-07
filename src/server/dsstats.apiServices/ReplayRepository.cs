@@ -149,10 +149,8 @@ public class ReplayRepository(IHttpClientFactory httpClientFactory) : IReplayRep
         return null;
     }
 
-    public Task SaveReplayRatingAll(string replayHash, ReplayRatingDto rating)
-    {
-        return Task.CompletedTask;
-    }
+    public async Task<List<ReplayRatingDto>> GetReplayRatings(string replayHash, CancellationToken token = default)
+        => await _httpClient.GetFromJsonAsync<List<ReplayRatingDto>>($"api10/Replays/ratings/{replayHash}", token) ?? [];
 
     public async Task<ReplayDetails?> GetNextReplay(bool after, string replayHash)
     {

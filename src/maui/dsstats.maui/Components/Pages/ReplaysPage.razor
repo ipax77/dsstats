@@ -1,8 +1,9 @@
 ﻿@page "/replays"
+@inject dsstats.apiServices.DecoderReplayRatings DecoderRatings
 @using dsstats.shared
 @using dsstats.weblib.Replays
 
-<ReplaysComponent ReplaysRequest="request" />
+<ReplaysComponent LoadRatings="replay => DecoderRatings.LoadAsync(replay)" ReplaysRequest="request" />
 
 @code {
 	ReplaysRequest request = new();

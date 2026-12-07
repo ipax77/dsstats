@@ -24,4 +24,6 @@ public class ReplayDetails
     public string ReplayHash { get; set; } = string.Empty;
     public ReplayDto Replay { get; set; } = null!;
     public List<ReplayRatingDto> ReplayRatings { get; set; } = [];
+
+    public ReplayRatingDto? GetAllRating() => ReplayRatings.FirstOrDefault(r => r.RatingType == RatingType.All);
 }

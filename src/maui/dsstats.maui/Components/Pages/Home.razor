@@ -10,6 +10,7 @@
 @using dsstats.weblib.Replays
 @inherits CultureBaseComponent
 @inject IReplayRepository ReplayRepository
+@inject dsstats.apiServices.DecoderReplayRatings DecoderRatings
 @inject ImportState ImportState
 @inject SessionProgress SessionProgress
 @implements IDisposable
@@ -214,7 +215,7 @@
 									</div>
 									<div class="col-auto">
 										<div class="border rounded p-2">
-											<div class="text-muted">Rating</div>
+											<div class="text-muted">ALL gain</div>
 											<div class="fw-semibold @(sessionReplayResult.TotalGain < 0 ? "text-danger" : "text-success")">
 												@sessionReplayResult.TotalGain.ToString("N2")
 											</div>
@@ -225,7 +226,7 @@
 								@if (sessionReplayResult.ProfileRatings.Count > 0)
 								{
 									<div class="mb-3">
-										<div class="small text-muted mb-2">Latest Active Profile Ratings</div>
+										<div class="small text-muted mb-2">Latest Active Profile Ratings (ALL)</div>
 										<div class="d-flex flex-wrap gap-2">
 											@foreach (var profileRating in sessionReplayResult.ProfileRatings)
 											{
@@ -253,7 +254,7 @@
 												<th>Date</th>
 												<th>GameMode</th>
 												<th>Duration</th>
-												<th>Rating</th>
+												<th>ALL gain</th>
 											</tr>
 										</thead>
 										<tbody>
@@ -386,6 +387,7 @@
 			{
 				return;
 			}
+			await DecoderRatings.LoadAsync(replayDetails, token: cts.Token);
 			latestReplayHash = replayDetails.ReplayHash;
 			replayComponent?.Update(replayDetails);
 		}
@@ -406,6 +408,7 @@
 			{
 				return;
 			}
+			await DecoderRatings.LoadAsync(newDetails, token: cts.Token);
 			replayDetails = newDetails;
 			replayComponent?.Update(replayDetails);
 			await InvokeAsync(StateHasChanged);
@@ -430,6 +433,7 @@
 			{
 				return;
 			}
+			await DecoderRatings.LoadAsync(nextDetails, token: cts.Token);
 			replayDetails = nextDetails;
 			replayComponent?.Update(replayDetails);
 			await InvokeAsync(StateHasChanged);
@@ -453,12 +457,7 @@
 			loadingRatings = true;
 			await InvokeAsync(StateHasChanged);
 
-			var rating = await SessionProgress.UpdateRating(replayDetails.ReplayHash, forceRefresh: true, cts.Token);
-			if (rating is null)
-			{
-				return;
-			}
-			replayDetails.ReplayRatings = [rating];
+			await DecoderRatings.LoadAsync(replayDetails, forceRefresh: true, token: cts.Token);
 			replayComponent?.Update(replayDetails);
 			await RefreshSessionProgressAsync();
 		}
@@ -490,14 +489,12 @@
 
 		try
 		{
-			sessionReplayResult = await SessionProgress.GetSessionReplaysAsync(async result =>
+			sessionReplayResult = await SessionProgress.GetSessionReplaysAsync(async (result, updatedReplay) =>
 			{
 				sessionReplayResult = result;
-				await SyncCurrentReplayRatingAsync();
+				replayComponent?.ApplySessionRatings(updatedReplay);
 				await InvokeAsync(StateHasChanged);
 			}, token);
-
-			await SyncCurrentReplayRatingAsync();
 		}
 		catch (OperationCanceledException)
 		{
@@ -508,29 +505,6 @@
 		}
 
 		await InvokeAsync(StateHasChanged);
-	}
-
-	private async Task SyncCurrentReplayRatingAsync()
-	{
-		if (replayDetails is null)
-		{
-			return;
-		}
-
-		var rating = await ReplayRepository.GetReplayRating(replayDetails.ReplayHash);
-		if (rating is null)
-		{
-			return;
-		}
-
-		var existing = replayDetails.ReplayRatings.FirstOrDefault(r => r.RatingType == RatingType.All);
-		if (ReferenceEquals(existing, rating))
-		{
-			return;
-		}
-
-		replayDetails.ReplayRatings = [rating];
-		replayComponent?.Update(replayDetails);
 	}
 
 	private async Task SetWindowMode(MauiSessionWindowMode mode)

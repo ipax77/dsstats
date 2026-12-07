@@ -11,12 +11,12 @@ public class ReplayRepository(IndexedDbService dbService, ILogger<ReplayReposito
     {
         var raw = await dbService.GetReplayByHashAsync(replayHash);
         if (raw is null) return null;
-        var rating = await dbService.GetReplayRatingAsync(replayHash);
+        var ratings = await GetReplayRatings(replayHash);
         return new ReplayDetails
         {
             ReplayHash = replayHash,
             Replay = raw,
-            ReplayRatings = rating is not null ? [rating] : [],
+            ReplayRatings = ratings,
         };
     }
 
@@ -69,10 +69,10 @@ public class ReplayRepository(IndexedDbService dbService, ILogger<ReplayReposito
     }
 
     public async Task<ReplayRatingDto?> GetReplayRating(string replayHash)
-        => await dbService.GetReplayRatingAsync(replayHash);
+        => (await GetReplayRatings(replayHash)).FirstOrDefault(r => r.RatingType == RatingType.All);
 
-    public async Task SaveReplayRatingAll(string replayHash, ReplayRatingDto rating)
-        => await dbService.SaveReplayRatingAsync(replayHash, rating);
+    public async Task<List<ReplayRatingDto>> GetReplayRatings(string replayHash, CancellationToken token = default)
+        => (await dbService.ReadAsync(replayHash, token)).Ratings;
 
     public Task<ReplayDetails?> GetLatestReplay()
         => GetReplayAtIndex(0);
