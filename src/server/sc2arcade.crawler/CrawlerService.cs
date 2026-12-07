@@ -1,4 +1,5 @@
 using dsstats.dbServices;
+using sc2arcade.crawler.V2;
 using dsstats.shared.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -27,7 +28,7 @@ public partial class CrawlerService : ICrawlerService
     {
         await gate.RunLock.WaitAsync(token);
         var startTime = DateTime.UtcNow.AddSeconds(-1);
-        List<CrawlInfo> regions = [new(1, 208271, "2-S2-1-226401", false), new(2, 140436, "2-S2-1-226401", false)];
+        List<CrawlInfo> regions = [new(1, 208271), new(2, 140436)];
         bool failed = false;
         try
         {
@@ -36,6 +37,7 @@ public partial class CrawlerService : ICrawlerService
             {
                 if (failed) { region.StopReason = "SkippedAfterFailure"; continue; }
                 var seen = new HashSet<string>();
+                DateTimeOffset? previousCreatedAt = null;
                 while (!region.Done)
                 {
                     token.ThrowIfCancellationRequested();
@@ -59,24 +61,32 @@ public partial class CrawlerService : ICrawlerService
                             string body = await response.Content.ReadAsStringAsync(timeout.Token);
                             if (body.TrimStart().StartsWith('<')) throw new InvalidDataException("HTML challenge response.");
                             using var doc = JsonDocument.Parse(body);
-                            if (doc.RootElement.ValueKind != JsonValueKind.Object
-                                || !doc.RootElement.TryGetProperty("results", out var rows) || rows.ValueKind != JsonValueKind.Array
-                                || !doc.RootElement.TryGetProperty("page", out var page) || page.ValueKind != JsonValueKind.Object
-                                || !page.TryGetProperty("next", out var next) || next.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
-                                throw new InvalidDataException("Missing results or pagination.");
-                            var data = JsonSerializer.Deserialize<LobbyHistoryResponse>(body, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
-                            if (data.Page.Next != null && (data.Page.Next.Length == 0 || data.Page.Next == region.Next || seen.Contains(data.Page.Next)))
-                                throw new InvalidDataException("Repeated pagination cursor.");
-                            // Import before advancing the cursor, so a failed write never skips a page.
-                            region.Results = data.Results.ToList();
-                            await ImportArcadeReplays(region, token);
-                            region.Results.Clear();
-                            seen.Add(region.Next ?? "");
-                            region.Next = data.Page.Next;
+                            var root = doc.RootElement;
+                            var rows = root.GetProperty("items");
+                            string? next = root.TryGetProperty("next", out var cursor) ? cursor.GetString() : null;
+                            if (next != null && (string.IsNullOrWhiteSpace(next) || !seen.Add(next)))
+                                throw new InvalidDataException("Empty or repeated pagination cursor.");
+                            if (next != null && rows.GetArrayLength() == 0)
+                                throw new InvalidDataException("Empty page with a continuation cursor.");
+
+                            var lobbies = new List<Lobby>();
+                            foreach (var row in rows.EnumerateArray())
+                            {
+                                var lobby = Lobby.Parse(row, gate.Clock.GetUtcNow());
+                                if (lobby.RegionId != region.RegionId || row.GetProperty("map").GetProperty("id").GetInt32() != region.MapId)
+                                    throw new InvalidDataException("Unexpected lobby region or map.");
+                                if (lobby.CreatedAt > previousCreatedAt)
+                                    throw new InvalidDataException("Lobby dates are not descending.");
+                                previousCreatedAt = lobby.CreatedAt;
+                                if (lobby.CreatedAt.UtcDateTime >= tillTime) lobbies.Add(lobby);
+                            }
+                            await ImportArcadeReplays(region, lobbies, token);
+                            region.Next = next;
                             region.Pages++;
-                            region.Lobbies += data.Results.Count;
-                            if (data.Results.Any(r => r.CreatedAt <= tillTime)) region.StopReason = "DateCutoffReached";
-                            else if (data.Results.Count == 0 || region.Next == null) region.StopReason = "EndOfHistory";
+                            region.Lobbies += rows.GetArrayLength();
+                            if (previousCreatedAt?.UtcDateTime < tillTime) region.StopReason = "DateCutoffReached";
+                            else if (next == null) region.StopReason = root.TryGetProperty("depthEnd", out var depth)
+                                && depth.ValueKind != JsonValueKind.Null ? "DepthLimited" : "EndOfHistory";
                             region.Done = region.StopReason != null;
                         }
                     }
@@ -109,30 +119,15 @@ public partial class CrawlerService : ICrawlerService
 
     private static string BuildRequestUri(CrawlInfo region)
     {
-        string uri = $"lobbies/history?regionId={region.RegionId}&mapId={region.MapId}&profileHandle={Uri.EscapeDataString(region.Handle)}&orderDirection=desc&includeMapInfo=false&includeSlots=true&includeSlotsProfile=true&includeMatchResult=true&includeMatchPlayers=true&limit=200";
+        string uri = $"maps/{region.RegionId}/{region.MapId}/lobbies?state=concluded&order=desc&include=roster,match&limit=50";
         return region.Next is null ? uri : uri + "&after=" + Uri.EscapeDataString(region.Next);
     }
 }
-public record CrawlInfo
+internal record CrawlInfo(int RegionId, int MapId)
 {
-    public CrawlInfo() { }
-
-    public CrawlInfo(int regionId, int mapId, string handle, bool teMap)
-    {
-        RegionId = regionId;
-        MapId = mapId;
-        Handle = handle;
-        TeMap = teMap;
-    }
-    public int RegionId { get; init; }
-    public int MapId { get; init; }
-    public string Handle { get; init; } = string.Empty;
-    public bool TeMap { get; init; }
-    public int Dups { get; set; }
     public int Imports { get; set; }
     public int Errors { get; set; }
     public string? Next { get; set; }
-    public List<LobbyResult> Results { get; set; } = new();
     public bool Done { get; set; }
     public string? StopReason { get; set; }
     public int Pages { get; set; }

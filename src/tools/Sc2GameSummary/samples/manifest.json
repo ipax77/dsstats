@@ -1,0 +1,191 @@
+{
+  "formatVersion": 1,
+  "samples": [
+    {
+      "label": "eu-talv-example",
+      "file": "f832a479883421a26422d27535e4ee726bbefd04315f43f47af34038336cff85.s2gs",
+      "sha256": "f832a479883421a26422d27535e4ee726bbefd04315f43f47af34038336cff85",
+      "bytes": 27107,
+      "regionId": 2,
+      "mapId": 140436,
+      "mapVersion": {
+        "major": 2,
+        "minor": 82
+      },
+      "variant": 0,
+      "lobby": {
+        "epoch": 1786081564,
+        "id": 11435100
+      },
+      "endedAt": "2026-11-27T18:34:58Z",
+      "retrievedAtUtc": "2026-12-03T10:41:36.4958182+01:00",
+      "apiUrl": "https://test.sc2arcade.com/api/v2/lobbies/2/1786081564/11435100/match",
+      "depotUrl": "http://eu-s2-depot.classic.blizzard.com/f832a479883421a26422d27535e4ee726bbefd04315f43f47af34038336cff85.s2gs",
+      "metadataFile": "f832a479883421a26422d27535e4ee726bbefd04315f43f47af34038336cff85.match.json",
+      "discovery": "Talv GitHub issue 6 comment 7226806992",
+      "authentication": "none",
+      "validation": {
+        "sha256Matches": true,
+        "magic": "ZpmC",
+        "containerVersion": 0,
+        "declaredUncompressedBytes": 193046,
+        "actualUncompressedBytes": 193046,
+        "zlibComplete": true,
+        "trailingCompressedBytes": 0,
+        "semanticDecodePerformed": false
+      }
+    },
+    {
+      "label": "us-commanders",
+      "file": "6ab32c79c67c3450b3e0652387c2b1956bfb9b074b0a976900bcd37e0fad2b50.s2gs",
+      "sha256": "6ab32c79c67c3450b3e0652387c2b1956bfb9b074b0a976900bcd37e0fad2b50",
+      "bytes": 26647,
+      "regionId": 1,
+      "mapId": 208271,
+      "mapVersion": {
+        "major": 2,
+        "minor": 96
+      },
+      "variant": 1,
+      "lobby": {
+        "epoch": 1782861089,
+        "id": 20110448
+      },
+      "endedAt": "2026-12-03T08:40:05Z",
+      "retrievedAtUtc": "2026-12-03T10:41:37.276934+01:00",
+      "apiUrl": "https://test.sc2arcade.com/api/v2/lobbies/1/1782861089/20110448/match",
+      "depotUrl": "http://us-s2-depot.classic.blizzard.com/6ab32c79c67c3450b3e0652387c2b1956bfb9b074b0a976900bcd37e0fad2b50.s2gs",
+      "metadataFile": "6ab32c79c67c3450b3e0652387c2b1956bfb9b074b0a976900bcd37e0fad2b50.match.json",
+      "discovery": "Local sc2arcade.v2test snapshot 20261203T084319282Z-e3573ab0",
+      "authentication": "none",
+      "validation": {
+        "sha256Matches": true,
+        "magic": "ZpmC",
+        "containerVersion": 0,
+        "declaredUncompressedBytes": 192685,
+        "actualUncompressedBytes": 192685,
+        "zlibComplete": true,
+        "trailingCompressedBytes": 0,
+        "semanticDecodePerformed": false
+      }
+    },
+    {
+      "label": "eu-commanders",
+      "file": "787155199d95d1e9434d1e15b160a32cd35d16049dd8d5f05ef8df67d3690803.s2gs",
+      "sha256": "787155199d95d1e9434d1e15b160a32cd35d16049dd8d5f05ef8df67d3690803",
+      "bytes": 26822,
+      "regionId": 2,
+      "mapId": 140436,
+      "mapVersion": {
+        "major": 2,
+        "minor": 82
+      },
+      "variant": 1,
+      "lobby": {
+        "epoch": 1786081564,
+        "id": 11974879
+      },
+      "endedAt": "2026-12-03T08:54:17Z",
+      "retrievedAtUtc": "2026-12-03T10:41:37.7405526+01:00",
+      "apiUrl": "https://test.sc2arcade.com/api/v2/lobbies/2/1786081564/11974879/match",
+      "depotUrl": "http://eu-s2-depot.classic.blizzard.com/787155199d95d1e9434d1e15b160a32cd35d16049dd8d5f05ef8df67d3690803.s2gs",
+      "metadataFile": "787155199d95d1e9434d1e15b160a32cd35d16049dd8d5f05ef8df67d3690803.match.json",
+      "discovery": "Local sc2arcade.v2test snapshot 20261203T084319282Z-e3573ab0",
+      "authentication": "none",
+      "validation": {
+        "sha256Matches": true,
+        "magic": "ZpmC",
+        "containerVersion": 0,
+        "declaredUncompressedBytes": 192926,
+        "actualUncompressedBytes": 192926,
+        "zlibComplete": true,
+        "trailingCompressedBytes": 0,
+        "semanticDecodePerformed": false
+      }
+    },
+    {
+      "label": "eu-pax-11256",
+      "file": "25639752cdd284290d9178e4ea1cc5f037c8356c1f24a407140780ce01e35cbd.s2gs",
+      "sha256": "25639752cdd284290d9178e4ea1cc5f037c8356c1f24a407140780ce01e35cbd",
+      "bytes": 26774,
+      "regionId": 2,
+      "mapId": 140436,
+      "mapVersion": {
+        "major": 2,
+        "minor": 82
+      },
+      "variant": 0,
+      "lobby": {
+        "epoch": 1786081564,
+        "id": 11854694
+      },
+      "endedAt": "2026-12-01T19:11:36Z",
+      "retrievedAtUtc": "2026-12-03T10:08:30.0940754+00:00",
+      "apiUrl": "https://test.sc2arcade.com/api/v2/lobbies/2/1786081564/11854694/match",
+      "depotUrl": "http://eu-s2-depot.classic.blizzard.com/25639752cdd284290d9178e4ea1cc5f037c8356c1f24a407140780ce01e35cbd.s2gs",
+      "metadataFile": "25639752cdd284290d9178e4ea1cc5f037c8356c1f24a407140780ce01e35cbd.match.json",
+      "discovery": "PAX roster match in local sc2arcade.v2test snapshot 20261203T084319282Z-e3573ab0",
+      "authentication": "none",
+      "replay": {
+        "file": "Direct Strike (11256).SC2Replay",
+        "sha256": "1b47f914f8f7b0e5e375a4c532f0deca0f0657a3d53195272a137485e36c8f10",
+        "bytes": 128844,
+        "timestampUtc": "2026-12-01T19:11:03.8019995Z",
+        "pairingEvidence": "All six player handles and team assignments match; one candidate in saved snapshot",
+        "apiEndMinusReplayTimestampSeconds": 32.1980005
+      },
+      "validation": {
+        "sha256Matches": true,
+        "magic": "ZpmC",
+        "containerVersion": 0,
+        "declaredUncompressedBytes": 192941,
+        "actualUncompressedBytes": 192941,
+        "zlibComplete": true,
+        "trailingCompressedBytes": 0,
+        "semanticDecodePerformed": false
+      }
+    },
+    {
+      "label": "eu-pax-11257",
+      "file": "3f768a2ed1074eee803a8f36c27af55e207d3884bf9d4e20871f0f592a8660e3.s2gs",
+      "sha256": "3f768a2ed1074eee803a8f36c27af55e207d3884bf9d4e20871f0f592a8660e3",
+      "bytes": 26909,
+      "regionId": 2,
+      "mapId": 140436,
+      "mapVersion": {
+        "major": 2,
+        "minor": 82
+      },
+      "variant": 0,
+      "lobby": {
+        "epoch": 1786081564,
+        "id": 11856117
+      },
+      "endedAt": "2026-12-01T19:30:17Z",
+      "retrievedAtUtc": "2026-12-03T10:08:30.6104851+00:00",
+      "apiUrl": "https://test.sc2arcade.com/api/v2/lobbies/2/1786081564/11856117/match",
+      "depotUrl": "http://eu-s2-depot.classic.blizzard.com/3f768a2ed1074eee803a8f36c27af55e207d3884bf9d4e20871f0f592a8660e3.s2gs",
+      "metadataFile": "3f768a2ed1074eee803a8f36c27af55e207d3884bf9d4e20871f0f592a8660e3.match.json",
+      "discovery": "PAX roster match in local sc2arcade.v2test snapshot 20261203T084319282Z-e3573ab0",
+      "authentication": "none",
+      "replay": {
+        "file": "Direct Strike (11257).SC2Replay",
+        "sha256": "9b65158de469d2d669736d421657c58b2fbb34f9527122b8bc6b43da04ed8c01",
+        "bytes": 236477,
+        "timestampUtc": "2026-12-01T19:29:04.0420094Z",
+        "pairingEvidence": "All six player handles and team assignments match; one candidate in saved snapshot",
+        "apiEndMinusReplayTimestampSeconds": 72.9579906
+      },
+      "validation": {
+        "sha256Matches": true,
+        "magic": "ZpmC",
+        "containerVersion": 0,
+        "declaredUncompressedBytes": 193012,
+        "actualUncompressedBytes": 193012,
+        "zlibComplete": true,
+        "trailingCompressedBytes": 0,
+        "semanticDecodePerformed": false
+      }
+    }
+  ]
+}

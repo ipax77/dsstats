@@ -7,7 +7,7 @@ public sealed class Sc2ArcadeRequestGate(TimeProvider? timeProvider = null)
     public SemaphoreSlim RunLock { get; } = new(1, 1);
     public DateTimeOffset NotBefore { get; private set; }
 
-    public void Observe(HttpResponseMessage response) => NotBefore = Sc2ArcadeRequestPolicy.GetNotBefore(
+    public void Observe(HttpResponseMessage response) => NotBefore = V2RequestPolicy.GetNotBefore(
         Sc2ArcadeRequestPolicy.SelectHeaders(response), Clock.GetUtcNow(), response.IsSuccessStatusCode);
 
     public async Task WaitAsync(CancellationToken token)

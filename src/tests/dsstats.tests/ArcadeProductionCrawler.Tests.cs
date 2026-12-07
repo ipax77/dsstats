@@ -1,4 +1,7 @@
 using System.Net;
+using System.Text.Json.Nodes;
+using dsstats.shared;
+using dsstats.shared.Arcade;
 using dsstats.dbServices;
 using dsstats.shared.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,6 +14,43 @@ namespace dsstats.tests;
 [TestClass]
 public class ArcadeProductionCrawlerTests
 {
+    [TestMethod]
+    public async Task ProductionPageImportsSixPlayersAndRevisitsUnresolvedLobbiesOnLaterRuns()
+    {
+        var lobby = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "testdata", "sc2arcade-v2-lobby.json")))!;
+        var players = lobby["match"]!["match"]!["players"]!.AsArray();
+        var winner = players.Single(p => (string?)p!["result"] == "win")!;
+        winner.AsObject().Remove("result");
+        var imports = new Mock<IImportService>();
+        var submitted = new List<ArcadeReplayDto>();
+        imports.Setup(s => s.ImportArcadeReplays(It.IsAny<List<ArcadeReplayDto>>()))
+            .Callback<List<ArcadeReplayDto>>(submitted.AddRange).Returns(Task.CompletedTask);
+        using var services = new ServiceCollection().AddSingleton(imports.Object)
+            .AddSingleton(Mock.Of<IRatingService>()).BuildServiceProvider();
+        var handler = new Handler(req => new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(req.RequestUri!.AbsolutePath.Contains("/maps/1/")
+                ? new JsonObject { ["items"] = new JsonArray(lobby.DeepClone()), ["next"] = null }.ToJsonString()
+                : """{"items":[],"next":null}""")
+        });
+        var crawler = Crawler(services, handler, new(new Clock()));
+        var cutoff = new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc);
+        await crawler.GetLobbyHistory(cutoff, CancellationToken.None);
+        Assert.IsEmpty(submitted);
+        winner["result"] = "win";
+        await crawler.GetLobbyHistory(cutoff, CancellationToken.None);
+        var replay = submitted.Single();
+        Assert.AreEqual(new ArcadeReplayKey(1, 1782861089, 20641668), new(replay.RegionId, replay.BnetBucketId, replay.BnetRecordId));
+        Assert.AreEqual(GameMode.Standard, replay.GameMode);
+        Assert.AreEqual(872, replay.Duration);
+        Assert.AreEqual(1, replay.WinnerTeam);
+        Assert.AreEqual(6, replay.Players.Count);
+        var player = replay.Players.Single(p => p.SlotNumber == 3);
+        Assert.AreEqual("NotJayAgain", player.Player.Name);
+        Assert.AreEqual(new ToonIdDto { Region = 1, Realm = 1, Id = 12818065 }, player.Player.ToonId);
+        Assert.AreEqual(1, player.Team);
+    }
+
     [TestMethod]
     [DataRow(403)]
     [DataRow(429)]
@@ -42,13 +82,13 @@ public class ArcadeProductionCrawlerTests
             if (requests == 2)
             {
                 secondAt = clock.GetUtcNow();
-                secondQuery = request.RequestUri!.Query;
+                secondQuery = request.RequestUri!.PathAndQuery;
                 return new(HttpStatusCode.Forbidden) { Content = new StringContent("denied") };
             }
             var response = new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent("""
-                    {"page":{"next":"older"},"results":[{"regionId":1,"createdAt":"2026-05-01T00:00:00Z","slotsHumansTaken":1,"slots":[]}]}
+                    {"next":"older","items":[{"regionId":1,"map":{"id":208271},"epoch":10,"id":5,"createdAt":"2026-05-01T00:00:00Z","status":"abandoned","match":{"state":"pending"}}]}
                     """)
             };
             response.Headers.TryAddWithoutValidation("x-ratelimit-remaining", "29");
@@ -59,7 +99,7 @@ public class ArcadeProductionCrawlerTests
         await Crawler(services, handler, gate).GetLobbyHistory(new DateTime(2026, 6, 1), CancellationToken.None);
         Assert.AreEqual(2, requests);
         Assert.IsTrue(secondAt >= start.AddSeconds(17));
-        StringAssert.Contains(secondQuery!, "regionId=2");
+        StringAssert.Contains(secondQuery!, "/api/v2/maps/2/140436/lobbies?state=concluded&order=desc&include=roster,match&limit=50");
     }
 
     [TestMethod]
@@ -75,11 +115,11 @@ public class ArcadeProductionCrawlerTests
             if (++requests == 2)
             {
                 secondAt = clock.GetUtcNow();
-                secondQuery = request.RequestUri!.Query;
+                secondQuery = request.RequestUri!.PathAndQuery;
                 return new(HttpStatusCode.Forbidden) { Content = new StringContent("stop") };
             }
             var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""
-                {"page":{"next":"a+/="},"results":[{"regionId":1,"createdAt":"2026-10-07T00:00:00Z","slotsHumansTaken":1,"slots":[]}]}
+                {"next":"a+/=","items":[{"regionId":1,"map":{"id":208271},"epoch":10,"id":5,"createdAt":"2026-10-07T00:00:00Z","status":"started","match":{"state":"pending"}}]}
                 """) };
             response.Headers.TryAddWithoutValidation("x-ratelimit-remaining", "29");
             return response;
@@ -98,7 +138,7 @@ public class ArcadeProductionCrawlerTests
     {
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(() =>
-            new HttpClient(handler, false) { BaseAddress = new Uri("https://sc2arcade.com/api/") });
+            new HttpClient(handler, false) { BaseAddress = new Uri("https://sc2arcade.com/api/v2/") });
         return new CrawlerService(services, factory.Object, NullLogger<CrawlerService>.Instance, gate);
     }
 

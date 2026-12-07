@@ -1,0 +1,209 @@
+{
+  "regionId": 1,
+  "epoch": 1782861089,
+  "id": 20641668,
+  "createdAt": "2026-12-07T16:26:39.000Z",
+  "closedAt": "2026-12-07T16:31:36.852Z",
+  "status": "started",
+  "map": {
+    "id": 208271,
+    "version": {
+      "major": 2,
+      "minor": 96
+    }
+  },
+  "variant": {
+    "index": 0,
+    "category": 5,
+    "name": "3V3"
+  },
+  "seats": {
+    "taken": 6,
+    "capacity": 6
+  },
+  "roster": {
+    "observedAt": "2026-12-07T16:31:33.375Z",
+    "slots": [
+      {
+        "slot": 1,
+        "team": 1,
+        "kind": "human",
+        "player": {
+          "handle": "1-S2-1-337943",
+          "name": "rubberbandy#926",
+          "portrait": {
+            "id": 530763862,
+            "url": "https://sc2arcade.com/api/v2/images/cosmetics/portrait/530763862.webp"
+          }
+        }
+      },
+      {
+        "slot": 2,
+        "team": 1,
+        "kind": "human",
+        "player": {
+          "handle": "1-S2-1-2134390",
+          "name": "Bee#392",
+          "portrait": {
+            "id": 4015795678,
+            "url": "https://sc2arcade.com/api/v2/images/cosmetics/portrait/4015795678.webp"
+          }
+        }
+      },
+      {
+        "slot": 3,
+        "team": 1,
+        "kind": "human",
+        "player": {
+          "handle": "1-S2-1-12818065",
+          "name": "NotJayAgain#946",
+          "portrait": {
+            "id": 2951153716,
+            "url": "https://sc2arcade.com/api/v2/images/cosmetics/portrait/2951153716.webp"
+          }
+        }
+      },
+      {
+        "slot": 4,
+        "team": 2,
+        "kind": "human",
+        "player": {
+          "handle": "1-S2-1-1239156",
+          "name": "SaulPimon#387",
+          "portrait": {
+            "id": 4085573115,
+            "url": "https://sc2arcade.com/api/v2/images/cosmetics/portrait/4085573115.webp"
+          }
+        }
+      },
+      {
+        "slot": 5,
+        "team": 2,
+        "kind": "human",
+        "player": {
+          "handle": "1-S2-1-20875064",
+          "name": "EdwardTech#352",
+          "portrait": {
+            "id": 1516476230,
+            "url": "https://sc2arcade.com/api/v2/images/cosmetics/portrait/1516476230.webp"
+          }
+        }
+      },
+      {
+        "slot": 6,
+        "team": 2,
+        "kind": "human",
+        "player": {
+          "handle": "1-S2-1-2675143",
+          "name": "Flyingwaffle#356",
+          "portrait": {
+            "id": 2113477352,
+            "url": "https://sc2arcade.com/api/v2/images/cosmetics/portrait/2113477352.webp"
+          }
+        }
+      }
+    ]
+  },
+  "match": {
+    "state": "match",
+    "match": {
+      "hash": "d1d7eb51bae26f818089c13c3fd93db6e6167d617ba20ef56d5a52883ecd0bc3",
+      "regionId": 1,
+      "map": {
+        "regionId": 1,
+        "id": 208271,
+        "version": {
+          "major": 2,
+          "minor": 96
+        }
+      },
+      "variant": 0,
+      "type": "custom",
+      "typeCode": 6,
+      "endedAt": "2026-12-07T16:46:09.000Z",
+      "players": [
+        {
+          "player": {
+            "handle": "1-S2-1-337943",
+            "name": "rubberbandy#926",
+            "portrait": {
+              "id": 530763862,
+              "url": "https://sc2arcade.com/api/v2/images/cosmetics/portrait/530763862.webp"
+            }
+          },
+          "team": 0,
+          "race": "terran"
+        },
+        {
+          "player": {
+            "handle": "1-S2-1-2134390",
+            "name": "Bee#392",
+            "portrait": {
+              "id": 4015795678,
+              "url": "https://sc2arcade.com/api/v2/images/cosmetics/portrait/4015795678.webp"
+            }
+          },
+          "team": 0,
+          "race": "terran"
+        },
+        {
+          "player": {
+            "handle": "1-S2-1-12818065",
+            "name": "NotJayAgain#946",
+            "portrait": {
+              "id": 2951153716,
+              "url": "https://sc2arcade.com/api/v2/images/cosmetics/portrait/2951153716.webp"
+            }
+          },
+          "team": 0,
+          "race": "terran",
+          "result": "win"
+        },
+        {
+          "player": {
+            "handle": "1-S2-1-1239156",
+            "name": "SaulPimon#387",
+            "portrait": {
+              "id": 4085573115,
+              "url": "https://sc2arcade.com/api/v2/images/cosmetics/portrait/4085573115.webp"
+            }
+          },
+          "team": 1,
+          "race": "zerg"
+        },
+        {
+          "player": {
+            "handle": "1-S2-1-2675143",
+            "name": "Flyingwaffle#356",
+            "portrait": {
+              "id": 2113477352,
+              "url": "https://sc2arcade.com/api/v2/images/cosmetics/portrait/2113477352.webp"
+            }
+          },
+          "team": 1,
+          "race": "terran"
+        },
+        {
+          "player": {
+            "handle": "1-S2-1-20875064",
+            "name": "EdwardTech#352",
+            "portrait": {
+              "id": 1516476230,
+              "url": "https://sc2arcade.com/api/v2/images/cosmetics/portrait/1516476230.webp"
+            }
+          },
+          "team": 1,
+          "race": "protoss"
+        }
+      ],
+      "lobby": {
+        "regionId": 1,
+        "epoch": 1782861089,
+        "id": 20641668,
+        "method": "roster"
+      },
+      "observedAt": "2026-12-07T16:46:47.624Z",
+      "source": "stream"
+    }
+  }
+}
