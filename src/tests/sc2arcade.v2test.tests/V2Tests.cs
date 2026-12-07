@@ -136,6 +136,18 @@ public class V2Tests
     }
 
     [TestMethod]
+    public void ProductionFetchCanCompareWithFormerTestInstance()
+    {
+        var lobby = LobbySample();
+        var baseline = Run(Start, lobby);
+        baseline.ApiBase = "https://test.sc2arcade.com/api/v2/";
+        var production = Run(Start.AddDays(1), lobby);
+
+        Assert.AreEqual("https://sc2arcade.com/api/v2/", production.ApiBase);
+        Assert.AreEqual(1, Reports.Compare(baseline, production).Unchanged);
+    }
+
+    [TestMethod]
     public void ExistingMatchGainsResultAndKeepsFullPlayerIdentity()
     {
         var a = LobbySample() with { Players = [new("1-S2-1-42", 0, "zerg", null), new("1-S2-2-42", 1, "terran", "win")] };

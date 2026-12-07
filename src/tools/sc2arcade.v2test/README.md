@@ -6,7 +6,7 @@ Run from the repository root, today and on subsequent days:
 dotnet run --project src/tools/sc2arcade.v2test -- fetch
 ```
 
-This standalone .NET 10 diagnostic reads the test API anonymously. It does not
+This standalone .NET 10 diagnostic reads the production API at `https://sc2arcade.com/api/v2/` anonymously. It does not
 connect to a database or change the production crawler. It fetches Direct Strike
 on NA (region 1, map 208271) and EU (region 2, map 140436), matching the normal
 crawler's UTC-midnight-minus-five-days cutoff. The upper bound is the run's start.

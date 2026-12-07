@@ -13,9 +13,13 @@ public sealed record Comparison(DateTimeOffset Before, DateTimeOffset After, boo
 
 public static class Reports
 {
+    // The original v2 test instance became production. Keep the recorded URL in each snapshot.
+    private static string ComparisonApiBase(Snapshot snapshot) =>
+        snapshot.ApiBase == "https://test.sc2arcade.com/api/v2/" ? Snapshot.ProductionApiBase : snapshot.ApiBase;
+
     public static Comparison Compare(Snapshot before, Snapshot after)
     {
-        if (before.FormatVersion != 1 || after.FormatVersion != 1 || before.ApiBase != after.ApiBase
+        if (before.FormatVersion != 1 || after.FormatVersion != 1 || ComparisonApiBase(before) != ComparisonApiBase(after)
             || !before.Regions.Select(r => (r.RegionId, r.MapId)).SequenceEqual(after.Regions.Select(r => (r.RegionId, r.MapId))))
             throw new InvalidDataException("Snapshots have incompatible formats or scopes.");
         if (after.StartedAt <= before.StartedAt) throw new ArgumentException("The second snapshot must be newer.");

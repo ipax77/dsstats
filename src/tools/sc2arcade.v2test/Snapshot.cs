@@ -81,7 +81,8 @@ public sealed class RegionCoverage(int regionId, int mapId)
 public sealed class Snapshot
 {
     public int FormatVersion { get; set; } = 1;
-    public string ApiBase { get; set; } = "https://test.sc2arcade.com/api/v2/";
+    public const string ProductionApiBase = "https://sc2arcade.com/api/v2/";
+    public string ApiBase { get; set; } = ProductionApiBase;
     public DateTimeOffset StartedAt { get; set; }
     public DateTimeOffset Cutoff { get; set; }
     public DateTimeOffset? FinishedAt { get; set; }
