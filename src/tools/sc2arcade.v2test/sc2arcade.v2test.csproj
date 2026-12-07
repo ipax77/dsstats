@@ -6,7 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Share production pacing without bringing database services into this diagnostic. -->
+    <Compile Include="../../server/sc2arcade.crawler/V2Lobby.cs" Link="V2Lobby.cs" />
+    <Compile Include="../../server/sc2arcade.crawler/V2RequestPolicy.cs" Link="V2RequestPolicy.cs" />
     <Compile Include="../../server/sc2arcade.crawler/Sc2ArcadeRequestPolicy.cs" Link="Sc2ArcadeRequestPolicy.cs" />
   </ItemGroup>
 </Project>

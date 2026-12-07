@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace sc2arcade.crawler;
 
@@ -10,7 +10,7 @@ public static class ServiceCollectionExtensions
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
             .ConfigureHttpClient(options =>
             {
-                options.BaseAddress = new Uri("https://sc2arcade.com/api/");
+                options.BaseAddress = new Uri("https://sc2arcade.com/api/v2/");
                 options.Timeout = TimeSpan.FromSeconds(60);
                 options.DefaultRequestHeaders.Add("Accept", "application/json");
                 options.DefaultRequestHeaders.Add("User-Agent", "dsstats-crawler/1.0");

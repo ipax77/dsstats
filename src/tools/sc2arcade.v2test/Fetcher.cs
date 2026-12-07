@@ -1,3 +1,4 @@
+using sc2arcade.crawler.V2;
 using System.Text.Json;
 using sc2arcade.crawler;
 

@@ -1,3 +1,5 @@
+using sc2arcade.crawler.V2;
+using sc2arcade.crawler;
 using System.Net;
 using System.Text.Json;
 using sc2arcade.v2test;

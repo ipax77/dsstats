@@ -1,8 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using sc2arcade.crawler;
 
-namespace sc2arcade.v2test;
+namespace sc2arcade.crawler;
 
 public static partial class V2RequestPolicy
 {

@@ -1,38 +1,28 @@
 using dsstats.dbServices;
 using dsstats.shared.Arcade;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
+using sc2arcade.crawler.V2;
 
 namespace sc2arcade.crawler;
 
 public partial class CrawlerService
 {
-    private async Task ImportArcadeReplays(CrawlInfo crawlInfo, CancellationToken token)
+    private async Task ImportArcadeReplays(CrawlInfo crawlInfo, List<Lobby> lobbies, CancellationToken token)
     {
         List<ArcadeReplayDto> replays = new();
 
-        foreach (var result in crawlInfo.Results)
+        foreach (var lobby in lobbies)
         {
-            var conversion = ArcadeReplayConverter.Convert(result);
-            if (conversion.UnknownWinner)
-            {
-                crawlInfo.Errors++;
-                logger.LogInformation("could not determine winnerteam: BnetBucketId {Bucket}, BnetRecordId {Record}",
-                    result.BnetBucketId, result.BnetRecordId);
-            }
-            if (conversion.Replay is null)
-            {
-                if (conversion.RejectionReason is "MatchProfileIdZero" or "SlotProfileIdZero")
-                    logger.LogInformation("replay rejected: {Reason}, RegionId {Region}, BnetBucketId {Bucket}, BnetRecordId {Record}",
-                        conversion.RejectionReason, crawlInfo.RegionId, result.BnetBucketId, result.BnetRecordId);
-                continue;
-            }
-            replays.Add(conversion.Replay);
-            crawlInfo.Imports++;
+            token.ThrowIfCancellationRequested();
+            var replay = ArcadeReplayConverter.Convert(lobby);
+            if (replay != null) replays.Add(replay);
+            else if (lobby.HasWinner && lobby.WinningTeam == null) crawlInfo.Errors++;
         }
+        if (replays.Count == 0) return;
         using var scope = serviceProvider.CreateScope();
         var importService = scope.ServiceProvider.GetRequiredService<IImportService>();
         await importService.ImportArcadeReplays(replays);
+        crawlInfo.Imports += replays.Count;
     }
 }
 

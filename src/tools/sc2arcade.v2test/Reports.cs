@@ -1,3 +1,4 @@
+using sc2arcade.crawler.V2;
 using System.Globalization;
 using System.Text.Json;
 
@@ -61,7 +62,7 @@ public static class Reports
                 Add("variant", a.Variant, b.Variant);
                 Add("closedAt", a.ClosedAt, b.ClosedAt);
                 Add("hasRoster", a.HasRoster, b.HasRoster);
-                if (!a.Roster.OrderBy(s => s.Slot).SequenceEqual(b.Roster.OrderBy(s => s.Slot))) details.Add("roster changed (slots, handles, kinds or teams)");
+                if (!RosterIdentity(a).SequenceEqual(RosterIdentity(b))) details.Add("roster changed (slots, handles, kinds or teams)");
                 if (details.Count == 0) { unchanged++; continue; }
                 category = "Updated";
             }
@@ -81,6 +82,9 @@ public static class Reports
     }
 
     public static string AgeBucket(TimeSpan age) => age.TotalDays < 1 ? "<1d" : $"{(int)age.TotalDays}-{(int)age.TotalDays + 1}d";
+
+    private static IEnumerable<RosterSlot> RosterIdentity(Lobby lobby) =>
+        lobby.Roster.OrderBy(s => s.Slot).Select(s => s with { Name = null });
 
     public static void WriteSummary(string directory, Snapshot snapshot)
     {
