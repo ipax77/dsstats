@@ -14,7 +14,17 @@ function getNumber(value, fallback = 0) {
     return Number.isFinite(number) ? number : fallback;
 }
 
+function elapsedTime(seconds) {
+    const t = Math.round(seconds);
+    return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
+}
+
 export const chartJsCallbacks = {
+    middleElapsedTick: elapsedTime,
+    middleElapsedTitle: items => elapsedTime(items[0].parsed.x),
+    middlePercentTick: value => value + "%",
+    middlePercentLabel: item => `Team ${item.datasetIndex + 1}: ${item.parsed.y.toFixed(1)}%`,
+
     signedComparisonValue(value) {
         const number = getNumber(value);
         return `${number >= 0 ? "+" : ""}${number.toFixed(2)}`;

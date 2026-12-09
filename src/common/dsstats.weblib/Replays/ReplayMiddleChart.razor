@@ -1,8 +1,26 @@
 ﻿@using dsstats.shared
 @using pax.BlazorChartJs
 
-<ChartComponent ChartJsConfig="chartJsConfig" OnEventTriggered="ChartEventTriggered">
-</ChartComponent>
-<span class="bi bi-x-lg pointer text-danger" style="position: absolute; top: 0; right: 0; padding: 10px; z-index: 1000;"
-      @onclick="e => OnCloseRequest.InvokeAsync()"></span>
-
+<div class="ds-chart-heading">
+    <strong>Middle control</strong>
+    <div class="ds-chart-toggles">
+        @if (Replay.Players.Any(p => p.TierUpgrades.Count > 0))
+        {
+            <label><input type="checkbox" @bind="showTierUps" @bind:after="UpdateAnnotations" /> Tier upgrades</label>
+        }
+        @if (Replay.Players.Any(p => p.Refineries.Count > 0))
+        {
+            <label><input type="checkbox" @bind="showRefineries" @bind:after="UpdateAnnotations" /> Refineries</label>
+        }
+        @if (Replay.Players.Any(p => ReplayRules.IsLeaver(Replay.Duration, p.Duration)))
+        {
+            <label><input type="checkbox" @bind="showLeavers" @bind:after="UpdateAnnotations" /> Leavers</label>
+        }
+        <button type="button" class="btn btn-sm btn-outline-secondary" aria-label="Collapse middle control chart" @onclick="OnCloseRequest">
+            <i class="bi bi-chevron-up" aria-hidden="true"></i>
+        </button>
+    </div>
+</div>
+<div class="ds-replay-chart-canvas" @onclick="SelectFromPlot">
+    <ChartComponent ChartJsConfig="chartJsConfig" OnEventTriggered="ChartEventTriggered" />
+</div>

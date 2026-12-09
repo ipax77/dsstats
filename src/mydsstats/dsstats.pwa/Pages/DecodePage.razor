@@ -3,6 +3,7 @@
 @using dsstats.pwa.Services
 @using dsstats.shared
 @inject IndexedDbService dbService
+@inject PwaConfigService ConfigService
 @inject DecodeService DecodeService
 @inject AppNotificationService NotificationService
 @implements IDisposable
@@ -368,7 +369,8 @@
 
 		try
 		{
-			var addedKey = await DecodeService.AddDirectoryHandle();
+			var config = await ConfigService.GetConfig();
+			var addedKey = await dbService.PickDirectoryHandle(config.ReplayStartName);
 			if (string.IsNullOrWhiteSpace(addedKey))
 			{
 				statusMessage = "Folder selection was cancelled.";

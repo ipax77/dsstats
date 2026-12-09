@@ -6,20 +6,33 @@
     {
         <header class="ds-detail-header">
             <div class="ds-detail-identity">
-                <span class="ds-detail-eyebrow">REPLAY / @Data.GetRegionString(ReplayDetails.Replay.RegionId)</span>
+                <span class="ds-detail-eyebrow">@HeaderLabel</span>
                 <h2 id="@TitleId">@ReplayDetails.Replay.GameMode @(_replayHelper.IsTE ? "TE" : "")</h2>
                 <div class="ds-replay-metadata">
+                    @if (ReplayDetails.Replay.WinnerTeam is 1 or 2)
+                    {
+                        <strong class="ds-replay-result">Team @ReplayDetails.Replay.WinnerTeam victory</strong>
+                    }
+                    <span>@Data.GetRegionString(ReplayDetails.Replay.RegionId)</span>
                     <span>@ReplayDetails.Replay.Gametime.ToString("dd MMM yyyy · HH:mm")</span>
-                    <span>@TimeSpan.FromSeconds(ReplayDetails.Replay.Duration).ToString(@"hh\:mm\:ss")</span>
+                    <span>@ReplayHelper.FormatDuration(ReplayDetails.Replay.Duration)</span>
                 </div>
             </div>
+            <button type="button" class="ds-middle-summary" aria-expanded="@(showMiddleChart ? "true" : "false")"
+                    aria-controls="@chartId" @onclick="ToggleMiddleChart">
+                <span class="ds-middle-title">Middle control <i class="bi @(showMiddleChart ? "bi-chevron-up" : "bi-chevron-down")" aria-hidden="true"></i></span>
+                <span class="ds-middle-percentages"><span>Team 1 · @PercentLabel(_replayHelper.FinalMiddle.Team1)</span><span>Team 2 · @PercentLabel(_replayHelper.FinalMiddle.Team2)</span></span>
+                <span class="ds-middle-track" aria-hidden="true">
+                    <span class="@(ReplayDetails.Replay.WinnerTeam == 1 ? "bg-success" : "bg-danger")" style="@SegmentWidth(_replayHelper.FinalMiddle.Team1)"></span>
+                    <span class="@(ReplayDetails.Replay.WinnerTeam == 2 ? "bg-success" : "bg-danger")" style="@SegmentWidth(_replayHelper.FinalMiddle.Team2)"></span>
+                </span>
+            </button>
             <div class="ds-detail-actions">
                 @if (IsScrollable)
                 {
                     <button type="button" class="ds-detail-button" aria-label="Previous replay" disabled="@(!OnScrollRequest.HasDelegate)" @onclick="() => Scroll(true)">←</button>
                     <button type="button" class="ds-detail-button" aria-label="Next replay" disabled="@(!OnScrollRequest.HasDelegate)" @onclick="() => Scroll(false)">→</button>
                 }
-                <button type="button" class="ds-detail-button" aria-pressed="@_replayHelper.ShowChart" @onclick="() => _replayHelper.ShowChart = !_replayHelper.ShowChart">Middle chart</button>
                 @if (IsCloseable)
                 {
                     <button type="button" class="ds-detail-close" aria-label="Close replay" @onclick="Close">×</button>
@@ -58,7 +71,7 @@
 
 			<div class="col-auto ms-auto me-3">
 				<button type="button" class="btn btn-sm btn-outline-light"
-						@onclick="() => _replayHelper.ShowChart = !_replayHelper.ShowChart">
+						@onclick="ToggleMiddleChart">
 					Middle Chart
 				</button>
 			</div>
@@ -104,54 +117,6 @@
     }
     <div class="@(ModalPresentation ? "ds-detail-scroll" : null)">
 	<div class="@(ModalPresentation ? "ds-replay-body" : "card-body bgchart")">
-		@if (_replayHelper.ShowChart)
-		{
-			<div class="@(ModalPresentation ? "ds-detail-panel ds-replay-chart" : "d-flex")">
-                <div class="@(ModalPresentation ? "ds-detail-chart-scroll" : null)" style="@(ModalPresentation ? null : "display: contents;")" tabindex="@(ModalPresentation ? 0 : (int?)null)" role="@(ModalPresentation ? "region" : null)" aria-label="Middle control chart">
-				<div class="@(ModalPresentation ? "ds-replay-chart-canvas" : "bgchart")"
-					 style="@(ModalPresentation ? null : "position: relative; width: 70vw; min-width: 500px; max-width: 1000px; height: calc(70vw * 0.5); min-height: 250px; max-height: 500px;")">
-					<ReplayMiddleChart @ref="replayMiddleChart" Replay="ReplayDetails.Replay" OnCloseRequest="() => _replayHelper.ShowChart = false" />
-				</div>
-                </div>
-				<div class="ms-2">
-					<form name="charttoggles">
-						<fieldset>
-							@if (ReplayDetails.Replay.Players.Any(a => a.TierUpgrades.Count > 0))
-							{
-								<div class="form-check form-switch">
-									<label class="form-check-label" style="user-select: none;">
-										Tier Upgrades
-										<input type="checkbox" class="form-check-input" @bind="showTierUps" @bind:after="@(() => replayMiddleChart?.AddTierUpgradeAnnotations(showTierUps))" />
-									</label>
-
-								</div>
-							}
-							@if (ReplayDetails.Replay.Players.Any(a => a.Refineries.Count > 0))
-							{
-								<div class="form-check form-switch">
-									<label class="form-check-label" style="user-select: none;">
-										Refineries
-										<input type="checkbox" class="form-check-input" @bind="showRefineries" @bind:after="@(() => replayMiddleChart?.AddGasAnnotations(showRefineries))" />
-									</label>
-								</div>
-							}
-							@if (ReplayDetails.Replay.Players.Any(a => a.Duration < ReplayDetails.Replay.Duration - 90))
-							{
-								<div class="form-check form-switch">
-									<label class="form-check-label" style="user-select: none;">
-										Leavers
-										<input type="checkbox" class="form-check-input" @bind="showLeavers" @bind:after="@(() => replayMiddleChart?.AddLeaverAnnotations(showLeavers))" />
-									</label>
-								</div>
-							}
-						</fieldset>
-					</form>
-				</div>
-			</div>
-		}
-		@{
-			var middleInfo = _replayHelper.GetMiddleInfo();
-		}
 		<div class="@(ModalPresentation ? "ds-replay-teams" : "row g-3")">
 			<div class="@(ModalPresentation ? "ds-detail-panel ds-replay-team" : "col-auto")">
 				<div class="row justify-content-start" style="font-size: 1.1rem;">
@@ -168,11 +133,11 @@
 							</span>
 						</div>
 					}
-					<div class="col-auto">
-						<span class="badge text-bg-dark pointer" @onclick="() => _replayHelper.ShowChart = !_replayHelper.ShowChart">
-							Middle Control @middleInfo.Item1
-						</span>
-					</div>
+                    @if (!ModalPresentation)
+                    {
+                        var middle = ReplayHelper.GetMiddlePercent(ReplayDetails.Replay, _replayHelper.SelectedBreakpoint?.Seconds ?? ReplayDetails.Replay.Duration);
+                        <button class="btn btn-sm btn-dark" @onclick="ToggleMiddleChart">Middle Control @PercentLabel(middle.Team1)</button>
+                    }
 				</div>
                 @if (ModalPresentation) { <p class="ds-detail-scroll-hint">Scroll horizontally for more player details →</p> }
                 <div class="@(ModalPresentation ? "ds-detail-table-scroll" : null)" tabindex="@(ModalPresentation ? 0 : (int?)null)" role="@(ModalPresentation ? "region" : null)" aria-label="Team 1 players">
@@ -195,11 +160,11 @@
 							</span>
 						</div>
 					}
-					<div class="col-auto">
-						<span class="badge text-bg-dark pointer" @onclick="() => _replayHelper.ShowChart = !_replayHelper.ShowChart">
-							Middle Control @middleInfo.Item2
-						</span>
-					</div>
+                    @if (!ModalPresentation)
+                    {
+                        var middle = ReplayHelper.GetMiddlePercent(ReplayDetails.Replay, _replayHelper.SelectedBreakpoint?.Seconds ?? ReplayDetails.Replay.Duration);
+                        <button class="btn btn-sm btn-dark" @onclick="ToggleMiddleChart">Middle Control @PercentLabel(middle.Team2)</button>
+                    }
 				</div>
                 @if (ModalPresentation) { <p class="ds-detail-scroll-hint">Scroll horizontally for more player details →</p> }
                 <div class="@(ModalPresentation ? "ds-detail-table-scroll" : null)" tabindex="@(ModalPresentation ? 0 : (int?)null)" role="@(ModalPresentation ? "region" : null)" aria-label="Team 2 players">
@@ -208,16 +173,23 @@
                 </div>
 			</div>
 		</div>
+        @if (showMiddleChart)
+        {
+            <section id="@chartId" class="ds-detail-panel ds-replay-chart" aria-label="Middle control chart">
+                <ReplayMiddleChart @key="_replayHelper" ReplayHelper="_replayHelper" OnCloseRequest="ToggleMiddleChart"
+                                  OnBreakpointSelected="_replayHelper.SetBreakpoint" />
+            </section>
+        }
 		<div class="@(ModalPresentation ? "ds-detail-panel ds-replay-controls" : "mb-1")" style="@(ModalPresentation ? null : "max-width: 800px;")">
 			<div class="row align-items-center">
 				<div class="col-auto d-none d-lg-flex align-items-center gap-2">
 					<span class="text-light">Breakpoint:</span>
-					@foreach (var bp in _replayHelper.GetBreakpoints())
+					@foreach (var bp in _replayHelper.Breakpoints)
 					{
 						var isActive = bp.Value == _replayHelper.Breakpoint;
 						<button type="button"
 								class="btn btn-sm @(isActive ? "btn-info" : "btn-outline-info")"
-								@onclick="() => _replayHelper.SetBreakpoint(bp.Value)">
+								aria-pressed="@(isActive ? "true" : "false")" @onclick="() => _replayHelper.SetBreakpoint(bp.Value)">
 							@bp.Label
 						</button>
 					}
@@ -227,9 +199,8 @@
 					<select id="breakpointSelect"
 							class="form-select text-light bgchart"
 							aria-label="Breakpoint"
-							@bind="_replayHelper.Breakpoint"
-							@bind:after="_replayHelper.UpdateBuilds">
-						@foreach (var breakpoint in _replayHelper.GetBreakpoints())
+							@bind:get="_replayHelper.Breakpoint" @bind:set="_replayHelper.SetBreakpoint">
+						@foreach (var breakpoint in _replayHelper.Breakpoints)
 						{
 							<option value="@breakpoint.Value">@breakpoint.Label</option>
 						}

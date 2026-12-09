@@ -10,14 +10,10 @@ public class ActiveBuild
     public ReplayBuildComponent? ReplayBuildComponent { get; set; }
 }
 
-public sealed record BreakpointInfo(Breakpoint Value, string Label);
+public sealed record BreakpointInfo(Breakpoint Value, string Label, int Seconds);
 
 public class ReplayHelper
 {
-    private static readonly int min5 = Convert.ToInt32(6_720 / 22.4);
-    private static readonly int min10 = Convert.ToInt32(13_440 / 22.4);
-    private static readonly int min15 = Convert.ToInt32(20_160 / 22.4);
-
     private ReplayDetails _replayDetails;
     private readonly bool hasLeaver;
     private readonly Dictionary<ToonIdDto, ActiveBuild> _activeBuilds = [];
@@ -29,6 +25,9 @@ public class ReplayHelper
     public ReplayHelper(ReplayDetails replayDetails, SpawnPlaybackSidecarCache sidecarCache)
     {
         _replayDetails = replayDetails;
+        Breakpoints = GetDecodedBreakpoints(replayDetails.Replay);
+        Breakpoint = Breakpoints.LastOrDefault()?.Value ?? Breakpoint.All;
+        FinalMiddle = GetMiddlePercent(replayDetails.Replay, replayDetails.Replay.Duration);
         _sidecarCache = sidecarCache;
         IsTE = _replayDetails.Replay.Title.EndsWith("TE", StringComparison.Ordinal);
         RatingType = replayDetails.GetDefaultRating()?.RatingType ?? RatingType.All;
@@ -41,7 +40,9 @@ public class ReplayHelper
 
     public Breakpoint Breakpoint { get; set; } = Breakpoint.All;
     public RatingType RatingType { get; set; } = RatingType.All;
-    public bool ShowChart { get; set; }
+    public IReadOnlyList<BreakpointInfo> Breakpoints { get; }
+    public BreakpointInfo? SelectedBreakpoint => Breakpoints.FirstOrDefault(b => b.Value == Breakpoint);
+    public (double Team1, double Team2) FinalMiddle { get; }
     public bool ShowFileName { get; set; }
     public bool HasRating { get; set; }
     public bool IsTE { get; set; }
@@ -69,39 +70,35 @@ public class ReplayHelper
             .ToHashSet();
     }
 
-    public IReadOnlyList<BreakpointInfo> GetBreakpoints()
+    private static List<BreakpointInfo> GetDecodedBreakpoints(ReplayDto replay)
     {
-        var durationSeconds = _replayDetails.Replay.Duration;
-
-        return _replayDetails.Replay.Players
-            .SelectMany(p => p.Spawns)
+        return replay.Players.SelectMany(p => p.Spawns)
             .Select(s => s.Breakpoint)
             .Distinct()
-            .OrderBy(b => b)
-            .Select(b => new BreakpointInfo(b, ToLabel(b, durationSeconds)))
+            .Select(b => (Value: b, Seconds: b switch
+            {
+                Breakpoint.Min5 => 300,
+                Breakpoint.Min10 => 600,
+                Breakpoint.Min15 => 900,
+                Breakpoint.All => replay.Duration,
+                _ => -1
+            }))
+            .Where(b => b.Seconds >= 0 && b.Seconds <= replay.Duration)
+            .OrderBy(b => b.Seconds).ThenBy(b => b.Value)
+            .Select(b => new BreakpointInfo(b.Value, FormatDuration(b.Seconds) + (b.Value == Breakpoint.All ? " (end)" : ""), b.Seconds))
             .ToList();
     }
 
-    private static string ToLabel(Breakpoint breakpoint, int durationSeconds)
-    {
-        return breakpoint switch
-        {
-            Breakpoint.None => string.Empty,
-            Breakpoint.Min5 => "5:00",
-            Breakpoint.Min10 => "10:00",
-            Breakpoint.Min15 => "15:00",
-            Breakpoint.All => $"{FormatDuration(durationSeconds)} (end)",
-            _ => breakpoint.ToString()
-        };
-    }
+    public BreakpointInfo? NearestBreakpoint(double seconds) =>
+        Breakpoints.MinBy(b => Math.Abs(b.Seconds - seconds));
 
-    private static string FormatDuration(int totalSeconds)
+    public static string FormatDuration(int totalSeconds)
     {
         var ts = TimeSpan.FromSeconds(totalSeconds);
         // Display mm:ss (or hh:mm:ss if desired)
-        return ts.Hours > 0
+        return ts.TotalHours >= 1
             ? ts.ToString(@"hh\:mm\:ss")
-            : ts.ToString(@"mm\:ss");
+            : ts.ToString(@"m\:ss");
     }
 
     public SpawnDto? GetSpawn(ToonIdDto toonId)
@@ -280,22 +277,11 @@ public class ReplayHelper
         return false;
     }
 
-    public (string, string) GetMiddleInfo()
+    public static (double Team1, double Team2) GetMiddlePercent(ReplayDto replay, int seconds)
     {
-        var total = _replayDetails.Replay.Duration;
-        var current = Math.Min(total, Breakpoint switch
-        {
-            Breakpoint.All => _replayDetails.Replay.Duration,
-            Breakpoint.Min5 => min5,
-            Breakpoint.Min10 => min10,
-            Breakpoint.Min15 => min15,
-            _ => 0
-        });
-
-        (var middle1, var middle2) = _replayDetails.Replay.GetMiddleIncome(current);
-        var middle1Percent = middle1 / (double)total;
-        var middle2Percent = middle2 / (double)total;
-        return ($"{middle1Percent:P1}", $"{middle2Percent:P1}");
+        if (replay.Duration <= 0) return (0, 0);
+        var (team1, team2) = replay.GetMiddleIncome(Math.Clamp(seconds, 0, replay.Duration));
+        return (100.0 * team1 / replay.Duration, 100.0 * team2 / replay.Duration);
     }
 
     public bool IsWinner(ReplayPlayerDto player)

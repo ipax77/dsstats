@@ -388,15 +388,6 @@ public partial class DecodeService : IDisposable
     }
 
     [SupportedOSPlatform("browser")]
-    public async Task<string?> AddDirectoryHandle()
-    {
-        using var scope = scopeFactory.CreateAsyncScope();
-        var dbService = scope.ServiceProvider.GetRequiredService<IndexedDbService>();
-        var config = await pwaConfigService.GetConfig();
-        return await dbService.PickDirectoryHandle(config.ReplayStartName);
-    }
-
-    [SupportedOSPlatform("browser")]
     private async Task<DecodeResult> TryDecodeReplay(string path, IndexedDbService dbService, CancellationToken token)
     {
         try

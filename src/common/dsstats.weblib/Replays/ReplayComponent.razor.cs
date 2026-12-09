@@ -33,6 +33,8 @@ public partial class ReplayComponent : ComponentBase, IAsyncDisposable
     [Parameter]
     public bool ModalPresentation { get; set; }
 
+    [Parameter] public RenderFragment HeaderLabel { get; set; } = builder => builder.AddContent(0, "Replay");
+
     [Parameter] public string? TitleId { get; set; }
 
     [Parameter]
@@ -55,10 +57,10 @@ public partial class ReplayComponent : ComponentBase, IAsyncDisposable
     public EventCallback OnClose { get; set; }
 
     private ReplayHelper _replayHelper = null!;
-    private ReplayMiddleChart? replayMiddleChart;
-    bool showTierUps;
-    bool showRefineries;
-    bool showLeavers;
+    private const string ChartPreferenceKey = "dsstats.replay.middleChartExpanded";
+    private readonly string chartId = $"middle-{Guid.NewGuid():N}";
+    private bool showMiddleChart;
+    private bool chartPreferenceChanged;
     private Lazy<Task<IJSObjectReference>> moduleTask = null!;
     private Lazy<Task<IJSObjectReference>> replayUserRatingModuleTask = null!;
     private string? currentReplayHash;
@@ -110,6 +112,20 @@ public partial class ReplayComponent : ComponentBase, IAsyncDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender && ModalPresentation)
+        {
+            try
+            {
+                var saved = await JSRuntime.InvokeAsync<string?>("localStorage.getItem", ChartPreferenceKey);
+                if (!chartPreferenceChanged && saved == "true")
+                {
+                    showMiddleChart = true;
+                    StateHasChanged();
+                }
+            }
+            catch (JSException) { } // Storage can be disabled in the web view.
+        }
+
         if (replayUserRatingLoadQueued && IsReplayUserRatingEnabled)
         {
             replayUserRatingLoadQueued = false;
@@ -117,8 +133,32 @@ public partial class ReplayComponent : ComponentBase, IAsyncDisposable
         }
     }
 
+    private async Task ToggleMiddleChart()
+    {
+        chartPreferenceChanged = true;
+        showMiddleChart = !showMiddleChart;
+        if (ModalPresentation)
+        {
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("localStorage.setItem", ChartPreferenceKey, showMiddleChart ? "true" : "false");
+            }
+            catch (JSException) { }
+        }
+    }
+
+    private static string PercentLabel(double value) => (value / 100).ToString("P1");
+    private static string SegmentWidth(double percent) => FormattableString.Invariant($"width:{percent:F3}%");
+
     private void SetReplayDetails(ReplayDetails replayDetails)
     {
+        if (_replayHelper is not null && ReferenceEquals(_replayHelper.ReplayDetails, replayDetails)
+            && ReferenceEquals(currentReplay, replayDetails.Replay) && currentReplayHash == replayDetails.ReplayHash)
+        {
+            _replayHelper.HasRating = replayDetails.ReplayRatings.Count > 0;
+            _replayHelper.RatingType = replayDetails.GetDefaultRating()?.RatingType ?? RatingType.All;
+            return;
+        }
         ReplayDetails = replayDetails;
         currentReplayHash = replayDetails.ReplayHash;
         currentReplay = replayDetails.Replay;

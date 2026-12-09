@@ -4,6 +4,7 @@
 @using dsstats.shared
 @using dsstats.shared.Interfaces
 @using dsstats.weblib.Players
+@inject dsstats.indexedDb.Services.IndexedDbService DbService
 @inject DecodeService DecodeService
 @inject IReplayRepository ReplayRepository
 @inject dsstats.apiServices.DecoderReplayRatings DecoderRatings
@@ -12,55 +13,25 @@
 
 <PageTitle>mydsstats</PageTitle>
 
-@if (currentReplayDetails is not null)
+@if (!homeReady)
 {
-    <div class="container py-4 bgchart rounded mb-3">
-        <div class="row align-items-center g-3">
-            <div class="col-lg-8">
-                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                    <span class="badge text-bg-success">Ready To Decode</span>
-                    <span class="badge text-bg-light">Folder-first workflow</span>
-                    @if (uploadEnabled)
-                    {
-                        <span class="badge text-bg-warning">Session Progress Active</span>
-                    }
-                </div>
-                <h1 class="display-5 fw-bold mb-2">Direct Strike Replay Decoder</h1>
-                <p class="text-muted mb-3">
-                    Decode locally, move through your most recent replays on Home, and track a browser session window
-                    for your saved SC2 profile.
-                </p>
-                <ul class="list-unstyled mb-0 d-flex flex-wrap gap-3">
-                    <li><i class="bi bi-lightning-charge-fill text-primary me-1"></i>Fast browser decoding</li>
-                    <li><i class="bi bi-hdd-fill text-primary me-1"></i>Local IndexedDB storage</li>
-                    <li><i class="bi bi-arrow-left-right text-primary me-1"></i>Replay-to-replay navigation</li>
-                </ul>
-            </div>
-            <div class="col-lg-4 text-lg-end">
-                <div class="d-flex flex-column gap-2 align-items-lg-end">
-                    <a href="/decode" class="btn btn-primary btn-lg px-4">
-                        <i class="bi bi-folder-symlink me-2"></i>Manage Decode Folders
-                    </a>
-                    <a href="/my-profiles" class="btn btn-outline-light">
-                        <i class="bi bi-person-badge me-2"></i>Manage My Profiles
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
-
+    <p class="text-muted py-2" role="status">Loading latest replay…</p>
+}
+else if (currentReplayDetails is not null)
+{
+    @if (!hasFolders)
+    {
+        <a href="/decode" class="btn btn-sm btn-outline-light mt-2"><i class="bi bi-folder-plus me-1"></i>Add Replay Folder</a>
+    }
     <div class="replay-session-layout my-3">
         <div class="replay-panel">
-            <div class="mb-3">
-                <h3 class="p-2 rounded bgchart d-inline text-warning">
-                    @(currentReplayDetails.ReplayHash == latestReplayHash ? "Latest Replay" : "Recent Replay")
-                </h3>
-            </div>
             <div class="home-replay ds-detail-view">
                 <ReplayComponent @ref="replayComponent" ReplayDetails="currentReplayDetails"
                                  ModalPresentation="true" IsScrollable="true" IsCloseable="false"
                                  OnPlayerRequest="e => playerModal?.Show(e)" OnPlayerProfileRequest="e => playerModal!.ShowProfile(e)"
-                                 OnScrollRequest="ScrollReplay" OnRatingUpdateRequest="UpdateRatings" />
+                                 OnScrollRequest="ScrollReplay" OnRatingUpdateRequest="UpdateRatings">
+                    <HeaderLabel>@(currentReplayDetails.ReplayHash == latestReplayHash ? "Latest Replay" : "Recent Replay")</HeaderLabel>
+                </ReplayComponent>
             </div>
         </div>
 
@@ -70,6 +41,10 @@
                                  RatingsLoaded="details => replayComponent?.ApplySessionRatings(details)" />
         </div>
     </div>
+}
+else if (hasFolders)
+{
+    <p class="bgchart rounded p-3 mt-3">Your replay folder is ready. Select <strong>Decode All</strong> to see your latest replay here.</p>
 }
 else
 {
@@ -160,20 +135,23 @@ else
     private string latestReplayHash = string.Empty;
     private readonly SemaphoreSlim loadSemaphore = new(1, 1);
 
-    protected override void OnInitialized()
+    private bool homeReady;
+    private bool hasFolders;
+
+    protected override async Task OnInitializedAsync()
     {
         DecodeService.DecodeStateChanged += DecodeStateChanged;
         DecodeService.PromptForUpload += OnPromptForUpload;
-        _ = InitializeAsync();
-        base.OnInitialized();
-    }
-
-    private async Task InitializeAsync()
-    {
+        hasFolders = (await DbService.GetAllDirectoryHandleEntries()).Count > 0;
         await LoadUploadStateAsync();
-        await LoadInitialReplayAsync();
-        sessionVersion++;
-        await InvokeAsync(StateHasChanged);
+        var latest = DecodeService.LatestReplayHash is { } hash && DecodeService.LatestReplay is { } replay
+            ? new ReplayDetails { ReplayHash = hash, Replay = replay }
+            : await ReplayRepository.GetLatestReplay();
+        homeReady = true;
+        if (latest is not null && currentReplayDetails is null)
+        {
+            await ShowLatestReplay(latest);
+        }
     }
 
     private async Task LoadUploadStateAsync()
@@ -182,31 +160,19 @@ else
         uploadEnabled = config.UploadCredential;
     }
 
-    private async Task LoadInitialReplayAsync()
+    private async Task ShowLatestReplay(ReplayDetails details)
     {
-        if (DecodeService.LatestReplayHash is not null && DecodeService.LatestReplay is not null)
-        {
-            await SetCurrentReplay(DecodeService.LatestReplayHash, DecodeService.LatestReplay);
-            latestReplayHash = DecodeService.LatestReplayHash;
-            return;
-        }
-
-        var latestReplay = await ReplayRepository.GetLatestReplay();
-        if (latestReplay is null)
-        {
-            return;
-        }
-
-        await DecoderRatings.LoadAsync(latestReplay);
-        currentReplayDetails = latestReplay;
-        latestReplayHash = latestReplay.ReplayHash;
-    }
-
-    private async Task SetCurrentReplay(string hash, ReplayDto replay)
-    {
-        var details = new ReplayDetails { ReplayHash = hash, Replay = replay };
-        await DecoderRatings.LoadAsync(details);
         currentReplayDetails = details;
+        latestReplayHash = details.ReplayHash;
+        sessionVersion++;
+        await InvokeAsync(StateHasChanged);
+
+        await DecoderRatings.LoadAsync(details);
+        if (ReferenceEquals(currentReplayDetails, details))
+        {
+            replayComponent?.Update(details);
+            await InvokeAsync(StateHasChanged);
+        }
     }
 
     private async void DecodeStateChanged(object? sender, DecodeInfoEventArgs e)
@@ -224,14 +190,7 @@ else
             return;
         }
 
-        await SetCurrentReplay(DecodeService.LatestReplayHash, DecodeService.LatestReplay);
-        latestReplayHash = DecodeService.LatestReplayHash;
-        if (currentReplayDetails is not null)
-        {
-            replayComponent?.Update(currentReplayDetails);
-        }
-        sessionVersion++;
-        await InvokeAsync(StateHasChanged);
+        await ShowLatestReplay(new ReplayDetails { ReplayHash = DecodeService.LatestReplayHash, Replay = DecodeService.LatestReplay });
     }
 
     private void OnPromptForUpload(object? sender, EventArgs e)
