@@ -178,7 +178,13 @@
 
     private async Task ProfileSelectionChanged(PlayerProfileRequest? request)
     {
-        PlayerRequest.ToonIdString = request is null ? null : Data.GetToonIdString(request.ToonId);
+        var toonId = request is null ? null : Data.GetToonIdString(request.ToonId);
+        if (PlayerRequest.ToonIdString == toonId)
+        {
+            return;
+        }
+
+        PlayerRequest.ToonIdString = toonId;
         await OnRequestChanged.InvokeAsync(PlayerRequest);
     }
     private async Task SortList(MouseEventArgs e, string column)
