@@ -170,11 +170,14 @@
 
 	protected override async Task OnInitializedAsync()
 	{
+		DbService.DirectoryHandlesChanged += OnFoldersChanged;
 		DecodeService.DecodeStateChanged += OnDecodeStateChanged;
 		PwaUpdateService.UpdateAvailableChanged += OnUpdateAvailableChanged;
 		await RefreshTopRowState();
 		await PwaUpdateService.InitializeAsync();
 	}
+
+	private void OnFoldersChanged() => _ = InvokeAsync(RefreshTopRowState);
 
 	private void OnUpdateAvailableChanged()
 		=> _ = InvokeAsync(StateHasChanged);
@@ -332,6 +335,7 @@
 
 	public void Dispose()
 	{
+		DbService.DirectoryHandlesChanged -= OnFoldersChanged;
 		DecodeService.DecodeStateChanged -= OnDecodeStateChanged;
 		PwaUpdateService.UpdateAvailableChanged -= OnUpdateAvailableChanged;
 	}

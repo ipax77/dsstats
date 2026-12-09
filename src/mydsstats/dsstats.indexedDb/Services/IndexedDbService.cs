@@ -116,10 +116,14 @@ public class IndexedDbService : IReplayRatingCache
             ignoredReplayPaths ?? []);
     }
 
+    public event Action? DirectoryHandlesChanged;
+
     public async Task<string?> PickDirectoryHandle(string startName)
     {
         var module = await _moduleTask;
-        return await module.InvokeAsync<string?>("pickDirectoryHandle", startName);
+        var key = await module.InvokeAsync<string?>("pickDirectoryHandle", startName);
+        if (!string.IsNullOrEmpty(key)) DirectoryHandlesChanged?.Invoke();
+        return key;
     }
 
     public async Task<IJSStreamReference> GetFileContent(string path)
@@ -183,13 +187,13 @@ public class IndexedDbService : IReplayRatingCache
         await module.InvokeVoidAsync("saveTrackedProfiles", profiles);
     }
 
-    public async Task<SessionWindowSettingsDto?> GetSessionWindowSettings()
+    public async Task<SessionWindowSettings?> GetSessionWindowSettings()
     {
         var module = await _moduleTask;
-        return await module.InvokeAsync<SessionWindowSettingsDto?>("getSessionWindowSettings");
+        return await module.InvokeAsync<SessionWindowSettings?>("getSessionWindowSettings");
     }
 
-    public async Task SaveSessionWindowSettings(SessionWindowSettingsDto settings)
+    public async Task SaveSessionWindowSettings(SessionWindowSettings settings)
     {
         var module = await _moduleTask;
         await module.InvokeVoidAsync("saveSessionWindowSettings", settings);
@@ -289,7 +293,9 @@ public class IndexedDbService : IReplayRatingCache
     public async ValueTask<bool> DeleteDirectoryHandle(string key)
     {
         var module = await _moduleTask;
-        return await module.InvokeAsync<bool>("delDirectoryHandle", key);
+        var removed = await module.InvokeAsync<bool>("delDirectoryHandle", key);
+        if (removed) DirectoryHandlesChanged?.Invoke();
+        return removed;
     }
 
     public sealed class DirHandleEntry

@@ -1,0 +1,111 @@
+@using dsstats.shared
+
+<div class="breakpoint-timeline" role="group" aria-label="Replay breakpoints">
+    <span class="timeline-heading">Breakpoint</span>
+    <div class="timeline-plot" style="height:@(height)px">
+        <svg width="100%" height="100%" aria-hidden="true">
+            <line class="rail" x1="@Position(0)" x2="@Position(Duration)" y1="@axisY" y2="@axisY" />
+            @if (ReplayHelper.SelectedBreakpoint is { } selected)
+            {
+                <line class="rail elapsed" x1="@Position(0)" x2="@Position(selected.Seconds)" y1="@axisY" y2="@axisY" />
+            }
+            @foreach (var mark in objectives)
+            {
+                <g class="objective">
+                    <line x1="@mark.X" x2="@mark.X" y1="@(ObjectiveTop(mark) + 15)" y2="@(axisY + 4)" />
+                    <circle cx="@mark.X" cy="@axisY" r="3" />
+                </g>
+            }
+            @foreach (var mark in ticks)
+            {
+                <line class="leader" x1="@mark.X" x2="@mark.X" y1="@axisY" y2="@TickTop(mark)" />
+                <circle class="point" cx="@mark.X" cy="@axisY" r="3" />
+                @if (mark.Value is { } breakpoint)
+                {
+                    <circle class="hit-area" cx="@mark.X" cy="@axisY" r="10" @onclick="() => OnSelected.InvokeAsync(breakpoint)" />
+                }
+            }
+            @if (ReplayHelper.SelectedBreakpoint is { } current)
+            {
+                <circle class="selected-point" cx="@Position(current.Seconds)" cy="@axisY" r="5" />
+            }
+        </svg>
+        @foreach (var mark in objectives)
+        {
+            <span class="objective time-label" style="@LabelStyle(mark, ObjectiveTop(mark))">@mark.Label</span>
+        }
+        @foreach (var mark in ticks)
+        {
+            if (mark.Value is { } breakpoint)
+            {
+                <button type="button" class="time-label" style="@LabelStyle(mark, TickTop(mark))"
+                        aria-label="@(breakpoint == Breakpoint.All ? EndLabel : mark.Label)"
+                        aria-pressed="@(ReplayHelper.SelectedBreakpoint?.Value == breakpoint ? "true" : "false")"
+                        @onclick="() => OnSelected.InvokeAsync(breakpoint)">@mark.Label</button>
+            }
+            else
+            {
+                <span class="endpoint time-label" style="@LabelStyle(mark, TickTop(mark))">@mark.Label</span>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ReplayHelper ReplayHelper { get; set; } = null!;
+    [Parameter] public EventCallback<Breakpoint> OnSelected { get; set; }
+
+    private int Duration => ReplayHelper.ReplayDetails.Replay.Duration;
+    private string EndLabel => $"{ReplayHelper.FormatDuration(Duration)} (end)";
+    private List<Mark> objectives = [], ticks = [];
+    private int axisY, height;
+
+    protected override void OnInitialized()
+    {
+        objectives = PlaceLabels(ReplayHelper.Objectives.Select(o =>
+            (o.Seconds, $"{o.Name} down {ReplayHelper.FormatDuration(o.Seconds)}", (Breakpoint?)null)));
+
+        bool endsOnBreakpoint = ReplayHelper.Breakpoints.Any(b => b.Seconds == Duration && b.Value != Breakpoint.All);
+        var times = ReplayHelper.Breakpoints.Select(b => (b.Seconds,
+            b.Value == Breakpoint.All && endsOnBreakpoint ? EndLabel : ReplayHelper.FormatDuration(b.Seconds),
+            (Breakpoint?)b.Value)).ToList();
+        if (times.All(b => b.Seconds != 0)) times.Add((0, "0:00", null));
+        if (times.All(b => b.Seconds != Duration)) times.Add((Duration, ReplayHelper.FormatDuration(Duration), null));
+        ticks = PlaceLabels(times);
+
+        axisY = objectives.Count == 0 ? 9 : 26 + objectives.Max(m => m.Lane) * 18;
+        height = axisY + 34 + ticks.Max(m => m.Lane) * 28;
+    }
+
+    private sealed record Mark(string Label, Breakpoint? Value, string X, int Width, int Lane);
+
+    // Inset the end dots slightly, keeping every timestamp on the same elapsed-time scale.
+    private double Fraction(int seconds) => .025 + (Duration > 0 ? .95 * seconds / Duration : 0);
+    private string Position(int seconds) => FormattableString.Invariant($"{100 * Fraction(seconds):F3}%");
+    private int ObjectiveTop(Mark mark) => axisY - 26 - mark.Lane * 18;
+    private int TickTop(Mark mark) => axisY + 6 + mark.Lane * 28;
+    private static string LabelStyle(Mark mark, int top) =>
+        $"--time:{mark.X};--label-width:{mark.Width}px;top:{top}px";
+
+    // Pack labels for a narrow phone. The rail stretches on desktop, while labels retain their font size.
+    private List<Mark> PlaceLabels(IEnumerable<(int Seconds, string Label, Breakpoint? Value)> items)
+    {
+        const int phoneWidth = 210;
+        List<Mark> marks = [];
+        List<int> laneEnds = [];
+        foreach (var (seconds, label, value) in items.OrderBy(i => i.Seconds))
+        {
+            int width = label.Length * 8 + 8;
+            int left = Math.Clamp((int)(phoneWidth * Fraction(seconds)) - width / 2, 0, phoneWidth - width);
+            int lane = laneEnds.FindIndex(end => end + 3 <= left);
+            if (lane < 0)
+            {
+                lane = laneEnds.Count;
+                laneEnds.Add(0);
+            }
+            laneEnds[lane] = left + width;
+            marks.Add(new(label, value, Position(seconds), width, lane));
+        }
+        return marks;
+    }
+}

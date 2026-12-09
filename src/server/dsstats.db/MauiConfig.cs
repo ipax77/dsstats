@@ -20,13 +20,23 @@ public sealed class MauiConfig
     [Precision(0)]
     public DateTime UploadAskTime { get; set; }
     public string[] IgnoreReplays { get; set; } = [];
-    public MauiSessionWindowMode SessionWindowMode { get; set; } = MauiSessionWindowMode.Time;
+    public SessionWindowMode SessionWindowMode { get; set; } = SessionWindowMode.Time;
     public int SessionWindowHours { get; set; } = 6;
     public int SessionWindowReplayCount { get; set; } = 10;
     public GameMode SessionWindowGameMode { get; set; } = GameMode.None;
+    public SessionRatingMode SessionRatingMode { get; set; }
     public bool SessionWindowInitialized { get; set; }
     public ICollection<Sc2Profile> Sc2Profiles { get; set; } = [];
     public ICollection<MauiReplayFolder> ManualReplayFolders { get; set; } = [];
+
+    public void SetSessionSettings(SessionWindowSettings settings)
+    {
+        SessionWindowMode = settings.Mode;
+        SessionWindowHours = settings.Hours;
+        SessionWindowReplayCount = settings.ReplayCount;
+        SessionWindowGameMode = settings.GameMode;
+        SessionRatingMode = settings.RatingMode;
+    }
 }
 
 public sealed class Sc2Profile
@@ -90,6 +100,7 @@ public static class MauiConfigExtensions
         SessionWindowHours = entity.SessionWindowHours,
         SessionWindowReplayCount = entity.SessionWindowReplayCount,
         SessionWindowGameMode = entity.SessionWindowGameMode,
+        SessionRatingMode = entity.SessionRatingMode,
         SessionWindowInitialized = entity.SessionWindowInitialized,
         Sc2Profiles = entity.Sc2Profiles
             .Select(p => p.ToDto()).ToList(),
@@ -298,29 +309,7 @@ public static class MauiConfigPersistence
         }
         dto.IgnoreReplays = ignoreReplays;
 
-        var sessionWindowMode = dto.SessionWindowMode is MauiSessionWindowMode.Time or MauiSessionWindowMode.Count
-            ? dto.SessionWindowMode
-            : MauiSessionWindowMode.Time;
-        _ = SetIfChanged(entity.SessionWindowMode, sessionWindowMode, value => entity.SessionWindowMode = value);
-
-        var sessionWindowHours = dto.SessionWindowHours switch
-        {
-            3 or 6 or 12 or 24 => dto.SessionWindowHours,
-            _ => 6,
-        };
-        _ = SetIfChanged(entity.SessionWindowHours, sessionWindowHours, value => entity.SessionWindowHours = value);
-
-        var sessionWindowReplayCount = dto.SessionWindowReplayCount switch
-        {
-            10 or 20 or 30 or 50 => dto.SessionWindowReplayCount,
-            _ => 10,
-        };
-        _ = SetIfChanged(entity.SessionWindowReplayCount, sessionWindowReplayCount, value => entity.SessionWindowReplayCount = value);
-
-        var sessionWindowGameMode = Enum.IsDefined(dto.SessionWindowGameMode)
-            ? dto.SessionWindowGameMode
-            : GameMode.None;
-        _ = SetIfChanged(entity.SessionWindowGameMode, sessionWindowGameMode, value => entity.SessionWindowGameMode = value);
+        entity.SetSessionSettings(dto.GetSessionSettings());
         _ = SetIfChanged(entity.SessionWindowInitialized, dto.SessionWindowInitialized, value => entity.SessionWindowInitialized = value);
     }
 

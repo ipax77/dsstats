@@ -13,7 +13,7 @@
 @inject InHouseAuthClient Auth
 @inject InHouseGameSessionsClient SessionsClient
 @inject DecodeService DecodeService
-@inject SessionProgressService SessionProgressService
+@inject PwaSessionProgressStore PwaSessionProgressStore
 @inject IPlayerService PlayerService
 @inject IJSRuntime JS
 @inject InHouseHubOptions HubOptions
@@ -532,7 +532,7 @@
         await Auth.InitializeAsync();
         Auth.AuthenticationChanged += OnAuthenticationChanged;
 
-        trackedProfiles.AddRange(await SessionProgressService.GetTrackedProfilesAsync());
+        trackedProfiles.AddRange(await PwaSessionProgressStore.GetTrackedProfilesAsync());
         displayName = trackedProfiles.FirstOrDefault(profile => profile.Active)?.Name ?? string.Empty;
 
         if (Auth.IsAuthenticated)

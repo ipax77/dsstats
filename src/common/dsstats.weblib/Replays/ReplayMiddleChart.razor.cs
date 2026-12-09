@@ -1,469 +1,171 @@
 using dsstats.shared;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using pax.BlazorChartJs;
 
 namespace dsstats.weblib.Replays;
 
-public partial class ReplayMiddleChart : ComponentBase, IDisposable
+public partial class ReplayMiddleChart : IAsyncDisposable
 {
-    [Inject]
-    public IJSRuntime JSRuntime { get; set; } = null!;
+    [Inject] private IJSRuntime JSRuntime { get; set; } = null!;
+    [Parameter, EditorRequired] public ReplayHelper ReplayHelper { get; set; } = null!;
+    [Parameter] public EventCallback OnCloseRequest { get; set; }
+    [Parameter] public EventCallback<Breakpoint> OnBreakpointSelected { get; set; }
 
-    [Parameter, EditorRequired]
-    public ReplayDto Replay { get; set; } = null!;
-
-    [Parameter]
-    public EventCallback OnCloseRequest { get; set; }
-
-    CustomChartJsConfig chartJsConfig = null!;
-    private Lazy<Task<IJSObjectReference>> moduleTask = null!;
-    bool isRegistered;
-
-    bool chartReady;
+    private ReplayDto Replay => ReplayHelper.ReplayDetails.Replay;
+    private CustomChartJsConfig chartJsConfig = null!;
+    private IJSObjectReference? module;
+    private bool disposed;
+    private bool chartReady;
+    private bool showTierUps, showRefineries, showLeavers;
+    private Breakpoint? markedBreakpoint;
 
     protected override void OnInitialized()
     {
-        moduleTask = new(() => JSRuntime.InvokeAsync<IJSObjectReference>(
-            "import", "./_content/dsstats.weblib/js/annotationTimeChart.js").AsTask());
+        const string muted = "#a9b5c5";
+        var grid = new ChartJsGrid { Color = "rgba(165,180,200,.14)" };
         chartJsConfig = new()
         {
             Type = ChartType.line,
-            Options = new CustomChartJsOptions()
+            Options = new()
             {
                 Responsive = true,
-                // The replay layout supplies the height, including when the modal first opens.
                 MaintainAspectRatio = false,
-                Plugins = new CustomPlugins()
+                Interaction = new() { Mode = "index", Intersect = false, Axis = "x" },
+                Plugins = new()
                 {
-                    ArbitraryLines = new List<ArbitraryLineConfig>(),
-                    Legend = new Legend()
+                    Legend = new() { Labels = new() { Color = muted } },
+                    Tooltip = new() { Callbacks = new()
                     {
-                        Position = "top"
-                    },
-                    Title = new Title()
-                    {
-                        Display = true,
-                        Text = new IndexableOption<string>($"Middle Control - {Replay.MiddleChanges.Count} changes"),
-                        Color = "white",
-                        Font = new Font()
-                        {
-                            Size = 16
-                        }
-                    }
+                        Title = ChartJsFunction.FromName("middleElapsedTitle"),
+                        Label = ChartJsFunction.FromName("middlePercentLabel")
+                    } },
+                    Annotation = new()
                 },
-                Scales = new ChartJsOptionsScales()
+                Scales = new()
                 {
-                    X = new LinearAxis()
+                    X = new LinearAxis
                     {
-                        Display = true,
-                        Position = "bottom",
-                        BeginAtZero = true,
-                        Title = new Title()
-                        {
-                            Display = true,
-                            Text = new IndexableOption<string>("GameTime"),
-                            Color = "yellow",
-                        },
-                        Ticks = new LinearAxisTick()
-                        {
-                            Color = "yellow",
-                        }
+                        Type = "linear", Min = 0, Max = Math.Max(1, Replay.Duration), Grid = grid,
+                        Ticks = new LinearAxisTick { Color = muted, StepSize = 60,
+                            Callback = ChartJsFunction.FromName("middleElapsedTick") }
                     },
-                    Y = new LinearAxis()
+                    Y = new LinearAxis
                     {
-                        Display = true,
-                        BeginAtZero = true,
-                        Title = new Title()
-                        {
-                            Display = true,
-                            Text = new IndexableOption<string>("%"),
-                            Color = "white",
-                        },
-                        Ticks = new LinearAxisTick()
-                        {
-                            Color = "yellow",
-                        },
-                        Grid = new()
-                        {
-                            Display = true,
-                            Color = "rgba(107, 107, 107, 0.3)",
-                            LineWidth = 1,
-                            DrawOnChartArea = true,
-                            TickLength = 8,
-                            TickWidth = 1,
-                            TickColor = "#4E58A0",
-                            Offset = false,
-                        },
-                        Border = new()
-                        {
-                            Display = true,
-                            Width = 1,
-                            Color = "rgba(255, 255, 255, 0.2)",
-                            Dash = [4, 4],
-                        }
+                        Min = 0, Max = 100, Grid = grid,
+                        Ticks = new LinearAxisTick { Color = muted, StepSize = 25,
+                            Callback = ChartJsFunction.FromName("middlePercentTick") }
                     }
                 }
             }
         };
+
+        // Include changes of ownership so straight line segments follow the actual match.
+        var times = new SortedSet<int>((Replay.MiddleChanges ?? []).Skip(1).Where(t => t >= 0 && t <= Replay.Duration));
+        for (int t = 0; t < Replay.Duration; t += 30) times.Add(t);
+        times.Add(Replay.Duration);
+        List<object> first = [], second = [];
+        foreach (var t in times)
+        {
+            var (team1, team2) = ReplayHelper.GetMiddlePercent(Replay, t);
+            first.Add(new { x = t, y = team1 });
+            second.Add(new { x = t, y = team2 });
+        }
+        chartJsConfig.Data.Datasets = [TeamDataset(1, first, ReplayHelper.FinalMiddle.Team1),
+                                       TeamDataset(2, second, ReplayHelper.FinalMiddle.Team2)];
     }
 
-    public void SetupChart()
+    private string TeamColor(int team) => Replay.WinnerTeam == team ? "#00bc8c" : "#e74c3c";
+
+    private LineDataset TeamDataset(int team, List<object> points, double percent) => new()
     {
-        if (!chartReady)
-        {
-            return;
-        }
-        var helper = new MiddleControlHelper(Replay);
-        List<ChartMiddleData> team1mid = [];
-        List<ChartMiddleData> team2mid = [];
+        Label = $"Team {team} · {percent:F1}%", Data = points, BorderColor = TeamColor(team),
+        BackgroundColor = TeamColor(team), BorderWidth = 2, PointRadius = 0, Fill = false, Tension = 0
+    };
 
-        if (Replay.Duration > 0)
-        {
-            int seconds = 0;
-            while (seconds < Replay.Duration)
-            {
-                while (seconds < Replay.Duration)
-                {
-                    var (p1, p2) = helper.GetPercent(seconds);
-
-                    var x = DateTimeOffset.FromUnixTimeSeconds(seconds).ToString("o");
-                    team1mid.Add(new ChartMiddleData { X = x, Y = p1 });
-                    team2mid.Add(new ChartMiddleData { X = x, Y = p2 });
-
-                    seconds += 30;
-                }
-
-                // Final point
-                var (lp1, lp2) = helper.GetPercent(Replay.Duration);
-                var xt = DateTimeOffset.FromUnixTimeSeconds(Replay.Duration).ToString("o");
-                team1mid.Add(new ChartMiddleData { X = xt, Y = lp1 });
-                team2mid.Add(new ChartMiddleData { X = xt, Y = lp2 });
-            }
-        }
-
-        List<ArbitraryLineConfig> objectives = new();
-        if (Replay.Cannon > 0 && Replay.Duration > Replay.Cannon)
-        {
-            objectives.Add(new()
-            {
-                XPosition = (int)DateTimeOffset.FromUnixTimeSeconds(Replay.Cannon).ToUnixTimeMilliseconds(),
-                ArbitraryLineColor = "yellow",
-                Text = "Cannon"
-            });
-        }
-        if (Replay.Bunker > 0 && Replay.Duration > Replay.Bunker)
-        {
-            objectives.Add(new()
-            {
-                XPosition = (int)DateTimeOffset.FromUnixTimeSeconds(Replay.Bunker).ToUnixTimeMilliseconds(),
-                ArbitraryLineColor = "yellow",
-                Text = "Bunker"
-            });
-        }
-
-        var team1Dataset = CreateTeamDataset(1, team1mid);
-        var team2Dataset = CreateTeamDataset(2, team2mid);
-
-        if (chartJsConfig.Data.Datasets.Count > 0)
-        {
-            chartJsConfig.RemoveDatasets(chartJsConfig.Data.Datasets);
-        }
-
-        chartJsConfig.AddDatasets(new List<ChartJsDataset>() { team1Dataset, team2Dataset });
-
-        if (chartJsConfig.Options?.Plugins?.ArbitraryLines is not null)
-        {
-            chartJsConfig.Options.Plugins.ArbitraryLines = objectives;
-            chartJsConfig.UpdateChartOptions();
-        }
+    protected override void OnParametersSet()
+    {
+        if (markedBreakpoint != ReplayHelper.SelectedBreakpoint?.Value || module is null)
+            UpdateAnnotations();
     }
 
-    private LineDataset CreateTeamDataset(int teamNumber, List<ChartMiddleData> data)
+    private void UpdateAnnotations()
     {
-        var isWinner = Replay.WinnerTeam == teamNumber;
-        var borderColor = isWinner ? "green" : "red";
-        // var backgroundColor = isWinner ? "rgba(0, 255, 0, 0.2)" : "rgba(255, 0, 0, 0.2)";
+        Dictionary<string, object> annotations = [];
+        foreach (var (name, seconds) in ReplayHelper.Objectives)
+            annotations[name] = VerticalLine(seconds, $"{name} {ReplayHelper.FormatDuration(seconds)}", "#edbc56", "end", [4, 4]);
+        var selected = ReplayHelper.SelectedBreakpoint;
+        markedBreakpoint = selected?.Value;
+        if (selected is not null)
+            annotations["breakpoint"] = VerticalLine(selected.Seconds, selected.Label, "#b7c8df", "start", []);
 
-        return new LineDataset()
+        var events = new List<(int Seconds, string Label, string Color)>();
+        foreach (var p in Replay.Players)
         {
-            Label = $"Team {teamNumber}",
-            Data = data.OrderBy(o => o.X).Cast<object>().ToList(),
-            BorderColor = borderColor,
-            BorderWidth = 3.5,
-            Fill = false,
-            // BackgroundColor = backgroundColor,
-            PointBackgroundColor = "white",
-            PointBorderColor = "yellow",
-            PointRadius = 1,
-            PointBorderWidth = 1,
-            PointHitRadius = 1,
-            Tension = 0.2
-        };
+            if (showTierUps)
+                events.AddRange(p.TierUpgrades.Select((t, i) => (t, $"#{p.GamePos} Tier{i + 2} {p.Race}", TeamColor(p.TeamId))));
+            if (showRefineries)
+                events.AddRange(p.Refineries.Select((t, i) => (t, $"#{p.GamePos} Gas{i + 1} {p.Race}", TeamColor(p.TeamId))));
+            if (showLeavers && ReplayRules.IsLeaver(Replay.Duration, p.Duration))
+                events.Add((p.Duration, $"#{p.GamePos} left", "#9840a1"));
+        }
+
+        int index = 0;
+        foreach (var e in events.OrderBy(e => e.Seconds))
+        {
+            annotations[$"event{index}"] = new LabelAnnotation
+            {
+                XValue = e.Seconds, YValue = 15 + index % 5 * 16, Content = e.Label,
+                Color = "white", BackgroundColor = e.Color, BorderRadius = 4, Font = new() { Size = 10 }
+            };
+            index++;
+        }
+
+        chartJsConfig.Options!.Plugins!.Annotation!.Annotations = annotations;
+        if (chartReady) chartJsConfig.UpdateChartOptions();
     }
 
-    private void AddAnnotations(
-        bool showHide,
-        string contentFilter,
-        Func<ReplayPlayerDto, IEnumerable<LabelAnnotation>> annotationFactory,
-        int resetThreshold,
-        int baseYAdjust,
-        int yStep,
-        string labelPrefix)
+    private static object VerticalLine(int seconds, string text, string color, string position, int[] dash) => new
     {
-        if (showHide)
+        type = "line", scaleID = "x", value = seconds, borderColor = color, borderWidth = 1.5, borderDash = dash,
+        label = new { display = true, content = text, position, color, backgroundColor = "#1a2433", font = new { size = 10 } }
+    };
+
+    private async Task ChartEventTriggered(ChartJsEvent e)
+    {
+        if (e is not ChartJsInitEvent || disposed) return;
+        if (module is null)
         {
-            var annotations = Replay.Players
-                .SelectMany(annotationFactory)
-                .OrderBy(a => a.XValue)
-                .ToList();
-
-            if (chartJsConfig.Options?.Plugins is not null)
-            {
-                var chartAnnotations = new Dictionary<string, object>();
-                int i = 0, j = 0, prevX = 0;
-
-                foreach (var a in annotations)
-                {
-                    if (prevX != 0 && Math.Abs(prevX - (int)a.XValue) > resetThreshold)
-                    {
-                        j = 0;
-                    }
-
-                    prevX = (int)a.XValue;
-                    a.YAdjust = baseYAdjust - (j * yStep);
-                    chartAnnotations.Add($"{labelPrefix}{i}", a);
-                    i++;
-                    j++;
-                }
-
-                if (chartJsConfig.Options.Plugins.Annotation?.Annotations is null)
-                {
-                    chartJsConfig.Options.Plugins.Annotation = new()
-                    {
-                        Annotations = chartAnnotations
-                    };
-                }
-                else
-                {
-                    foreach (var a in chartAnnotations)
-                    {
-                        chartJsConfig.Options.Plugins.Annotation.Annotations!.TryAdd(a.Key, a.Value);
-                    }
-                }
-
-                chartJsConfig.UpdateChartOptions();
-            }
+            var imported = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./_content/dsstats.weblib/js/replayMiddleChart.js");
+            if (disposed) { await imported.DisposeAsync(); return; }
+            module = imported;
+            // The annotation plugin initializes its per-chart state during construction.
+            chartJsConfig.ReinitializeChart();
         }
         else
         {
-            if (chartJsConfig.Options?.Plugins?.Annotation?.Annotations is not null)
-            {
-                foreach (var a in chartJsConfig.Options.Plugins.Annotation.Annotations!.ToArray())
-                {
-                    if (a.Value is LabelAnnotation la && la.Content.Contains(contentFilter))
-                    {
-                        chartJsConfig.Options.Plugins.Annotation.Annotations!.Remove(a.Key);
-                    }
-                }
-                chartJsConfig.UpdateChartOptions();
-            }
+            chartReady = true;
         }
     }
 
-    public void AddTierUpgradeAnnotations(bool showHide)
+    private async Task SelectFromPlot(MouseEventArgs e)
     {
-        AddAnnotations(
-            showHide,
-            " Tier",
-            rp =>
-            {
-                if (rp.TierUpgrades.Count == 0) return Enumerable.Empty<LabelAnnotation>();
-                return rp.TierUpgrades.Select((t, i) => new LabelAnnotation
-                {
-                    XValue = (int)DateTimeOffset.FromUnixTimeSeconds(t).ToUnixTimeMilliseconds(),
-                    Position = "start",
-                    Color = "white",
-                    BackgroundColor = Replay.WinnerTeam == 1
-                        ? (rp.GamePos <= 3 ? "#00bc8c" : "#e74c3c")
-                        : (rp.GamePos <= 3 ? "#e74c3c" : "#00bc8c"),
-                    BorderRadius = 10,
-                    Content = $"#{rp.GamePos} Tier{i + 2} {rp.Race}",
-                    Font = new Font() { Size = 12 }
-                });
-            },
-            resetThreshold: 150000,
-            baseYAdjust: -50,
-            yStep: 24,
-            labelPrefix: "labelT"
-        );
+        if (module is null || ReplayHelper.Breakpoints.Count == 0) return;
+        var seconds = await module.InvokeAsync<double?>("plotTime", chartJsConfig.ChartJsConfigGuid, e.ClientX, e.ClientY);
+        if (!disposed && seconds.HasValue && ReplayHelper.NearestBreakpoint(seconds.Value) is { } nearest)
+            await OnBreakpointSelected.InvokeAsync(nearest.Value);
     }
 
-    public void AddGasAnnotations(bool showHide)
+    public async ValueTask DisposeAsync()
     {
-        AddAnnotations(
-            showHide,
-            " Gas",
-            rp =>
-            {
-                if (rp.Refineries.Count == 0) return Enumerable.Empty<LabelAnnotation>();
-                return rp.Refineries.Select((t, i) => new LabelAnnotation
-                {
-                    XValue = (int)DateTimeOffset.FromUnixTimeSeconds(t).ToUnixTimeMilliseconds(),
-                    Position = "start",
-                    Color = "white",
-                    BackgroundColor = Replay.WinnerTeam == 1
-                        ? (rp.GamePos <= 3 ? "#00bc8c" : "#e74c3c")
-                        : (rp.GamePos <= 3 ? "#e74c3c" : "#00bc8c"),
-                    BorderRadius = 10,
-                    Content = $"#{rp.GamePos} Gas{i + 1} {rp.Race}",
-                    Font = new Font() { Size = 10 }
-                });
-            },
-            resetThreshold: 125000,
-            baseYAdjust: -50,
-            yStep: 20,
-            labelPrefix: "labelG"
-        );
-    }
-
-    public void AddLeaverAnnotations(bool showHide)
-    {
-        AddAnnotations(
-            showHide,
-            " left",
-            rp =>
-            {
-                if (rp.Duration > Replay.Duration - 90) return Enumerable.Empty<LabelAnnotation>();
-                return new[]
-                {
-                new LabelAnnotation
-                {
-                    XValue = (int)DateTimeOffset.FromUnixTimeSeconds(rp.Duration).ToUnixTimeMilliseconds(),
-                    Position = "start",
-                    Color = "white",
-                    BackgroundColor = "#BF40BF",
-                    BorderRadius = 10,
-                    Content = $"#{rp.GamePos} left",
-                    Font = new Font() { Size = 12 }
-                }
-                };
-            },
-            resetThreshold: 125000,
-            baseYAdjust: -50,
-            yStep: 20,
-            labelPrefix: "labelL"
-        );
-    }
-
-    private async void ChartEventTriggered(ChartJsEvent chartEvent)
-    {
-        if (chartEvent is ChartJsInitEvent initEvent)
+        disposed = true;
+        if (module is not null)
         {
-            var success = await RegisterPlugin();
-            chartReady = !success;
-            SetupChart();
+            try { await module.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
         }
     }
-
-    private async Task<bool> RegisterPlugin()
-    {
-        if (!isRegistered)
-        {
-            var module = await moduleTask.Value.ConfigureAwait(false);
-            await module.InvokeVoidAsync("registerPlugin")
-                .ConfigureAwait(false);
-
-            isRegistered = true;
-
-            if (chartJsConfig.Options?.Scales?.X != null)
-            {
-                chartJsConfig.Options.Scales.X = new TimeCartesianAxis()
-                {
-                    Display = true,
-                    Position = "bottom",
-                    Type = "time",
-                    Time = new TimeCartesianAxisTime()
-                    {
-                        Unit = "second",
-                        TooltipFormat = "mm:ss",
-                        DisplayFormats = new
-                        {
-                            millisecond = "mm:ss.SSS",
-                            second = "mm:ss",
-                            minute = "mm",
-                            hour = "HH"
-                        }
-                    },
-                    Title = new Title()
-                    {
-                        Display = true,
-                        Text = "Duration",
-                        Color = "white",
-                    },
-                    Ticks = new TimeCartesianAxisTicks()
-                    {
-                        Color = "yellow",
-                        StepSize = 30,
-                    },
-                    Grid = new ChartJsGrid()
-                    {
-                        Display = true,
-                        Color = "rgba(107, 107, 107, 0.3)",
-                        LineWidth = 1,
-                        DrawOnChartArea = true,
-                        TickLength = 8,
-                        TickWidth = 1,
-                        TickColor = "#4E58A0",
-                        Offset = false,
-                    },
-                    Border = new ChartJsAxisBorder()
-                    {
-                        Display = true,
-                        Width = 1,
-                        Color = "rgba(255, 255, 255, 0.2)",
-                        Dash = [4, 4],
-                    }
-                };
-            }
-            chartJsConfig.ReinitializeChart();
-            return true;
-        }
-        return false;
-    }
-
-    public (double, double) GetChartMiddle(ReplayDto replay, int atSecond)
-    {
-        var (t1, t2) = replay.GetMiddleIncome(atSecond);
-        double total = replay.Duration;
-        if (total <= 0)
-            return (0, 0);
-
-        double p1 = Math.Round(t1 * 100.0 / total, 2);
-        double p2 = Math.Round(t2 * 100.0 / total, 2);
-
-        return (p1, p2);
-    }
-
-    public void Dispose()
-    {
-        if (moduleTask.IsValueCreated)
-        {
-            _ = moduleTask.Value.ContinueWith(task =>
-            {
-                if (task.IsCompletedSuccessfully)
-                {
-                    task.Result.DisposeAsync();
-                }
-            });
-        }
-    }
-}
-
-public record ChartMiddleData
-{
-    public string X { get; set; } = string.Empty;
-    public double Y { get; set; }
 }
 
 public class CustomChartJsConfig : ChartJsConfig

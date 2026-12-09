@@ -300,11 +300,19 @@ html:has(dialog.ds-detail-view[open]), body:has(dialog.ds-detail-view[open]) { o
 .ds-detail-view .ds-replay-player { display: block; width: 110px; min-height: 44px; padding: 0; border: 0; background: none; color: #a9d1ff; font: inherit; text-align: left; text-decoration: underline; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds-detail-view button:disabled { opacity: .55; cursor: default; }
 .ds-detail-view .ds-replay-team .tptable tbody tr:hover { background: #12243a; }
-.ds-detail-view .ds-replay-chart { display: flex; flex-wrap: wrap; gap: 20px; }
-/* Vertical scrolling belongs to .ds-detail-scroll, even while Chart.js resizes its canvas. */
-.ds-detail-view .ds-detail-chart-scroll { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
-.ds-detail-view .ds-replay-chart-canvas { position: relative; min-width: 500px; width: 100%; height: 400px; min-height: 400px; }
-.ds-detail-view .ds-replay-chart form { font-size: .8rem; color: var(--detail-muted); }
+.ds-middle-summary { flex: 0 1 19rem; min-width: 0; padding: 8px 12px; background: #101923; color: #dce5ef; border: 1px solid #394858; border-radius: 6px; text-align: left; }
+.ds-middle-summary:hover { border-color: var(--detail-accent); }
+.ds-middle-title, .ds-middle-percentages, .ds-middle-track { display: flex; justify-content: space-between; gap: .75rem; }
+.ds-middle-title { align-items: center; font-weight: 600; font-size: .84rem; }
+.ds-middle-percentages { margin: 3px 0 5px; font-size: .75rem; color: #bdc9da; }
+.ds-middle-track { gap: 0; height: 5px; overflow: hidden; border-radius: 3px; background: #556171; }
+.ds-middle-track > :last-child { margin-left: auto; }
+.ds-replay-result { color: #edbc56; }
+.ds-chart-heading, .ds-chart-toggles { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
+.ds-chart-heading { justify-content: space-between; margin-bottom: .5rem; }
+.ds-chart-toggles { font-size: .82rem; }
+.ds-chart-toggles label { cursor: pointer; }
+.ds-replay-chart-canvas { position: relative; width: 100%; height: 240px; min-width: 0; }
 .ds-detail-view .ds-replay .ds-detail-scroll { max-width: none; }
 .ds-detail-view .ds-replay-body > :not(.ds-replay-builds) { width: 100%; max-width: 1540px; align-self: center; }
 /* 500px build chart + 16px padding on each side + the card border. */
@@ -332,7 +340,71 @@ html:has(dialog.ds-detail-view[open]), body:has(dialog.ds-detail-view[open]) { o
     .ds-detail-view .ds-detail-close { position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); }
     .ds-detail-view .ds-detail-scroll { padding: 20px max(14px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
     .ds-detail-view .ds-detail-panel { padding: 16px; }
-    .ds-detail-view .ds-detail-chart-scroll { flex-basis: 100%; }
-    .ds-detail-view .ds-replay-chart-canvas { height: 280px; min-height: 280px; }
+    .ds-detail-view .ds-middle-summary { flex: 1 1 100%; order: 1; }
     .ds-detail-view .ds-replay-controls .row { row-gap: 12px; }
+}
+
+/* Inline replay details on the decoder home pages. */
+.replay-session-layout {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 1rem;
+}
+
+.replay-session-layout > .replay-panel {
+    flex: 1 1 72rem;
+    min-width: 0;
+}
+
+.replay-session-layout > .session-panel {
+    flex: 1 1 17rem;
+    min-width: 0;
+    max-width: 23.75rem;
+}
+
+.replay-session-layout .home-replay {
+    background: var(--detail-surface);
+    border: 1px solid var(--detail-panel);
+    border-radius: .375rem;
+}
+
+.replay-session-layout .home-replay .ds-detail-header,
+.replay-session-layout .home-replay .ds-detail-scroll,
+.replay-session-layout .home-replay .ds-detail-panel {
+    padding: .75rem;
+}
+
+.replay-session-layout .home-replay .ds-detail-shell {
+    height: auto;
+}
+
+.replay-session-layout .home-replay .ds-detail-scroll {
+    overflow: visible;
+}
+
+.replay-session-layout .home-replay .ds-replay-teams {
+    gap: .75rem;
+}
+
+.replay-session-layout .home-replay .ds-replay-team .replay-team-table {
+    min-width: 0;
+}
+
+.replay-session-layout .home-replay .replay-team-table :is(th, td) {
+    padding-inline: .25rem;
+}
+
+@media (max-width: 105rem) {
+    .replay-session-layout .home-replay .ds-replay-team {
+        padding-inline: .375rem;
+    }
+
+    .replay-session-layout .home-replay .replay-team-table :is(th, td) {
+        padding-inline: .125rem;
+    }
+
+    .replay-session-layout .home-replay .ds-replay-player {
+        width: 5rem;
+    }
 }

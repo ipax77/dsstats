@@ -76,7 +76,7 @@ namespace dsstats.maui
                 var version = "4.6.3";
                 options.ChartJsLocation = $"/_content/dsstats.weblib/js/chart.umd.min.js?v={version}";
                 options.ChartJsPluginDatalabelsLocation = "/_content/dsstats.weblib/js/chartjs-plugin-datalabels.min.js";
-                options.ChartJsCallbacksModuleLocation = "/_content/dsstats.weblib/js/chartJsCallbacks.js?v=0.1";
+                options.ChartJsCallbacksModuleLocation = "/_content/dsstats.weblib/js/chartJsCallbacks.js?v=0.3";
             });
             builder.Services.AddMemoryCache();
 
@@ -84,7 +84,8 @@ namespace dsstats.maui
             builder.Services.AddSingleton<DsstatsService>();
             builder.Services.AddSingleton<DatabaseService>();
             builder.Services.AddSingleton<ImportState>();
-            builder.Services.AddScoped<SessionProgress>();
+            builder.Services.AddScoped<ISessionProgressStore, MauiSessionProgressStore>();
+            builder.Services.AddScoped<ISessionProgressService, apiServices.SessionProgressService>();
             builder.Services.AddScoped<IReplayRatingCache, SqliteReplayRatingCache>();
             builder.Services.AddScoped<apiServices.DecoderReplayRatings>();
 

@@ -480,6 +480,9 @@ namespace dsstats.migrations.sqlite.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("SessionRatingMode")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("SessionWindowGameMode")
                         .HasColumnType("INTEGER");
 

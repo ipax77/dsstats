@@ -507,6 +507,9 @@ namespace dsstats.migrations.mysql.Migrations
                         .IsRequired()
                         .HasColumnType("longtext");
 
+                    b.Property<int>("SessionRatingMode")
+                        .HasColumnType("int");
+
                     b.Property<int>("SessionWindowGameMode")
                         .HasColumnType("int");
 

@@ -4,7 +4,7 @@
 @using dsstats.shared.InHouse
 @implements IDisposable
 @inject InHouseAuthClient Auth
-@inject SessionProgressService SessionProgressService
+@inject PwaSessionProgressStore PwaSessionProgressStore
 @inject IJSRuntime JS
 
 <div class="modal fade" id="@ModalId" tabindex="-1" aria-labelledby="inHouseAccountSettingsTitle" aria-hidden="true">
@@ -198,7 +198,7 @@
     protected override async Task OnInitializedAsync()
     {
         Auth.AuthenticationChanged += OnAuthenticationChanged;
-        trackedProfiles.AddRange(await SessionProgressService.GetTrackedProfilesAsync());
+        trackedProfiles.AddRange(await PwaSessionProgressStore.GetTrackedProfilesAsync());
     }
 
     private void OnAuthenticationChanged()

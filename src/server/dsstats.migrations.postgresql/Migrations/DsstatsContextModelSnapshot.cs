@@ -507,6 +507,9 @@ namespace dsstats.migrations.postgresql.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("SessionRatingMode")
+                        .HasColumnType("integer");
+
                     b.Property<int>("SessionWindowGameMode")
                         .HasColumnType("integer");
 

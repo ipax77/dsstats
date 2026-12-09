@@ -64,7 +64,7 @@ builder.Services.AddChartJs(options =>
     var version = "4.6.3";
     options.ChartJsLocation = $"/_content/dsstats.weblib/js/chart.umd.min.js?v={version}";
     options.ChartJsPluginDatalabelsLocation = "/_content/dsstats.weblib/js/chartjs-plugin-annotation.min.js";
-    options.ChartJsCallbacksModuleLocation = "/_content/dsstats.weblib/js/chartJsCallbacks.js?v=0.1";
+    options.ChartJsCallbacksModuleLocation = "/_content/dsstats.weblib/js/chartJsCallbacks.js?v=0.3";
 });
 
 
@@ -80,7 +80,9 @@ builder.Services.AddScoped<IReplayRepository, ReplayRepository>();
 builder.Services.AddKeyedScoped<IReplayRepository, dsstats.apiServices.ReplayRepository>("api");
 builder.Services.AddScoped<IReplayRatingCache>(sp => sp.GetRequiredService<IndexedDbService>());
 builder.Services.AddScoped<dsstats.apiServices.DecoderReplayRatings>();
-builder.Services.AddScoped<SessionProgressService>();
+builder.Services.AddScoped<PwaSessionProgressStore>();
+builder.Services.AddScoped<ISessionProgressStore>(sp => sp.GetRequiredService<PwaSessionProgressStore>());
+builder.Services.AddScoped<ISessionProgressService, dsstats.apiServices.SessionProgressService>();
 builder.Services.AddScoped<InHouseAuthClient>();
 builder.Services.AddScoped<InHouseGameSessionsClient>();
 builder.Services.AddAuthorizationCore(options =>

@@ -80,6 +80,7 @@ export interface ProfileCandidateDto {
 }
 
 export interface SessionWindowSettingsDto {
+    ratingMode?: number;
     mode: number;
     hours: number;
     replayCount: number;

@@ -25,5 +25,12 @@ public class ReplayDetails
     public ReplayDto Replay { get; set; } = null!;
     public List<ReplayRatingDto> ReplayRatings { get; set; } = [];
 
+    public ReplayRatingDto? GetDefaultRating()
+    {
+        var type = ReplayRules.GetDefaultRatingType(Replay.GameMode, Replay.Players.Count,
+            Replay.Title.EndsWith("TE", StringComparison.Ordinal));
+        return ReplayRatings.FirstOrDefault(r => r.RatingType == type) ?? GetAllRating();
+    }
+
     public ReplayRatingDto? GetAllRating() => ReplayRatings.FirstOrDefault(r => r.RatingType == RatingType.All);
 }

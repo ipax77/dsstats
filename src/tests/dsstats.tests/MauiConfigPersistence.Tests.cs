@@ -10,6 +10,40 @@ namespace dsstats.tests;
 public sealed class MauiConfigPersistenceTests
 {
     [TestMethod]
+    public async Task ExistingSessionDefaultsToDefaultAndRemembersExplicitAll()
+    {
+        await using var fixture = await SqliteFixture.Create("20261207000001_DecoderRatingCollections");
+        await using (var context = fixture.CreateContext())
+        {
+            await context.Database.ExecuteSqlRawAsync("""
+                INSERT INTO MauiConfig (AppGuid, AutoDecode, CPUCores, CheckForUpdates, Culture, IgnoreReplays,
+                    ReplayStartName, SessionWindowGameMode, SessionWindowHours, SessionWindowInitialized,
+                    SessionWindowMode, SessionWindowReplayCount, UploadAskTime, UploadCredential, Version)
+                VALUES ('00000000-0000-0000-0000-000000000001', 0, 2, 0, 'en', '[]',
+                    'Direct Strike', 7, 12, 1, 1, 30, '2026-01-01', 1, '3.0.6')
+                """);
+            await context.Database.MigrateAsync();
+        }
+
+        var dto = await LoadConfig(fixture);
+        var settings = dto.GetSessionSettings();
+        Assert.AreEqual(new SessionWindowSettings { Mode = SessionWindowMode.Count, GameMode = GameMode.Standard,
+            Hours = 12, ReplayCount = 30 }, settings);
+        await using (var context = fixture.CreateContext())
+        {
+            var entity = await context.MauiConfig.SingleAsync();
+            entity.SetSessionSettings(settings with { RatingMode = SessionRatingMode.All });
+            await context.SaveChangesAsync();
+        }
+        Assert.AreEqual(settings with { RatingMode = SessionRatingMode.All }, (await LoadConfig(fixture)).GetSessionSettings());
+
+        await using var rollback = fixture.CreateContext();
+        await rollback.Database.MigrateAsync("20261207000001_DecoderRatingCollections");
+        Assert.AreEqual(0, await rollback.Database.SqlQueryRaw<int>(
+            """SELECT COUNT(*) AS Value FROM pragma_table_info('MauiConfig') WHERE name = 'SessionRatingMode'""").SingleAsync());
+    }
+
+    [TestMethod]
     public async Task SaveConfig_PreservesMultipleManualReplayFolders()
     {
         await using var fixture = await SqliteFixture.Create();
@@ -520,7 +554,7 @@ public sealed class MauiConfigPersistenceTests
             this.options = options;
         }
 
-        public static async Task<SqliteFixture> Create()
+        public static async Task<SqliteFixture> Create(string? migration = null)
         {
             var connection = new SqliteConnection("Filename=:memory:");
             await connection.OpenAsync();
@@ -529,7 +563,7 @@ public sealed class MauiConfigPersistenceTests
                 .Options;
 
             await using var context = new DsstatsContext(options);
-            await context.Database.MigrateAsync();
+            await context.Database.MigrateAsync(migration);
 
             return new SqliteFixture(connection, options);
         }

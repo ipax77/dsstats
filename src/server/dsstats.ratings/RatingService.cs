@@ -266,25 +266,7 @@ public partial class RatingService(
 
     public static HashSet<RatingType> GetRatingTypes(ReplayCalcDto replay)
     {
-        List<RatingType> ratingTypes = [RatingType.All];
-        if (replay.PlayerCount == 6)
-        {
-            if (replay.GameMode == GameMode.Standard)
-            {
-                if (replay.TE)
-                    ratingTypes.Add(RatingType.StandardTE);
-                else
-                    ratingTypes.Add(RatingType.Standard);
-            }
-            else if (replay.GameMode == GameMode.Commanders)
-            {
-                if (replay.TE)
-                    ratingTypes.Add(RatingType.CommandersTE);
-                else
-                    ratingTypes.Add(RatingType.Commanders);
-            }
-        }
-        return ratingTypes.ToHashSet();
+        return [RatingType.All, ReplayRules.GetDefaultRatingType(replay.GameMode, replay.PlayerCount, replay.TE)];
     }
 
     private async Task<List<ReplayCalcDto>> GetContinueReplayCalcDtos(DateTime fromTime, int take)
