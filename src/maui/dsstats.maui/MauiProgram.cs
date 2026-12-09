@@ -84,7 +84,8 @@ namespace dsstats.maui
             builder.Services.AddSingleton<DsstatsService>();
             builder.Services.AddSingleton<DatabaseService>();
             builder.Services.AddSingleton<ImportState>();
-            builder.Services.AddScoped<SessionProgress>();
+            builder.Services.AddScoped<ISessionProgressStore, MauiSessionProgressStore>();
+            builder.Services.AddScoped<ISessionProgressService, apiServices.SessionProgressService>();
             builder.Services.AddScoped<IReplayRatingCache, SqliteReplayRatingCache>();
             builder.Services.AddScoped<apiServices.DecoderReplayRatings>();
 

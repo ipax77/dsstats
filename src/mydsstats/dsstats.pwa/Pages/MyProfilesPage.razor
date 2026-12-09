@@ -2,7 +2,7 @@
 @using dsstats.indexedDb.Services
 @using dsstats.pwa.Services
 @using dsstats.shared
-@inject SessionProgressService SessionProgressService
+@inject PwaSessionProgressStore PwaSessionProgressStore
 
 <PageTitle>mydsstats - My Profiles</PageTitle>
 
@@ -159,11 +159,11 @@
         isLoading = true;
         statusMessage = null;
 
-        await SessionProgressService.EnsureDefaultTrackedProfileAsync();
+        await PwaSessionProgressStore.EnsureDefaultTrackedProfileAsync();
 
         profiles.Clear();
-        profiles.AddRange(await SessionProgressService.GetTrackedProfilesAsync());
-        candidates = await SessionProgressService.GetProfileCandidatesAsync();
+        profiles.AddRange(await PwaSessionProgressStore.GetTrackedProfilesAsync());
+        candidates = await PwaSessionProgressStore.GetProfileCandidatesAsync();
 
         isLoading = false;
     }
@@ -205,7 +205,7 @@
 
         try
         {
-            await SessionProgressService.SaveTrackedProfilesAsync(
+            await PwaSessionProgressStore.SaveTrackedProfilesAsync(
                 profiles
                     .Where(profile => profile.ToonId.Id > 0)
                     .ToList());

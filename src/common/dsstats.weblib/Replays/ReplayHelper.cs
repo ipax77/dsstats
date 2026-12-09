@@ -30,8 +30,8 @@ public class ReplayHelper
     {
         _replayDetails = replayDetails;
         _sidecarCache = sidecarCache;
-        IsTE = _replayDetails.Replay.Title.Contains("TE");
-        RatingType = replayDetails.ReplayRatings.FirstOrDefault(r => r.RatingType != RatingType.All)?.RatingType ?? RatingType.All;
+        IsTE = _replayDetails.Replay.Title.EndsWith("TE", StringComparison.Ordinal);
+        RatingType = replayDetails.GetDefaultRating()?.RatingType ?? RatingType.All;
         hasLeaver = HasLeaver(_replayDetails.Replay);
         if (_replayDetails.ReplayRatings.Count > 0)
         {

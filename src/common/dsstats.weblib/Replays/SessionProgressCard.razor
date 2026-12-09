@@ -1,0 +1,283 @@
+@using dsstats.shared
+@using dsstats.shared.Interfaces
+@implements IDisposable
+@inject ISessionProgressStore Store
+@inject ISessionProgressService Progress
+
+<div class="card border-light" style="max-width: 380px;">
+    <div class="card-header bgchart2">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h4 class="text-warning mb-0">@Title</h4>
+            <a href="@ProfileUrl" class="btn btn-sm btn-outline-light">
+                <i class="bi bi-person-badge me-1"></i>@ProfileLinkText
+            </a>
+        </div>
+    </div>
+    <div class="card-body bgchart">
+        @if (!UploadEnabled)
+        {
+            <div class="alert alert-secondary mb-0">
+                <div class="fw-semibold mb-2">Uploads are required for session ratings.</div>
+                <p class="small mb-3">
+                    Session progress uses replay ratings from the server. Enable uploads first, then your
+                    recent replay window can show rating gain and winrate.
+                </p>
+                <button class="btn btn-primary" @onclick="EnableUpload">
+                    <i class="bi bi-cloud-upload me-2"></i>Enable Uploads
+                </button>
+            </div>
+        }
+        else
+        {
+            <fieldset class="d-flex flex-wrap gap-2 mb-3" disabled="@(settings is null || saving)">
+                <legend class="visually-hidden">Session settings</legend>
+                @if (settings is not null)
+                {
+                    <select class="form-select form-select-sm w-auto" aria-label="Session window"
+                            @bind:get="settings.Mode" @bind:set="(SessionWindowMode mode) => SaveAsync(settings with { Mode = mode })">
+                        <option value="@SessionWindowMode.Time">Time</option>
+                        <option value="@SessionWindowMode.Count">Count</option>
+                    </select>
+                    @if (settings.Mode == SessionWindowMode.Time)
+                    {
+                        <select class="form-select form-select-sm w-auto" aria-label="Hours"
+                                @bind:get="settings.Hours" @bind:set="(int hours) => SaveAsync(settings with { Hours = hours })">
+                            @foreach (var hours in timeWindows)
+                            {
+                                <option value="@hours">@hours h</option>
+                            }
+                        </select>
+                    }
+                    else
+                    {
+                        <select class="form-select form-select-sm w-auto" aria-label="Replay count"
+                                @bind:get="settings.ReplayCount" @bind:set="(int count) => SaveAsync(settings with { ReplayCount = count })">
+                            @foreach (var count in replayWindows)
+                            {
+                                <option value="@count">Last @count</option>
+                            }
+                        </select>
+                    }
+                    <select class="form-select form-select-sm w-auto" aria-label="Game mode"
+                            @bind:get="settings.GameMode" @bind:set="(GameMode mode) => SaveAsync(settings with { GameMode = mode })">
+                        @foreach (var mode in Enum.GetValues<GameMode>())
+                        {
+                            <option value="@mode">@(mode == GameMode.None ? "All game modes" : mode.ToString())</option>
+                        }
+                    </select>
+                    <label class="d-flex align-items-center gap-1">
+                        Rating
+                        <select class="form-select form-select-sm w-auto"
+                                @bind:get="settings.RatingMode" @bind:set="(SessionRatingMode mode) => SaveAsync(settings with { RatingMode = mode })">
+                            <option value="@SessionRatingMode.Default">Default</option>
+                            <option value="@SessionRatingMode.All">ALL</option>
+                        </select>
+                    </label>
+                }
+            </fieldset>
+
+            @if (loading)
+            {
+                <div class="small text-muted mb-3" role="status">Refreshing session window and rating data…</div>
+            }
+            @if (profiles.Count == 0 && !loading && settings is not null)
+            {
+                <div class="alert alert-secondary mb-0">
+                    No tracked profiles are active yet. Add or confirm one on <a href="@ProfileUrl">@ProfileLinkText</a>
+                    so the session window can identify your replay rating changes.
+                </div>
+            }
+            else if (profiles.Count > 0)
+            {
+                <div class="small text-muted mb-3">
+                    Tracking: @string.Join(", ", profiles.Select(p => $"{p.Name} ({p.ToonId.Region}/{p.ToonId.Realm}/{p.ToonId.Id})"))
+                </div>
+
+                @if (result.Replays.Count == 0 && !loading)
+                {
+                    <div class="alert alert-secondary mb-0">
+                        No replays in the selected window match your tracked profiles yet.
+                    </div>
+                }
+                else if (result.Replays.Count > 0)
+                {
+                    <div class="row row-cols-2 g-2 small mb-3">
+                        <div class="col-auto">
+                            <div class="border rounded p-2">
+                                <div class="text-muted">Games</div>
+                                <div class="fw-semibold">@result.Replays.Count.ToString("N0")</div>
+                            </div>
+                        </div>
+                        <div class="col-auto">
+                            <div class="border rounded p-2">
+                                <div class="text-muted">Time</div>
+                                <div class="fw-semibold">@TimeSpan.FromSeconds(result.TotalDuration).ToString(@"hh\:mm\:ss")</div>
+                            </div>
+                        </div>
+                        <div class="col-auto">
+                            <div class="border rounded p-2">
+                                <div class="text-muted">Winrate</div>
+                                <div class="fw-semibold">@result.Winrate.ToString("P1")</div>
+                            </div>
+                        </div>
+                        <div class="col-auto">
+                            <div class="border rounded p-2">
+                                <div class="text-muted">Gain</div>
+                                <div class="fw-semibold @(result.TotalGain < 0 ? "text-danger" : "text-success")">
+                                    @result.TotalGain.ToString("N2")
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    @if (result.ProfileRatings.Count > 0)
+                    {
+                        <div class="mb-3">
+                            <div class="small text-muted mb-2">Latest Active Profile Ratings</div>
+                            <div class="d-flex flex-wrap gap-2">
+                                @foreach (var profileRating in result.ProfileRatings)
+                                {
+                                    <div class="border rounded p-2 small pointer"
+                                         @onclick="() => OpenReplay.InvokeAsync(profileRating.Replay.ReplayHash)">
+                                        <div class="fw-semibold">@profileRating.Profile.Name</div>
+                                        <div class="text-warning">@profileRating.Rating.ToString("N0")</div>
+                                        <div class="text-muted">
+                                            @LadderName(profileRating.RatingType) |
+                                            @profileRating.Replay.Gametime.ToString("yy-MM-dd")
+                                        </div>
+                                        <div class="@(profileRating.RatingDelta < 0 ? "text-danger" : "text-success")">
+                                            @profileRating.RatingDelta.ToString("+#0.##;-#0.##;0")
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    <div class="table-responsive" style="max-height: 520px;">
+                        <table class="tptable">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>GameMode</th>
+                                    <th>Duration</th>
+                                    <th>Gain</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var replay in result.Replays)
+                                {
+                                    <tr class="pointer" @onclick="() => OpenReplay.InvokeAsync(replay.ReplayHash)">
+                                        <td>@replay.Gametime.ToString("yy-MM-dd")</td>
+                                        <td><span class="d-inline-block text-truncate" style="max-width: 80px;">@replay.GameMode</span></td>
+                                        <td>@TimeSpan.FromSeconds(replay.Duration).ToString(@"hh\:mm\:ss")</td>
+                                        <td class="@(replay.RatingGain < 0 ? "text-danger" : "text-success")">
+                                            @(replay.RatingGain?.ToString("N2") ?? "—") @LadderName(replay.RatingType)
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Title { get; set; } = "Session Progress";
+    [Parameter, EditorRequired] public string ProfileUrl { get; set; } = "";
+    [Parameter, EditorRequired] public string ProfileLinkText { get; set; } = "";
+    [Parameter] public bool UploadEnabled { get; set; }
+    [Parameter] public int RefreshVersion { get; set; }
+    [Parameter] public EventCallback EnableUpload { get; set; }
+    [Parameter] public EventCallback<string> OpenReplay { get; set; }
+    [Parameter] public EventCallback<ReplayDetails> RatingsLoaded { get; set; }
+
+    private static readonly int[] timeWindows = [3, 6, 12, 24];
+    private static readonly int[] replayWindows = [10, 20, 30, 50];
+    private SessionWindowSettings? settings;
+    private List<SessionProfile> profiles = [];
+    private SessionReplayResult result = SessionReplayResult.Empty;
+    private (int, bool)? lastRefresh;
+    private CancellationTokenSource? activeRefresh;
+    private bool loading;
+    private bool saving;
+    private bool disposed;
+
+    protected override async Task OnInitializedAsync() => settings = await Store.GetSettingsAsync();
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (settings is null || lastRefresh == (RefreshVersion, UploadEnabled))
+            return Task.CompletedTask;
+        lastRefresh = (RefreshVersion, UploadEnabled);
+        return RefreshAsync();
+    }
+
+    private async Task SaveAsync(SessionWindowSettings updated)
+    {
+        activeRefresh?.Cancel();
+        saving = true;
+        try
+        {
+            await Store.SaveSettingsAsync(updated);
+            settings = updated;
+        }
+        finally
+        {
+            saving = false;
+        }
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (disposed || settings is null)
+            return;
+        activeRefresh?.Cancel();
+        using var refresh = new CancellationTokenSource();
+        activeRefresh = refresh;
+        var token = refresh.Token;
+        var window = settings;
+        result = SessionReplayResult.Empty;
+        profiles = [];
+        loading = UploadEnabled;
+        try
+        {
+            if (!UploadEnabled)
+                return;
+            var activeProfiles = await Store.GetActiveProfilesAsync(token);
+            token.ThrowIfCancellationRequested();
+            profiles = activeProfiles;
+            StateHasChanged();
+            await foreach (var update in Progress.GetProgressAsync(window, profiles, token))
+            {
+                token.ThrowIfCancellationRequested();
+                result = update.Result;
+                await RatingsLoaded.InvokeAsync(update.Details);
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(activeRefresh, refresh))
+            {
+                activeRefresh = null;
+                loading = false;
+            }
+        }
+    }
+
+    private static string? LadderName(RatingType? type) => type == RatingType.All ? "ALL" : type?.ToString();
+
+    public void Dispose()
+    {
+        disposed = true;
+        activeRefresh?.Cancel();
+    }
+}

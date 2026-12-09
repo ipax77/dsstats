@@ -183,13 +183,13 @@ public class IndexedDbService : IReplayRatingCache
         await module.InvokeVoidAsync("saveTrackedProfiles", profiles);
     }
 
-    public async Task<SessionWindowSettingsDto?> GetSessionWindowSettings()
+    public async Task<SessionWindowSettings?> GetSessionWindowSettings()
     {
         var module = await _moduleTask;
-        return await module.InvokeAsync<SessionWindowSettingsDto?>("getSessionWindowSettings");
+        return await module.InvokeAsync<SessionWindowSettings?>("getSessionWindowSettings");
     }
 
-    public async Task SaveSessionWindowSettings(SessionWindowSettingsDto settings)
+    public async Task SaveSessionWindowSettings(SessionWindowSettings settings)
     {
         var module = await _moduleTask;
         await module.InvokeVoidAsync("saveSessionWindowSettings", settings);

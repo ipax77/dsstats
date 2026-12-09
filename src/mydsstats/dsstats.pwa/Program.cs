@@ -80,7 +80,9 @@ builder.Services.AddScoped<IReplayRepository, ReplayRepository>();
 builder.Services.AddKeyedScoped<IReplayRepository, dsstats.apiServices.ReplayRepository>("api");
 builder.Services.AddScoped<IReplayRatingCache>(sp => sp.GetRequiredService<IndexedDbService>());
 builder.Services.AddScoped<dsstats.apiServices.DecoderReplayRatings>();
-builder.Services.AddScoped<SessionProgressService>();
+builder.Services.AddScoped<PwaSessionProgressStore>();
+builder.Services.AddScoped<ISessionProgressStore>(sp => sp.GetRequiredService<PwaSessionProgressStore>());
+builder.Services.AddScoped<ISessionProgressService, dsstats.apiServices.SessionProgressService>();
 builder.Services.AddScoped<InHouseAuthClient>();
 builder.Services.AddScoped<InHouseGameSessionsClient>();
 builder.Services.AddAuthorizationCore(options =>

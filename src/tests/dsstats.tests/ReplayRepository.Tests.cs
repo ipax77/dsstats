@@ -582,6 +582,8 @@ public sealed class ReplayRepositoryTests
         var cached = await cache.ReadAsync("hash-1", default);
         Assert.IsTrue(cached.IsComplete);
         details.ReplayRatings = await fixture.Repository.GetReplayRatings("hash-1");
+        details.Replay.GameMode = main is RatingType.Standard or RatingType.StandardTE ? GameMode.Standard : GameMode.Commanders;
+        details.Replay.Title = main is RatingType.StandardTE or RatingType.CommandersTE ? "Direct Strike TE" : "Direct Strike";
         var helper = new ReplayHelper(details, sidecars);
         Assert.AreEqual(main, helper.RatingType);
         Assert.AreEqual(9d, helper.GetRating(player)!.RatingDelta);

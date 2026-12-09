@@ -2,12 +2,6 @@ using dsstats.shared;
 
 namespace dsstats.shared.Maui;
 
-public enum MauiSessionWindowMode
-{
-    Time = 0,
-    Count = 1,
-}
-
 public sealed class MauiConfigDto
 {
     public string Version { get; set; } = string.Empty;
@@ -19,13 +13,23 @@ public sealed class MauiConfigDto
     public string Culture { get; set; } = string.Empty;
     public DateTime UploadAskTime { get; set; }
     public string[] IgnoreReplays { get; set; } = [];
-    public MauiSessionWindowMode SessionWindowMode { get; set; } = MauiSessionWindowMode.Time;
+    public SessionWindowMode SessionWindowMode { get; set; } = SessionWindowMode.Time;
     public int SessionWindowHours { get; set; } = 6;
     public int SessionWindowReplayCount { get; set; } = 10;
     public GameMode SessionWindowGameMode { get; set; } = GameMode.None;
+    public SessionRatingMode SessionRatingMode { get; set; }
     public bool SessionWindowInitialized { get; set; }
     public List<Sc2ProfileDto> Sc2Profiles { get; set; } = new();
     public List<MauiReplayFolderDto> ManualReplayFolders { get; set; } = new();
+
+    public SessionWindowSettings GetSessionSettings() => new SessionWindowSettings
+    {
+        Mode = SessionWindowMode,
+        Hours = SessionWindowHours,
+        ReplayCount = SessionWindowReplayCount,
+        GameMode = SessionWindowGameMode,
+        RatingMode = SessionRatingMode,
+    }.Normalize();
 }
 
 public sealed class Sc2ProfileDto

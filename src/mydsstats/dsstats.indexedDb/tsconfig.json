@@ -5,6 +5,7 @@
     "rootDir": "./Client",
     "outDir": "./wwwroot/js",
     "strict": true,
+    "types": [],
     "noEmitOnError": true,
     "sourceMap": true,
     "declaration": false,

@@ -1,4 +1,5 @@
 ﻿using dsstats.db;
+using dsstats.shared;
 using dsstats.shared.Maui;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
@@ -50,6 +51,30 @@ public partial class DsstatsService
 
             var config = await GetOrCreateConfig(context);
             return config.ToDto();
+        }
+        finally
+        {
+            configSemaphore.Release();
+        }
+    }
+
+    internal async Task<SessionWindowSettings> GetOrUpdateSessionSettingsAsync(SessionWindowSettings? updated = null)
+    {
+        await configSemaphore.WaitAsync();
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<DsstatsContext>();
+            var config = await GetOrCreateConfig(context);
+            var current = config.ToDto().GetSessionSettings();
+            if (updated is null && config.SessionWindowInitialized)
+                return current;
+
+            var settings = updated?.Normalize() ?? current with { GameMode = GameMode.None };
+            config.SetSessionSettings(settings);
+            config.SessionWindowInitialized = true;
+            await context.SaveChangesAsync();
+            return settings;
         }
         finally
         {

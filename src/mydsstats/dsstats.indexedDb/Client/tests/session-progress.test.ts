@@ -52,6 +52,11 @@ describe('session progress helpers', () => {
 
         expect(await getTrackedProfiles()).toEqual(profiles);
         expect(await getSessionWindowSettings()).toEqual(settings);
+
+        await saveSessionWindowSettings({ ...settings, ratingMode: 1 });
+        closeDB();
+        await openDB();
+        expect(await getSessionWindowSettings()).toEqual({ ...settings, ratingMode: 1 });
     });
 
     it('detects recent replay profile candidates and session replay hashes', async () => {
