@@ -32,6 +32,21 @@ public sealed class ReplayMiddleChartTests
     }
 
     [TestMethod]
+    [DataRow(0, 0, "")]
+    [DataRow(81, 80, "Cannon")]
+    [DataRow(20, 10, "Cannon,Bunker")]
+    [DataRow(20, 20, "Bunker,Cannon")]
+    public void ObjectiveMarkersUseRecordedMatchTimesWithoutAddingSelectableBreakpoints(int bunker, int cannon, string names)
+    {
+        var replay = new ReplayDto { Duration = 80, Bunker = bunker, Cannon = cannon };
+        var helper = new ReplayHelper(new() { Replay = replay }, new(new DotNetSpawnPlaybackSidecarDecoder()));
+        Assert.AreEqual(names, string.Join(",", helper.Objectives.Select(o => o.Name)));
+        foreach (var objective in helper.Objectives)
+            Assert.AreEqual(objective.Name == "Bunker" ? bunker : cannon, objective.Seconds);
+        Assert.IsNull(helper.NearestBreakpoint(20));
+    }
+
+    [TestMethod]
     public void ShortReplayRequiresADecodedBreakpointForSelection()
     {
         var replay = new ReplayDto { Duration = 80 };

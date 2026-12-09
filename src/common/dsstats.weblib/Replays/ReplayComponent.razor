@@ -182,30 +182,12 @@
         }
 		<div class="@(ModalPresentation ? "ds-detail-panel ds-replay-controls" : "mb-1")" style="@(ModalPresentation ? null : "max-width: 800px;")">
 			<div class="row align-items-center">
-				<div class="col-auto d-none d-lg-flex align-items-center gap-2">
-					<span class="text-light">Breakpoint:</span>
-					@foreach (var bp in _replayHelper.Breakpoints)
-					{
-						var isActive = bp.Value == _replayHelper.Breakpoint;
-						<button type="button"
-								class="btn btn-sm @(isActive ? "btn-info" : "btn-outline-info")"
-								aria-pressed="@(isActive ? "true" : "false")" @onclick="() => _replayHelper.SetBreakpoint(bp.Value)">
-							@bp.Label
-						</button>
-					}
-				</div>
-				<div class="col-auto d-flex d-lg-none align-items-center">
-					<label for="breakpointSelect" class="form-label text-light me-2 mb-0">Breakpoint:</label>
-					<select id="breakpointSelect"
-							class="form-select text-light bgchart"
-							aria-label="Breakpoint"
-							@bind:get="_replayHelper.Breakpoint" @bind:set="_replayHelper.SetBreakpoint">
-						@foreach (var breakpoint in _replayHelper.Breakpoints)
-						{
-							<option value="@breakpoint.Value">@breakpoint.Label</option>
-						}
-					</select>
-				</div>
+				@if (ReplayDetails.Replay.Duration > 0 || _replayHelper.SelectedBreakpoint is not null)
+				{
+					<div class="col-12 col-lg-auto">
+						<ReplayBreakpointTimeline @key="_replayHelper" ReplayHelper="_replayHelper" OnSelected="_replayHelper.SetBreakpoint" />
+					</div>
+				}
 				@if (_replayHelper.HasRating)
 				{
 					<div class="col-auto d-flex align-items-center">

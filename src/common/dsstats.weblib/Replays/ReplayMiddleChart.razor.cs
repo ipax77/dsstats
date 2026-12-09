@@ -93,8 +93,8 @@ public partial class ReplayMiddleChart : IAsyncDisposable
     private void UpdateAnnotations()
     {
         Dictionary<string, object> annotations = [];
-        AddObjective("Bunker", Replay.Bunker);
-        AddObjective("Cannon", Replay.Cannon);
+        foreach (var (name, seconds) in ReplayHelper.Objectives)
+            annotations[name] = VerticalLine(seconds, $"{name} {ReplayHelper.FormatDuration(seconds)}", "#edbc56", "end", [4, 4]);
         var selected = ReplayHelper.SelectedBreakpoint;
         markedBreakpoint = selected?.Value;
         if (selected is not null)
@@ -124,12 +124,6 @@ public partial class ReplayMiddleChart : IAsyncDisposable
 
         chartJsConfig.Options!.Plugins!.Annotation!.Annotations = annotations;
         if (chartReady) chartJsConfig.UpdateChartOptions();
-
-        void AddObjective(string name, int seconds)
-        {
-            if (seconds > 0 && seconds <= Replay.Duration)
-                annotations[name] = VerticalLine(seconds, $"{name} {ReplayHelper.FormatDuration(seconds)}", "#edbc56", "end", [4, 4]);
-        }
     }
 
     private static object VerticalLine(int seconds, string text, string color, string position, int[] dash) => new

@@ -26,6 +26,11 @@ public class ReplayHelper
     {
         _replayDetails = replayDetails;
         Breakpoints = GetDecodedBreakpoints(replayDetails.Replay);
+        var replay = replayDetails.Replay;
+        Objectives = new (string Name, int Seconds)[] { ("Bunker", replay.Bunker), ("Cannon", replay.Cannon) }
+            .Where(o => o.Seconds > 0 && o.Seconds <= replay.Duration)
+            .OrderBy(o => o.Seconds)
+            .ToArray();
         Breakpoint = Breakpoints.LastOrDefault()?.Value ?? Breakpoint.All;
         FinalMiddle = GetMiddlePercent(replayDetails.Replay, replayDetails.Replay.Duration);
         _sidecarCache = sidecarCache;
@@ -41,6 +46,7 @@ public class ReplayHelper
     public Breakpoint Breakpoint { get; set; } = Breakpoint.All;
     public RatingType RatingType { get; set; } = RatingType.All;
     public IReadOnlyList<BreakpointInfo> Breakpoints { get; }
+    public IReadOnlyList<(string Name, int Seconds)> Objectives { get; }
     public BreakpointInfo? SelectedBreakpoint => Breakpoints.FirstOrDefault(b => b.Value == Breakpoint);
     public (double Team1, double Team2) FinalMiddle { get; }
     public bool ShowFileName { get; set; }
