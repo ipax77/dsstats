@@ -67,10 +67,10 @@
 		</div>
 	}
 
-	<div class="row mt-3 g-4 align-items-start">
-		<div class="col-auto">
-			@if (replayDetails != null)
-			{
+	<div class="replay-session-layout my-3">
+		@if (replayDetails != null)
+		{
+			<div class="replay-panel">
 				<div class="bgchart rounded p-2 d-inline-block">
 					<div class="d-flex align-items-center gap-2">
 
@@ -89,18 +89,19 @@
 
 					</div>
 				</div>
-				<div>
+				<div class="home-replay ds-detail-view">
 					<ReplayComponent @ref="replayComponent" ReplayDetails="replayDetails"
+									 ModalPresentation="true"
 									 IsScrollable="true"
 									 IsCloseable="false"
 									 OnPlayerRequest="e => playerModal?.Show(e)" OnPlayerProfileRequest="e => playerModal!.ShowProfile(e)"
 									 OnScrollRequest="e => ScrollReplay(e)"
 									 OnRatingUpdateRequest="UpdateRatings" />
 				</div>
-			}
-		</div>
+			</div>
+		}
 
-		<div class="col-auto">
+		<div class="session-panel">
 			<SessionProgressCard Title="@(Loc["Session Progress"])" ProfileUrl="config" ProfileLinkText="@(Loc["Settings"])"
 				UploadEnabled="uploadEnabled" RefreshVersion="sessionVersion" EnableUpload="EnableUploadAndRefresh"
 				OpenReplay="LoadReplay" RatingsLoaded="details => replayComponent?.ApplySessionRatings(details)" />

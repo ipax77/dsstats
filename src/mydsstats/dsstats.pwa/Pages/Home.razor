@@ -49,23 +49,22 @@
         </div>
     </div>
 
-    <div class="row g-4 align-items-start">
-        <div class="col-auto">
+    <div class="replay-session-layout my-3">
+        <div class="replay-panel">
             <div class="mb-3">
                 <h3 class="p-2 rounded bgchart d-inline text-warning">
                     @(currentReplayDetails.ReplayHash == latestReplayHash ? "Latest Replay" : "Recent Replay")
                 </h3>
             </div>
-            <dsstats.weblib.Replays.ReplayComponent @ref="replayComponent"
-                                                    ReplayDetails="currentReplayDetails"
-                                                    IsScrollable="true"
-                                                    IsCloseable="false"
-                                                    OnPlayerRequest="e => playerModal?.Show(e)" OnPlayerProfileRequest="e => playerModal!.ShowProfile(e)"
-                                                    OnScrollRequest="ScrollReplay"
-                                                    OnRatingUpdateRequest="UpdateRatings" />
+            <div class="home-replay ds-detail-view">
+                <ReplayComponent @ref="replayComponent" ReplayDetails="currentReplayDetails"
+                                 ModalPresentation="true" IsScrollable="true" IsCloseable="false"
+                                 OnPlayerRequest="e => playerModal?.Show(e)" OnPlayerProfileRequest="e => playerModal!.ShowProfile(e)"
+                                 OnScrollRequest="ScrollReplay" OnRatingUpdateRequest="UpdateRatings" />
+            </div>
         </div>
 
-        <div class="col-auto">
+        <div class="session-panel">
             <SessionProgressCard ProfileUrl="/my-profiles" ProfileLinkText="My Profiles" UploadEnabled="uploadEnabled"
                                  RefreshVersion="sessionVersion" EnableUpload="AcceptUpload" OpenReplay="LoadReplay"
                                  RatingsLoaded="details => replayComponent?.ApplySessionRatings(details)" />

@@ -336,3 +336,68 @@ html:has(dialog.ds-detail-view[open]), body:has(dialog.ds-detail-view[open]) { o
     .ds-detail-view .ds-replay-chart-canvas { height: 280px; min-height: 280px; }
     .ds-detail-view .ds-replay-controls .row { row-gap: 12px; }
 }
+
+/* Inline replay details on the decoder home pages. */
+.replay-session-layout {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 1rem;
+}
+
+.replay-session-layout > .replay-panel {
+    flex: 1 1 72rem;
+    min-width: 0;
+}
+
+.replay-session-layout > .session-panel {
+    flex: 1 1 17rem;
+    min-width: 0;
+    max-width: 23.75rem;
+}
+
+.replay-session-layout .home-replay {
+    background: var(--detail-surface);
+    border: 1px solid var(--detail-panel);
+    border-radius: .375rem;
+}
+
+.replay-session-layout .home-replay .ds-detail-header,
+.replay-session-layout .home-replay .ds-detail-scroll,
+.replay-session-layout .home-replay .ds-detail-panel {
+    padding: .75rem;
+}
+
+.replay-session-layout .home-replay .ds-detail-shell {
+    height: auto;
+}
+
+.replay-session-layout .home-replay .ds-detail-scroll {
+    overflow: visible;
+}
+
+.replay-session-layout .home-replay .ds-replay-teams {
+    gap: .75rem;
+}
+
+.replay-session-layout .home-replay .ds-replay-team .replay-team-table {
+    min-width: 0;
+}
+
+.replay-session-layout .home-replay .replay-team-table :is(th, td) {
+    padding-inline: .25rem;
+}
+
+@media (max-width: 105rem) {
+    .replay-session-layout .home-replay .ds-replay-team {
+        padding-inline: .375rem;
+    }
+
+    .replay-session-layout .home-replay .replay-team-table :is(th, td) {
+        padding-inline: .125rem;
+    }
+
+    .replay-session-layout .home-replay .ds-replay-player {
+        width: 5rem;
+    }
+}
