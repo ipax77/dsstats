@@ -39,7 +39,17 @@ We really like people helping us with the project. Nevertheless, take your time 
 
 ## ChangeLog
 
-<details open="open"><summary>v3.1.2</summary>
+<details open="open"><summary>mydsstats v3.1.15 · MAUI v3.1.14 · Server v3.1.17</summary>
+
+>- Session Progress in mydsstats and MAUI starts on **Default**, including after an upgrade. It uses each replay’s ladder when available, falls back to **ALL**, and remembers an explicit **ALL** selection. Replay gains and profile ratings show which ladder was used.
+>- Both clients show Latest Replay inline on Home. The team tables stay side by side when space allows, with Session Progress moving below them on narrower windows.
+>- mydsstats shows the full decoder introduction only when there are no saved folders and no latest replay. With a saved folder and no replays, Home prompts you to run **Decode All**.
+>- The replay header shows each team’s final middle-control share. Select the bar to expand the chart below the teams. The viewer remembers that choice.
+>- The breakpoint timeline marks when the bunker and cannon fell alongside the decoded breakpoints. Selecting a breakpoint updates the chart, team tables, and open builds. Clicking the chart selects the nearest decoded breakpoint.
+
+</details>
+
+<details><summary>v3.1.2</summary>
 
 >- Include generated IndexedDB JavaScript modules in clean mydsstats release artifacts
 
