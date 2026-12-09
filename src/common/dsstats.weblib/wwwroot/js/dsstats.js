@@ -91,7 +91,10 @@ function disableTooltips() {
 }
 
 function updateUrlSilently(url) {
-    history.replaceState(history.state, document.title, url);
+    const target = new URL(url, location.href);
+    if (target.origin === location.origin && target.pathname === location.pathname && target.href !== location.href) {
+        history.replaceState(history.state, document.title, target.href);
+    }
 }
 
 function registerImagePlugin(xWidth, yWidth) {

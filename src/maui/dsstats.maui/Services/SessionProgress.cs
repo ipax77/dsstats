@@ -9,14 +9,11 @@ namespace dsstats.maui.Services;
 public class SessionProgress(
     IServiceScopeFactory scopeFactory,
     IReplayRepository replayRepository,
-    [FromKeyedServices("api")] IReplayRepository apiReplayRepository,
+    dsstats.apiServices.DecoderReplayRatings decoderRatings,
     DsstatsService dsstatsService)
 {
-    private readonly SemaphoreSlim _ratingFetchLock = new(1, 1);
-    private DateTimeOffset _nextAllowedRatingRequest = DateTimeOffset.MinValue;
-
     public async Task<SessionReplayResult> GetSessionReplaysAsync(
-        Func<SessionReplayResult, Task>? onUpdated = null,
+        Func<SessionReplayResult, ReplayDetails, Task>? onUpdated = null,
         CancellationToken token = default)
     {
         var config = await dsstatsService.GetConfig();
@@ -60,15 +57,8 @@ public class SessionProgress(
                 continue;
             }
 
-            var rating = replayDetails.ReplayRatings.FirstOrDefault(r => r.RatingType == RatingType.All);
-            if (rating is null && CanHaveRating(replayDetails.Replay))
-            {
-                rating = await FetchAndSaveRating(replayHash, forceRefresh: false, token);
-                if (rating is not null)
-                {
-                    replayDetails.ReplayRatings = [rating];
-                }
-            }
+            await decoderRatings.LoadAsync(replayDetails, token: token);
+            var rating = replayDetails.GetAllRating();
 
             foreach (var profile in matchingProfiles)
             {
@@ -99,21 +89,12 @@ public class SessionProgress(
 
             if (onUpdated is not null)
             {
-                await onUpdated(BuildResult(replays, profileRatings.Values));
+                await onUpdated(BuildResult(replays, profileRatings.Values), replayDetails);
             }
         }
 
         return BuildResult(replays, profileRatings.Values);
     }
-
-    public async Task<ReplayRatingDto?> UpdateRating(
-        string replayHash,
-        bool forceRefresh = true,
-        CancellationToken token = default)
-        => await FetchAndSaveRating(replayHash, forceRefresh, token);
-
-    public static bool CanHaveRating(ReplayDto replay)
-        => replay.Players.Count > 1 && replay.Duration >= 300;
 
     public static MauiConfigDto NormalizeSettings(MauiConfigDto config)
         => MauiSessionProgressCalculator.NormalizeSettings(config);
@@ -249,64 +230,6 @@ public class SessionProgress(
             .Take(NormalizeReplayCount(config.SessionWindowReplayCount))
             .Select(replay => replay.ReplayHash)
             .ToListAsync(token);
-    }
-
-    private async Task<ReplayRatingDto?> FetchAndSaveRating(
-        string replayHash,
-        bool forceRefresh,
-        CancellationToken token)
-    {
-        if (!forceRefresh)
-        {
-            var cached = await replayRepository.GetReplayRating(replayHash);
-            if (cached is not null)
-            {
-                return cached;
-            }
-        }
-
-        await _ratingFetchLock.WaitAsync(token);
-        try
-        {
-            if (!forceRefresh)
-            {
-                var cached = await replayRepository.GetReplayRating(replayHash);
-                if (cached is not null)
-                {
-                    return cached;
-                }
-            }
-
-            var now = DateTimeOffset.UtcNow;
-            var delay = _nextAllowedRatingRequest - now;
-            if (delay > TimeSpan.Zero)
-            {
-                await Task.Delay(delay, token);
-            }
-
-            var rating = await apiReplayRepository.GetReplayRating(replayHash);
-            _nextAllowedRatingRequest = DateTimeOffset.UtcNow.AddSeconds(3);
-            if (rating is null)
-            {
-                return null;
-            }
-
-            await replayRepository.SaveReplayRatingAll(replayHash, rating);
-            return rating;
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch
-        {
-            _nextAllowedRatingRequest = DateTimeOffset.UtcNow.AddSeconds(3);
-            return null;
-        }
-        finally
-        {
-            _ratingFetchLock.Release();
-        }
     }
 
     private static List<TrackedSessionProfile> GetSessionProfiles(MauiConfig config)

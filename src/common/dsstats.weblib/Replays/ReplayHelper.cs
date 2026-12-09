@@ -31,7 +31,7 @@ public class ReplayHelper
         _replayDetails = replayDetails;
         _sidecarCache = sidecarCache;
         IsTE = _replayDetails.Replay.Title.Contains("TE");
-        RatingType = GetDefaultRating();
+        RatingType = replayDetails.ReplayRatings.FirstOrDefault(r => r.RatingType != RatingType.All)?.RatingType ?? RatingType.All;
         hasLeaver = HasLeaver(_replayDetails.Replay);
         if (_replayDetails.ReplayRatings.Count > 0)
         {
@@ -52,27 +52,6 @@ public class ReplayHelper
         CancellationToken token = default)
     {
         return _spawnPositionHydration.GetSidecar(_replayDetails, _sidecarCache, replayRepository, token);
-    }
-
-    private RatingType GetDefaultRating()
-    {
-        var availableTypes = GetRatingTypes();
-        if (availableTypes.Count <= 1)
-        {
-            return RatingType.All;
-        }
-        var defaultType = _replayDetails.Replay.GameMode switch
-        {
-            GameMode.Standard => IsTE ? RatingType.StandardTE : RatingType.Standard,
-            GameMode.Commanders => IsTE ? RatingType.CommandersTE : RatingType.Commanders,
-            GameMode.CommandersHeroic => RatingType.Commanders,
-            _ => RatingType.All
-        };
-        if (_replayDetails.ReplayRatings.Any(a => a.RatingType == defaultType))
-        {
-            return defaultType;
-        }
-        return RatingType.All;
     }
 
     public ReplayPlayerRatingDto? GetRating(ReplayPlayerDto replayPlayer)

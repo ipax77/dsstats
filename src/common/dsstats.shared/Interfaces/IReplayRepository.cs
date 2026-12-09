@@ -6,7 +6,7 @@ public interface IReplayRepository
     Task<byte[]?> GetReplaySpawnPlayback(string replayHash, CancellationToken token = default);
     Task<ReplaySpawnPositionsDto?> GetReplaySpawnPositions(string replayHash, CancellationToken token = default);
     Task<ReplayRatingDto?> GetReplayRating(string replayHash);
-    Task SaveReplayRatingAll(string replayHash, ReplayRatingDto rating);
+    Task<List<ReplayRatingDto>> GetReplayRatings(string replayHash, CancellationToken token = default);
     Task<ReplayDetails?> GetLatestReplay();
     Task<ReplayDetails?> GetNextReplay(bool after, string replayHash);
     Task<List<ReplayListDto>> GetReplays(ReplaysRequest request, CancellationToken token = default);

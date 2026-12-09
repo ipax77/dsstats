@@ -98,6 +98,16 @@ public partial class ReplayComponent : ComponentBase, IAsyncDisposable
         SetReplayDetails(replayDetails);
     }
 
+    public void ApplySessionRatings(ReplayDetails updatedReplay)
+    {
+        if (ReplayDetails.ReplayHash != updatedReplay.ReplayHash ||
+            !updatedReplay.ReplayRatings.Any(r => ReplayDetails.ReplayRatings.All(existing => existing.RatingType != r.RatingType)))
+            return;
+
+        ReplayDetails.ReplayRatings = updatedReplay.ReplayRatings;
+        SetReplayDetails(ReplayDetails);
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (replayUserRatingLoadQueued && IsReplayUserRatingEnabled)

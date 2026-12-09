@@ -73,7 +73,7 @@ namespace dsstats.maui
 
             builder.Services.AddChartJs(options =>
             {
-                var version = "4.6.2";
+                var version = "4.6.3";
                 options.ChartJsLocation = $"/_content/dsstats.weblib/js/chart.umd.min.js?v={version}";
                 options.ChartJsPluginDatalabelsLocation = "/_content/dsstats.weblib/js/chartjs-plugin-datalabels.min.js";
                 options.ChartJsCallbacksModuleLocation = "/_content/dsstats.weblib/js/chartJsCallbacks.js?v=0.1";
@@ -84,7 +84,9 @@ namespace dsstats.maui
             builder.Services.AddSingleton<DsstatsService>();
             builder.Services.AddSingleton<DatabaseService>();
             builder.Services.AddSingleton<ImportState>();
-            builder.Services.AddSingleton<SessionProgress>();
+            builder.Services.AddScoped<SessionProgress>();
+            builder.Services.AddScoped<IReplayRatingCache, SqliteReplayRatingCache>();
+            builder.Services.AddScoped<apiServices.DecoderReplayRatings>();
 
 
             builder.Services.AddSingleton<IRatingService, RatingsService>();

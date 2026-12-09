@@ -7,7 +7,7 @@ namespace dsstats.pwa.Services;
 public class SessionProgressService(
     IndexedDbService dbService,
     IReplayRepository replayRepository,
-    RatingService ratingService,
+    dsstats.apiServices.DecoderReplayRatings decoderRatings,
     PwaConfigService pwaConfigService)
 {
     private const int ProfileDetectionReplayLimit = 10;
@@ -61,7 +61,7 @@ public class SessionProgressService(
         => await dbService.SaveSessionWindowSettings(NormalizeSettings(settings));
 
     public async Task<SessionReplayResult> GetSessionReplaysAsync(
-        Func<SessionReplayResult, Task>? onUpdated = null,
+        Func<SessionReplayResult, ReplayDetails, Task>? onUpdated = null,
         CancellationToken token = default)
     {
         var config = await pwaConfigService.GetConfig();
@@ -110,15 +110,8 @@ public class SessionProgressService(
                 continue;
             }
 
-            ReplayRatingDto? rating = replayDetails.ReplayRatings.FirstOrDefault();
-            if (rating is null && CanHaveRating(replayDetails.Replay))
-            {
-                rating = await ratingService.FetchAndSaveRating(replayHash);
-                if (rating is not null)
-                {
-                    replayDetails.ReplayRatings = [rating];
-                }
-            }
+            await decoderRatings.LoadAsync(replayDetails, token: token);
+            var rating = replayDetails.GetAllRating();
 
             foreach (var profile in matchingProfiles)
             {
@@ -148,15 +141,12 @@ public class SessionProgressService(
 
             if (onUpdated is not null)
             {
-                await onUpdated(BuildResult(replays, profileRatings.Values));
+                await onUpdated(BuildResult(replays, profileRatings.Values), replayDetails);
             }
         }
 
         return BuildResult(replays, profileRatings.Values);
     }
-
-    public static bool CanHaveRating(ReplayDto replay)
-        => replay.Players.Count > 1 && replay.Duration >= 300;
 
     public static SessionWindowSettingsDto NormalizeSettings(SessionWindowSettingsDto? settings)
     {

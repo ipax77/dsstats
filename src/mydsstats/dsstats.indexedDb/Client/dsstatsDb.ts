@@ -948,24 +948,31 @@ export function ungzipString(base64: string): string {
     return text;
 }
 
-export async function saveReplayRating(replayHash: string, rating: ReplayRatingDto): Promise<void> {
+export async function saveReplayRatings(replayHash: string, ratings: ReplayRatingDto[]): Promise<void> {
     const database = await openDB();
     return new Promise((resolve, reject) => {
         const tx = database.transaction(STORES.ratings, "readwrite");
         const store = tx.objectStore(STORES.ratings);
-        store.put({ ...rating, replayHash });
+        store.put({ replayHash, ratings });
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
     });
 }
 
-export async function getReplayRating(replayHash: string): Promise<ReplayRatingDto | undefined> {
+export async function getReplayRatings(replayHash: string): Promise<{ ratings: ReplayRatingDto[]; isComplete: boolean }> {
     const database = await openDB();
     return new Promise((resolve, reject) => {
         const tx = database.transaction(STORES.ratings, "readonly");
         const store = tx.objectStore(STORES.ratings);
         const request = store.get(replayHash);
-        request.onsuccess = () => resolve(request.result as ReplayRatingDto | undefined);
+        request.onsuccess = () => {
+            const record = request.result;
+            if (Array.isArray(record?.ratings)) {
+                resolve({ ratings: record.ratings, isComplete: record.ratings.length > 0 });
+            } else {
+                resolve({ ratings: record ? [record] : [], isComplete: false });
+            }
+        };
         request.onerror = () => reject(request.error);
     });
 }

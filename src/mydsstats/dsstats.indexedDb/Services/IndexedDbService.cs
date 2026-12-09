@@ -1,4 +1,5 @@
-﻿using dsstats.shared;
+﻿using dsstats.shared.Interfaces;
+using dsstats.shared;
 using dsstats.shared.InHouse;
 using dsstats.shared.Upload;
 using Microsoft.JSInterop;
@@ -6,7 +7,7 @@ using System.Reflection;
 
 namespace dsstats.indexedDb.Services;
 
-public class IndexedDbService
+public class IndexedDbService : IReplayRatingCache
 {
     private static readonly string ModuleVersion =
         typeof(IndexedDbService).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0]
@@ -69,16 +70,16 @@ public class IndexedDbService
         return await module.InvokeAsync<StorageEstimateDto?>("getStorageEstimate");
     }
 
-    public async Task SaveReplayRatingAsync(string replayHash, ReplayRatingDto rating)
+    public async Task SaveAsync(string replayHash, List<ReplayRatingDto> ratings, CancellationToken token)
     {
         var module = await _moduleTask;
-        await module.InvokeVoidAsync("saveReplayRating", replayHash, rating);
+        await module.InvokeVoidAsync("saveReplayRatings", token, replayHash, ratings);
     }
 
-    public async Task<ReplayRatingDto?> GetReplayRatingAsync(string replayHash)
+    public async Task<CachedReplayRatings> ReadAsync(string replayHash, CancellationToken token)
     {
         var module = await _moduleTask;
-        return await module.InvokeAsync<ReplayRatingDto?>("getReplayRating", replayHash);
+        return await module.InvokeAsync<CachedReplayRatings>("getReplayRatings", token, replayHash);
     }
 
     public async Task<int> GetFilteredReplayListsCountAsync(ReplayFilter filter)

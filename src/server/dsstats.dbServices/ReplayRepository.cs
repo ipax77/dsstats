@@ -165,32 +165,6 @@ public partial class ReplayRepository(
             })
             .ToList();
 
-        var replayRatings = await context.ReplayRatings
-            .Where(x => x.Replay!.ReplayHash == replayHash)
-            .Select(s => new ReplayRatingDto()
-            {
-                RatingType = s.RatingType,
-                LeaverType = s.LeaverType,
-                ExpectedWinProbability = s.ExpectedWinProbability,
-                IsPreRating = s.IsPreRating,
-                AvgRating = s.AvgRating,
-                ReplayPlayerRatings = s.ReplayPlayerRatings.Select(t => new ReplayPlayerRatingDto()
-                {
-                    RatingType = t.RatingType,
-                    RatingBefore = t.RatingBefore,
-                    RatingDelta = t.RatingDelta,
-                    Games = t.Games,
-                    ToonId = new()
-                    {
-                        Realm = t.Player!.ToonId.Realm,
-                        Region = t.Player.ToonId.Region,
-                        Id = t.Player.ToonId.Id
-                    }
-                }).ToList(),
-            })
-            .ToListAsync();
-
-
         replay.Replay.SpawnPlayback = await context.ReplaySpawnPlaybacks
             .AsNoTracking()
             .Where(x => x.ReplayId == replayEntity.ReplayId)
@@ -205,7 +179,7 @@ public partial class ReplayRepository(
             })
             .FirstOrDefaultAsync();
 
-        replay.ReplayRatings = replayRatings;
+        replay.ReplayRatings = await QueryRatings(context, replayHash).ToListAsync();
         return replay;
     }
 

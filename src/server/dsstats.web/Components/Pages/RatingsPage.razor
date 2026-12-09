@@ -2,8 +2,10 @@
 @using System.Collections.Frozen
 @using dsstats.shared
 @using dsstats.shared.Extensions
+@using Microsoft.JSInterop
 @rendermode InteractiveServer
 @inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
 
 <PageTitle>dsstats - ratings</PageTitle>
 
@@ -23,6 +25,7 @@
 	public string? Player { get; set; }
 
 	PlayerRatingsRequest Request = new();
+	private string initialUri = null!;
 
 	private static readonly FrozenDictionary<string, string> ParamMap =
 	new Dictionary<string, string>
@@ -35,6 +38,7 @@
 
 	protected override void OnInitialized()
 	{
+		initialUri = NavigationManager.Uri;
 		InitRequest();
 	}
 
@@ -53,11 +57,23 @@
 			Request.ToonIdString = Player;
 	}
 
-	private void RequestChanged(PlayerRatingsRequest request)
+	private async Task RequestChanged(PlayerRatingsRequest request)
 	{
 		var queryDic = request.BuildQueryParams(ParamMap);
+		var uri = NavigationManager.GetUriWithQueryParameters(initialUri, queryDic);
 
-		NavigationManager.NavigateTo(
-			NavigationManager.GetUriWithQueryParameters(queryDic));
+		// The ratings page has already applied the change. Sync its shareable URL in place.
+		try
+		{
+			await JSRuntime.InvokeVoidAsync("updateUrlSilently", TimeSpan.FromSeconds(5), uri);
+		}
+		catch (JSDisconnectedException)
+		{
+			// The browser is gone.
+		}
+		catch (OperationCanceledException)
+		{
+			// A missed URL update can be retried on the next change.
+		}
 	}
 }

@@ -6,7 +6,7 @@
 @using dsstats.weblib.Players
 @inject DecodeService DecodeService
 @inject IReplayRepository ReplayRepository
-@inject RatingService RatingService
+@inject dsstats.apiServices.DecoderReplayRatings DecoderRatings
 @inject PwaConfigService PwaConfigService
 @inject SessionProgressService SessionProgressService
 @implements IDisposable
@@ -184,7 +184,7 @@
                                     </div>
                                     <div class="col-auto">
                                         <div class="border rounded p-2">
-                                            <div class="text-muted">Rating</div>
+                                            <div class="text-muted">ALL gain</div>
                                             <div class="fw-semibold @(sessionReplayResult.TotalGain < 0 ? "text-danger" : "text-success")">
                                                 @sessionReplayResult.TotalGain.ToString("N2")
                                             </div>
@@ -195,7 +195,7 @@
                                 @if (sessionReplayResult.ProfileRatings.Count > 0)
                                 {
                                     <div class="mb-3">
-                                        <div class="small text-muted mb-2">Latest Active Profile Ratings</div>
+                                        <div class="small text-muted mb-2">Latest Active Profile Ratings (ALL)</div>
                                         <div class="d-flex flex-wrap gap-2">
                                             @foreach (var profileRating in sessionReplayResult.ProfileRatings)
                                             {
@@ -223,7 +223,7 @@
                                                 <th>Date</th>
                                                 <th>GameMode</th>
                                                 <th>Duration</th>
-                                                <th>Rating</th>
+                                                <th>ALL gain</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -375,10 +375,7 @@ else
     {
         if (DecodeService.LatestReplayHash is not null && DecodeService.LatestReplay is not null)
         {
-            var rating = SessionProgressService.CanHaveRating(DecodeService.LatestReplay)
-                ? await RatingService.FetchAndSaveRating(DecodeService.LatestReplayHash)
-                : null;
-            await SetCurrentReplay(DecodeService.LatestReplayHash, DecodeService.LatestReplay, rating);
+            await SetCurrentReplay(DecodeService.LatestReplayHash, DecodeService.LatestReplay);
             latestReplayHash = DecodeService.LatestReplayHash;
             return;
         }
@@ -389,20 +386,16 @@ else
             return;
         }
 
+        await DecoderRatings.LoadAsync(latestReplay);
         currentReplayDetails = latestReplay;
         latestReplayHash = latestReplay.ReplayHash;
     }
 
-    private async Task SetCurrentReplay(string hash, ReplayDto replay, ReplayRatingDto? rating = null)
+    private async Task SetCurrentReplay(string hash, ReplayDto replay)
     {
-        rating ??= await ReplayRepository.GetReplayRating(hash);
-
-        currentReplayDetails = new ReplayDetails
-        {
-            ReplayHash = hash,
-            Replay = replay,
-            ReplayRatings = rating is not null ? [rating] : [],
-        };
+        var details = new ReplayDetails { ReplayHash = hash, Replay = replay };
+        await DecoderRatings.LoadAsync(details);
+        currentReplayDetails = details;
     }
 
     private async void DecodeStateChanged(object? sender, DecodeInfoEventArgs e)
@@ -420,11 +413,7 @@ else
             return;
         }
 
-        var rating = SessionProgressService.CanHaveRating(DecodeService.LatestReplay)
-            ? await RatingService.FetchAndSaveRating(DecodeService.LatestReplayHash)
-            : null;
-
-        await SetCurrentReplay(DecodeService.LatestReplayHash, DecodeService.LatestReplay, rating);
+        await SetCurrentReplay(DecodeService.LatestReplayHash, DecodeService.LatestReplay);
         latestReplayHash = DecodeService.LatestReplayHash;
         if (currentReplayDetails is not null)
         {
@@ -467,6 +456,7 @@ else
                 return;
             }
 
+            await DecoderRatings.LoadAsync(replay);
             currentReplayDetails = replay;
             replayComponent?.Update(replay);
         }
@@ -494,6 +484,7 @@ else
                 return;
             }
 
+            await DecoderRatings.LoadAsync(replay);
             currentReplayDetails = replay;
             replayComponent?.Update(replay);
         }
@@ -512,13 +503,11 @@ else
             return;
         }
 
-        var rating = await RatingService.FetchAndSaveRating(currentReplayDetails.ReplayHash, forceRefresh: true);
-        if (rating is null)
-        {
+        var details = currentReplayDetails;
+        await DecoderRatings.LoadAsync(details, forceRefresh: true);
+        if (!ReferenceEquals(currentReplayDetails, details))
             return;
-        }
 
-        currentReplayDetails.ReplayRatings = [rating];
         replayComponent?.Update(currentReplayDetails);
         await RefreshSessionProgressAsync();
         await InvokeAsync(StateHasChanged);
@@ -595,15 +584,14 @@ else
 
         try
         {
-            sessionReplayResult = await SessionProgressService.GetSessionReplaysAsync(async result =>
+            sessionReplayResult = await SessionProgressService.GetSessionReplaysAsync(async (result, updatedReplay) =>
             {
                 sessionReplayResult = result;
-                await SyncCurrentReplayRatingAsync();
+                replayComponent?.ApplySessionRatings(updatedReplay);
                 await InvokeAsync(StateHasChanged);
             }, token);
 
             trackedProfiles = await SessionProgressService.GetTrackedProfilesAsync();
-            await SyncCurrentReplayRatingAsync();
         }
         catch (OperationCanceledException)
         {
@@ -614,29 +602,6 @@ else
         }
 
         await InvokeAsync(StateHasChanged);
-    }
-
-    private async Task SyncCurrentReplayRatingAsync()
-    {
-        if (currentReplayDetails is null)
-        {
-            return;
-        }
-
-        var rating = await ReplayRepository.GetReplayRating(currentReplayDetails.ReplayHash);
-        if (rating is null)
-        {
-            return;
-        }
-
-        var existing = currentReplayDetails.ReplayRatings.FirstOrDefault();
-        if (ReferenceEquals(existing, rating))
-        {
-            return;
-        }
-
-        currentReplayDetails.ReplayRatings = [rating];
-        replayComponent?.Update(currentReplayDetails);
     }
 
     private static string FormatToonId(ToonIdDto toonId)
