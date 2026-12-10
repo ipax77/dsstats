@@ -353,6 +353,21 @@ then recreate API and web during a maintenance window. Record the digest in the
 deployment log. Apply the same explicit process to MySQL, but only as a planned
 database maintenance project.
 
+Run the manual helper without arguments to pull the current ASP.NET 10.0 image,
+list its runtimes, and print its digest. After testing that digest in WSL,
+pass it to the helper during the maintenance window:
+
+```bash
+ssh pax77rootkl 'sudo /opt/dsstats-server/deploy/update-app-runtime.sh'
+ssh pax77rootkl 'sudo /opt/dsstats-server/deploy/update-app-runtime.sh sha256:<approved-digest>'
+```
+
+The helper takes the server deployment lock, checks API and web in sequence,
+and saves the new pin after both pass. On activation failure it attempts to
+restore the affected services to the previous digest. Successful changes are
+recorded in `$DSS_STATE_ROOT/runtime-updates.tsv`. The source is
+`eng/update-app-runtime.sh`.
+
 Use `deploy/measure-runtime.sh` and `docker stats --no-stream` to record image
 size, startup time, idle CPU/memory, and Docker disk usage. Logs are rotated by
 Compose. Do not add CPU/memory limits until measurements establish safe values.
