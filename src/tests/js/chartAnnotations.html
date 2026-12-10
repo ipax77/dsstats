@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Lazy chart annotations regression</title>
+<canvas id="plain"></canvas>
+<canvas id="replay"></canvas>
+<output>Running…</output>
+<script type="module">
+    import "../../common/dsstats.weblib/wwwroot/js/chart.umd.min.js";
+
+    function line(id) {
+        return new Chart(id, {
+            type: "line",
+            data: { labels: ["0:00", "5:00"], datasets: [{ data: [25, 50] }] },
+            options: { responsive: false }
+        });
+    }
+
+    const result = document.querySelector("output");
+    try {
+        const plain = line("plain");
+        const replay = line("replay");
+        await import("../../common/dsstats.weblib/wwwroot/js/replayMiddleChart.js");
+        if (Chart.registry.plugins.get("annotation")) throw new Error("Plot clicks loaded annotations");
+
+        await import("../../common/dsstats.weblib/wwwroot/js/chartAnnotations.js");
+        // Force the frame that used to fail between global registration and the Blazor update.
+        plain.draw();
+        replay.draw();
+        replay.options.plugins.annotation = {
+            annotations: { breakpoint: { type: "line", scaleID: "x", value: 1 } }
+        };
+        replay.update("none");
+        const plugin = Chart.registry.getPlugin("annotation");
+        if (plugin._getState(replay).visibleElements.length !== 1) throw new Error("Missing breakpoint");
+        replay.destroy();
+        if (plugin._getState(replay)) throw new Error("Destroyed chart retained annotation state");
+        line("replay").draw();
+        plain.update("none");
+        result.value = "Passed";
+    } catch (error) {
+        result.value = error.message;
+        throw error;
+    }
+</script>

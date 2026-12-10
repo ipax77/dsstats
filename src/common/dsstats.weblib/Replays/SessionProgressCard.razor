@@ -90,7 +90,7 @@
             else if (profiles.Count > 0)
             {
                 <div class="small text-muted mb-3">
-                    Tracking: @string.Join(", ", profiles.Select(p => $"{p.Name} ({p.ToonId.Region}/{p.ToonId.Realm}/{p.ToonId.Id})"))
+                    Tracking @profiles.Count @(profiles.Count == 1 ? "account" : "accounts")
                 </div>
 
                 @if (result.Replays.Count == 0 && !loading)
@@ -143,10 +143,11 @@
                                         <div class="text-warning">@profileRating.Rating.ToString("N0")</div>
                                         <div class="text-muted">
                                             @LadderName(profileRating.RatingType) |
-                                            @profileRating.Replay.Gametime.ToString("yy-MM-dd")
+                                            @profileRating.Replay.Gametime.ToString("yyyy-MM-dd")
                                         </div>
-                                        <div class="@(profileRating.RatingDelta < 0 ? "text-danger" : "text-success")">
-                                            @profileRating.RatingDelta.ToString("+#0.##;-#0.##;0")
+                                        <div class="text-muted">
+                                            Last rated game
+                                            <span class="@(profileRating.RatingDelta < 0 ? "text-danger" : "text-success")">@profileRating.RatingDelta.ToString("+#0.##;-#0.##;0")</span>
                                         </div>
                                     </div>
                                 }
@@ -155,10 +156,10 @@
                     }
 
                     <div class="table-responsive" style="max-height: 520px;">
-                        <table class="tptable">
+                        <table class="tptable session-replays">
                             <thead>
                                 <tr>
-                                    <th>Date</th>
+                                    <th>Time</th>
                                     <th>GameMode</th>
                                     <th>Duration</th>
                                     <th>Gain</th>
@@ -168,9 +169,9 @@
                                 @foreach (var replay in result.Replays)
                                 {
                                     <tr class="pointer" @onclick="() => OpenReplay.InvokeAsync(replay.ReplayHash)">
-                                        <td>@replay.Gametime.ToString("yy-MM-dd")</td>
+                                        <td class="text-nowrap">@replay.Gametime.ToString("HH:mm")</td>
                                         <td><span class="d-inline-block text-truncate" style="max-width: 80px;">@replay.GameMode</span></td>
-                                        <td>@TimeSpan.FromSeconds(replay.Duration).ToString(@"hh\:mm\:ss")</td>
+                                        <td class="text-nowrap">@ReplayHelper.FormatDuration(replay.Duration)</td>
                                         <td class="@(replay.RatingGain < 0 ? "text-danger" : "text-success")">
                                             @(replay.RatingGain?.ToString("N2") ?? "—") @LadderName(replay.RatingType)
                                         </td>

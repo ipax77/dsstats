@@ -1,15 +1,4 @@
-//v0.6
-
-import * as annotationPlugin from './chartjs-plugin-annotation.min.js';
-
-export async function registerPlugin() {
-    Chart.register(annotationPlugin);
-}
-
-export async function registerChartWithPlugin() {
-    const { Chart } = await import('chart.js');
-    Chart.register(annotationPlugin);
-}
+import "./chartAnnotations.js";
 
 export function setDatasetPointsActive(chartId, datasetIndex) {
     const chart = Chart.getChart(chartId);

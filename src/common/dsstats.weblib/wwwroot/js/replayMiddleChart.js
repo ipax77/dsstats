@@ -1,5 +1,3 @@
-import "./chartjs-plugin-annotation.min.js";
-
 export function plotTime(chartId, clientX, clientY) {
     const chart = Chart.getChart(chartId);
     if (!chart) return null;

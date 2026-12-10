@@ -366,11 +366,13 @@ public sealed class SpawnPlaybackUploadServiceTests
     private static ServiceProvider BuildServiceProvider(out SqliteConnection connection)
     {
         var services = new ServiceCollection();
-        var localConnection = new SqliteConnection("Filename=:memory:");
+        // Keep the database alive while the worker and polling contexts open independent connections.
+        var connectionString = $"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared;Pooling=False";
+        var localConnection = new SqliteConnection(connectionString);
         localConnection.Open();
         connection = localConnection;
 
-        services.AddDbContextFactory<DsstatsContext>(o => o.UseSqlite(localConnection, options =>
+        services.AddDbContextFactory<DsstatsContext>(o => o.UseSqlite(connectionString, options =>
         {
             options.MigrationsAssembly("dsstats.migrations.sqlite");
         }));

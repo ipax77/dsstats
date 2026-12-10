@@ -1,9 +1,7 @@
-import './chartjs-adapter-date-fns.bundle.min.js'
-import * as annotationPlugin from './chartjs-plugin-annotation.min.js';
+import './chartjs-adapter-date-fns.bundle.min.js';
 
 export async function registerPlugin() {
-    await import('./chartjs-plugin-annotation.min.js');
-    Chart.register(annotationPlugin);
+    await import("./chartAnnotations.js");
 }
 
 export function setXAxisMin(chartId, min) {
