@@ -16,8 +16,8 @@ public partial class ReplayMiddleChart : IAsyncDisposable
     private ReplayDto Replay => ReplayHelper.ReplayDetails.Replay;
     private CustomChartJsConfig chartJsConfig = null!;
     private IJSObjectReference? module;
+    private Task? loadAnnotations;
     private bool disposed;
-    private bool chartReady;
     private bool showTierUps, showRefineries, showLeavers;
     private Breakpoint? markedBreakpoint;
 
@@ -40,8 +40,7 @@ public partial class ReplayMiddleChart : IAsyncDisposable
                     {
                         Title = ChartJsFunction.FromName("middleElapsedTitle"),
                         Label = ChartJsFunction.FromName("middlePercentLabel")
-                    } },
-                    Annotation = new()
+                    } }
                 },
                 Scales = new()
                 {
@@ -84,14 +83,12 @@ public partial class ReplayMiddleChart : IAsyncDisposable
         BackgroundColor = TeamColor(team), BorderWidth = 2, PointRadius = 0, Fill = false, Tension = 0
     };
 
-    protected override void OnParametersSet()
-    {
-        if (markedBreakpoint != ReplayHelper.SelectedBreakpoint?.Value || module is null)
-            UpdateAnnotations();
-    }
+    protected override Task OnParametersSetAsync() =>
+        markedBreakpoint != ReplayHelper.SelectedBreakpoint?.Value ? UpdateAnnotations() : Task.CompletedTask;
 
-    private void UpdateAnnotations()
+    private async Task UpdateAnnotations()
     {
+        if (module is null) return;
         Dictionary<string, object> annotations = [];
         foreach (var (name, seconds) in ReplayHelper.Objectives)
             annotations[name] = VerticalLine(seconds, $"{name} {ReplayHelper.FormatDuration(seconds)}", "#edbc56", "end", [4, 4]);
@@ -122,8 +119,13 @@ public partial class ReplayMiddleChart : IAsyncDisposable
             index++;
         }
 
-        chartJsConfig.Options!.Plugins!.Annotation!.Annotations = annotations;
-        if (chartReady) chartJsConfig.UpdateChartOptions();
+        chartJsConfig.Options!.Plugins!.Annotation = new() { Annotations = annotations };
+        if (annotations.Count > 0)
+        {
+            loadAnnotations ??= JSRuntime.InvokeVoidAsync("import", "./_content/dsstats.weblib/js/chartAnnotations.js").AsTask();
+            await loadAnnotations;
+        }
+        if (!disposed) chartJsConfig.UpdateChartOptions();
     }
 
     private static object VerticalLine(int seconds, string text, string color, string position, int[] dash) => new
@@ -134,19 +136,11 @@ public partial class ReplayMiddleChart : IAsyncDisposable
 
     private async Task ChartEventTriggered(ChartJsEvent e)
     {
-        if (e is not ChartJsInitEvent || disposed) return;
-        if (module is null)
-        {
-            var imported = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./_content/dsstats.weblib/js/replayMiddleChart.js");
-            if (disposed) { await imported.DisposeAsync(); return; }
-            module = imported;
-            // The annotation plugin initializes its per-chart state during construction.
-            chartJsConfig.ReinitializeChart();
-        }
-        else
-        {
-            chartReady = true;
-        }
+        if (e is not ChartJsInitEvent || disposed || module is not null) return;
+        var imported = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./_content/dsstats.weblib/js/replayMiddleChart.js");
+        if (disposed) { await imported.DisposeAsync(); return; }
+        module = imported;
+        await UpdateAnnotations();
     }
 
     private async Task SelectFromPlot(MouseEventArgs e)

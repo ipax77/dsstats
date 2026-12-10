@@ -1,0 +1,7 @@
+.session-replays {
+    table-layout: auto;
+}
+
+.session-replays :is(th, td) {
+    padding-inline: .25rem;
+}

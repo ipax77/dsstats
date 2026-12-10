@@ -32,7 +32,6 @@
     private ChartComponent? chartComponent;
 
     private bool chartIsReady;
-    private bool annotationsRegistered;
 
     protected override void OnInitialized()
     {
@@ -208,12 +207,11 @@
         catch (JSDisconnectedException) { }
     }
 
-    private async void ChartEventTriggered(ChartJsEvent e)
+    private async Task ChartEventTriggered(ChartJsEvent e)
     {
-        if (e is ChartJsInitEvent initEvent)
+        if (e is ChartJsInitEvent)
         {
-            var success = await RegisterPlugin();
-            chartIsReady = !success;
+            chartIsReady = true;
             await Update(Spawn, Cmdr, Team);
         }
         else if (e is ChartJsLegendHoverEvent hoverEvent)
@@ -241,6 +239,14 @@
                 // OnHoverEvent = true,
                 Plugins = new()
                 {
+                    Annotation = new()
+                    {
+                        Annotations = new()
+                        {
+                            ["arrow1"] = DirectionArrow(1.3),
+                            ["arrow2"] = DirectionArrow(25)
+                        }
+                    },
                     Title = new()
                     {
                         Display = false,
@@ -315,69 +321,17 @@
         };
     }
 
-    private async Task<bool> RegisterPlugin()
+    private LabelAnnotation DirectionArrow(double y) => new()
     {
-        if (!annotationsRegistered)
-        {
-            try
-            {
-                var module = await moduleTask.Value.ConfigureAwait(false);
-                await module.InvokeVoidAsync("registerPlugin")
-                    .ConfigureAwait(false);
-            }
-            catch (TaskCanceledException) { return false; }
-            catch (JSDisconnectedException) { return false; }
-
-            annotationsRegistered = true;
-
-            if (chartConfig.Options?.Plugins is null)
-            {
-                return true;
-            }
-            ;
-            chartConfig.Options.Plugins.Annotation = new()
-            {
-                Annotations = new()
-                    {
-                        { "arrow1", new LabelAnnotation()
-                        {
-                            XValue = Team == 1 ? 7.5 : 0.2,
-                            YValue = 1.3,
-                            XAdjust = 0,
-                            YAdjust = 0,
-                            Position = "start",
-                            Color = "#080808E6",
-                            BackgroundColor = "#dee2e6",
-                            BorderRadius = 10,
-                            Content = Team == 2 ? "<" : ">",
-                            Font = new Font()
-                            {
-                                Size = 14,
-                            }
-                        } },
-                        { "arrow2", new LabelAnnotation()
-                        {
-                            XValue = Team == 1 ? 7.5 : 0.2,
-                            YValue = 25,
-                            XAdjust = 0,
-                            YAdjust = 0,
-                            Position = "start",
-                            Color = "#080808E6",
-                            BackgroundColor = "#dee2e6",
-                            BorderRadius = 10,
-                            Content = Team == 2 ? "<" : ">",
-                            Font = new Font()
-                            {
-                                Size = 14,
-                            }
-                        } }
-                    }
-            };
-            chartConfig.ReinitializeChart();
-            return true;
-        }
-        return false;
-    }
+        XValue = Team == 1 ? 7.5 : 0.2,
+        YValue = y,
+        Position = "start",
+        Color = "#080808E6",
+        BackgroundColor = "#dee2e6",
+        BorderRadius = 10,
+        Content = Team == 2 ? "<" : ">",
+        Font = new() { Size = 14 }
+    };
 
     public record CmdrBubbleDataPoint : BubbleDataPoint
     {
