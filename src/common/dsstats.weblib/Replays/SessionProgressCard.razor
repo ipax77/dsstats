@@ -90,7 +90,7 @@
             else if (profiles.Count > 0)
             {
                 <div class="small text-muted mb-3">
-                    Tracking: @string.Join(", ", profiles.Select(p => $"{p.Name} ({p.ToonId.Region}/{p.ToonId.Realm}/{p.ToonId.Id})"))
+                    Tracking @profiles.Count @(profiles.Count == 1 ? "account" : "accounts")
                 </div>
 
                 @if (result.Replays.Count == 0 && !loading)
