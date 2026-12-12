@@ -142,6 +142,7 @@ export interface ReplayDto {
     regionId: number;
     gametime: string; // stored as ISO string
     baseBuild: number;
+    randomSeed?: number | null;
     duration: number;
     cannon: number;
     bunker: number;

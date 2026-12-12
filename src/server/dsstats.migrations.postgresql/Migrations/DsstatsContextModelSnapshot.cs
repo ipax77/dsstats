@@ -749,6 +749,9 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.Property<int>("RegionId")
                         .HasColumnType("integer");
 
+                    b.Property<long?>("RandomSeed")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("ReplayHash")
                         .IsRequired()
                         .HasMaxLength(64)

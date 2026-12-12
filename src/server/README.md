@@ -55,6 +55,34 @@ The solution is divided into several projects:
     dotnet run
     ```
 
+## Rolling out replay random seeds on MySQL
+
+Apply `20261212060500_ReplayRandomSeed` with the [server migration bundle](../../DEPLOY.md#ef-migration-and-downgrade-policy)
+before activating the API, then release the clients. Review earlier pending
+migrations separately. The migration appends nullable `Replays.RandomSeed`
+without an index, a data update or a replay hash change. It requires
+[instant DDL](https://dev.mysql.com/doc/refman/8.4/en/innodb-online-ddl-operations.html)
+and fails if the table cannot support it. Avoid long-running transactions
+during deployment because even instant DDL needs a metadata lock. If the
+bundle fails, check the column and EF history before retrying. Keep the
+instant requirement in place.
+
+Service and MAUI migrate their local SQLite databases on startup. mydsstats
+stores the optional field in its existing IndexedDB replay payload. Older
+uploads remain valid. Missing seeds stay NULL until a new upload with the
+same replay hash provides one. Zero is a valid seed. Existing files are
+not automatically reprocessed.
+
+After a new client uploads a replay, check recent rows by primary key.
+
+```sql
+SELECT ReplayId, ReplayHash, RandomSeed
+FROM Replays ORDER BY ReplayId DESC LIMIT 10;
+```
+
+For an application rollback, leave the column in place. Downgrading the
+schema discards collected seeds.
+
 ## Rolling out arcade summary hashes on MySQL
 
 Apply `20261212042606_ArcadeReplayS2gsHashes` before deploying the updated crawler

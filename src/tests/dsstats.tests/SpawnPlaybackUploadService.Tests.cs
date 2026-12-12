@@ -283,6 +283,7 @@ public sealed class SpawnPlaybackUploadServiceTests
         try
         {
             var replay = CreateReplay("Direct Strike", 900);
+            replay.RandomSeed = uint.MaxValue;
             var sidecarPayload = new byte[] { 5, 6, 7, 8 };
             var request = CreateUploadRequestFile(CreateUploadRequest(replay));
             var manifest = CreateManifestJson(replay, sidecarPayload.Length);
@@ -301,7 +302,7 @@ public sealed class SpawnPlaybackUploadServiceTests
             Assert.IsNull(job.Error);
 
             await using var context = await fixture.ContextFactory.CreateDbContextAsync();
-            Assert.AreEqual(1, await context.Replays.CountAsync());
+            Assert.AreEqual(replay.RandomSeed, (await context.Replays.SingleAsync()).RandomSeed);
             var stored = await context.ReplaySpawnPlaybacks.SingleAsync();
             CollectionAssert.AreEqual(sidecarPayload, stored.Payload);
         }

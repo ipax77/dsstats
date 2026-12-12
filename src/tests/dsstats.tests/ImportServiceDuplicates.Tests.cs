@@ -70,6 +70,43 @@ public sealed class ImportServiceDuplicatesTests
     }
 
     [TestMethod]
+    public async Task DuplicateOnlyBatchFillsMissingSeedAndLaterReplacementsKeepIt()
+    {
+        await using var fixture = await Fixture.Create();
+        var original = CreateReplay("Direct Strike", 900, 100);
+        await fixture.Importer.InsertReplays([original]);
+        await using var db = await fixture.Factory.CreateDbContextAsync();
+        var before = await db.Replays.AsNoTracking().SingleAsync();
+        Assert.IsNull(before.RandomSeed);
+
+        var shorter = CreateReplay("Direct Strike", 800, 100);
+        shorter.RandomSeed = uint.MaxValue;
+        await fixture.Importer.InsertReplays([shorter]);
+        var enriched = await db.Replays.AsNoTracking().SingleAsync();
+        Assert.AreEqual(before.ReplayId, enriched.ReplayId);
+        Assert.AreEqual(900, enriched.Duration);
+        Assert.AreEqual((long)uint.MaxValue, enriched.RandomSeed);
+
+        await fixture.Importer.InsertReplays([CreateReplay("Direct Strike", 950, 100)]);
+        var replacement = await db.Replays.AsNoTracking().SingleAsync();
+        Assert.AreEqual(950, replacement.Duration);
+        Assert.AreEqual(enriched.RandomSeed, replacement.RandomSeed);
+    }
+
+    [TestMethod]
+    public async Task SameBatchKeepsZeroSeedFromShorterReplay()
+    {
+        await using var fixture = await Fixture.Create();
+        var shorter = CreateReplay("Direct Strike", 800, 100);
+        shorter.RandomSeed = 0;
+        await fixture.Importer.InsertReplays([shorter, CreateReplay("Direct Strike", 900, 100)]);
+        await using var db = await fixture.Factory.CreateDbContextAsync();
+        var stored = await db.Replays.SingleAsync();
+        Assert.AreEqual(900, stored.Duration);
+        Assert.AreEqual(0L, stored.RandomSeed);
+    }
+
+    [TestMethod]
     [DataRow(800)]
     [DataRow(900)]
     public async Task IgnoredDuplicatePreservesStoredUpgrades(int incomingDuration)
@@ -154,7 +191,11 @@ public sealed class ImportServiceDuplicatesTests
             await using var context = await fixture.Factory.CreateDbContextAsync();
             await context.Database.MigrateAsync();
             if (legacyLinks)
+            {
                 await context.GetService<IMigrator>().MigrateAsync("20261205212145_PlayerReplayCounts");
+                // Exercise legacy links with the current replay schema.
+                await context.Database.ExecuteSqlRawAsync("ALTER TABLE Replays ADD COLUMN RandomSeed INTEGER NULL");
+            }
             return fixture;
         }
 

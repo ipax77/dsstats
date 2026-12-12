@@ -825,6 +825,9 @@ namespace dsstats.migrations.sqlite.Migrations
                     b.Property<int>("RegionId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("RandomSeed")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("ReplayHash")
                         .IsRequired()
                         .HasMaxLength(64)

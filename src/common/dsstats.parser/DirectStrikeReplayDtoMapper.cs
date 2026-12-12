@@ -61,6 +61,7 @@ internal static class DirectStrikeReplayDtoMapper
             RegionId = regionId,
             Gametime = directStrikeReplay.GameTime,
             BaseBuild = baseBuild,
+            RandomSeed = replay.Initdata?.LobbyState?.RandomSeed,
             Duration = ToSeconds(directStrikeReplay.Duration),
             Cannon = ToSeconds(directStrikeReplay.CannonTime),
             Bunker = ToSeconds(directStrikeReplay.BunkerTime),

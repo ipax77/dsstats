@@ -60,8 +60,9 @@ describe("dsstats IndexedDb Upload Flow", () => {
         );
     });
 
-    it("should preserve replay-player compat hashes in upload request exports", async () => {
+    it("should preserve the lobby seed and player compat hashes in upload request exports", async () => {
         const replay = getTestReplay();
+        replay.randomSeed = 4294967295;
         const meta = getTestReplayMeta(replay);
         meta.uploaded = 0;
 
@@ -75,6 +76,7 @@ describe("dsstats IndexedDb Upload Flow", () => {
         });
         const uploadRequest = JSON.parse(new TextDecoder().decode(exported.payload));
 
+        expect(uploadRequest.replays[0].randomSeed).toBe(4294967295);
         expect(uploadRequest.replays[0].players.map((player: { compatHash?: string }) => player.compatHash)).toEqual(
             replay.players.map(player => player.compatHash)
         );

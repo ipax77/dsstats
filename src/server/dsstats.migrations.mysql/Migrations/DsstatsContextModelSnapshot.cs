@@ -864,6 +864,9 @@ namespace dsstats.migrations.mysql.Migrations
                     b.Property<int>("RegionId")
                         .HasColumnType("int");
 
+                    b.Property<long?>("RandomSeed")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("ReplayHash")
                         .IsRequired()
                         .HasMaxLength(64)
