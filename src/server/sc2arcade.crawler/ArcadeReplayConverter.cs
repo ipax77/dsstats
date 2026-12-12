@@ -56,6 +56,7 @@ public static class ArcadeReplayConverter
         return new()
         {
             RegionId = lobby.RegionId, BnetBucketId = lobby.Epoch, BnetRecordId = lobby.Id,
+            S2gsHash = lobby.Hash,
             GameMode = mode, CreatedAt = lobby.CreatedAt.UtcDateTime,
             Duration = lobby.EndedAt is { } end && lobby.ClosedAt is { } close && end >= close
                 ? System.Convert.ToInt32((end - close).TotalSeconds) : 0,

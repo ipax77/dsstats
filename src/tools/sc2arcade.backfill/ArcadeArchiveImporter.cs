@@ -15,20 +15,9 @@ public sealed class ArcadeArchiveImporter(IDbContextFactory<DsstatsContext> fact
     public async Task<ImportBatchResult> ImportAsync(IReadOnlyList<ArcadeReplayDto> batch, bool execute,
         CancellationToken token = default)
     {
-        var distinct = batch.DistinctBy(r => r.GetKey()).ToList();
         await using var context = await factory.CreateDbContextAsync(token);
-        var existing = new HashSet<ArcadeReplayKey>();
-        foreach (var group in distinct.GroupBy(r => new { r.RegionId, r.BnetBucketId }))
-        {
-            var records = group.Select(r => r.BnetRecordId).ToArray();
-            var ids = await context.ArcadeReplays.AsNoTracking()
-                .Where(r => r.RegionId == group.Key.RegionId && r.BnetBucketId == group.Key.BnetBucketId
-                    && records.Contains(r.BnetRecordId))
-                .Select(r => r.BnetRecordId).ToListAsync(token);
-            foreach (var id in ids) existing.Add(new(group.Key.RegionId, group.Key.BnetBucketId, id));
-        }
-        var missing = distinct.Where(r => !existing.Contains(r.GetKey())).ToList();
-        if (!execute || missing.Count == 0) return new(existing.Count, 0, missing.Count, 0);
+        var (existing, missing, missingHashes) = await ArcadeReplayImportBatch.PrepareAsync(context, batch, token);
+        if (!execute || (missing.Count == 0 && missingHashes.Count == 0)) return new(existing, 0, missing.Count, 0);
 
         // A fresh context per batch means rollback cannot leave a poisoned in-memory key cache.
         await using var transaction = await context.Database.BeginTransactionAsync(token);
@@ -75,8 +64,12 @@ public sealed class ArcadeArchiveImporter(IDbContextFactory<DsstatsContext> fact
         await InsertAsync(context, "ArcadeReplayPlayers", ["SlotNumber", "Team", "ArcadeReplayId", "PlayerId"],
             missing.SelectMany(r => r.Players.Select(p => new object?[] { p.SlotNumber, p.Team, replayIds[r.GetKey()],
                 players[new(p.Player.ToonId.Region, p.Player.ToonId.Realm, p.Player.ToonId.Id)].PlayerId })), token);
+        var hashes = missingHashes.Select(h => new object?[] { h.ArcadeReplayId, h.Hash })
+            .Concat(missing.Where(r => r.S2gsHash != null)
+                .Select(r => new object?[] { replayIds[r.GetKey()], Convert.FromHexString(r.S2gsHash!) }));
+        await InsertAsync(context, "ArcadeReplayS2gsHashes", ["ArcadeReplayId", "Hash"], hashes, token);
         await transaction.CommitAsync(token);
-        return new(existing.Count, missing.Count, 0, added.Count);
+        return new(existing, missing.Count, 0, added.Count);
     }
 
     private static async Task InsertAsync(DsstatsContext context, string table, string[] columns,

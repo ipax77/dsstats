@@ -5,6 +5,12 @@ public class ArcadeReplayDto
     public int RegionId { get; set; }
     public long BnetBucketId { get; set; }
     public long BnetRecordId { get; set; }
+    // Older lobbies lack a summary. Bad depot metadata must not discard an otherwise valid replay.
+    public string? S2gsHash
+    {
+        get;
+        set => field = value is { Length: 64 } && value.All(char.IsAsciiHexDigit) ? value.ToLowerInvariant() : null;
+    }
     public GameMode GameMode { get; set; }
     public DateTime CreatedAt { get; set; }
     public int Duration { get; set; }

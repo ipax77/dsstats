@@ -1,78 +1,40 @@
 ﻿using dsstats.db;
 using dsstats.shared;
 using dsstats.shared.Arcade;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace dsstats.dbServices;
 
 public partial class ImportService
 {
-    HashSet<ArcadeReplayKey> existingArcadeReplayKeys = [];
-
-    public void ClearExistingArcadeReplayKeys()
+    public async Task ImportArcadeReplays(List<ArcadeReplayDto> replays, CancellationToken token = default)
     {
-        existingArcadeReplayKeys.Clear();
-    }
-
-    public async Task ImportArcadeReplays(List<ArcadeReplayDto> replays)
-    {
-        Init();
-
-        await using var context = await contextFactory.CreateDbContextAsync();
-
-        if (existingArcadeReplayKeys.Count == 0)
-        {
-            existingArcadeReplayKeys = (await context.ArcadeReplays
-                .Select(s => new ArcadeReplayKey(s.RegionId, s.BnetBucketId, s.BnetRecordId))
-                .ToListAsync()).ToHashSet();
-
-        }
-
-        Dictionary<ToonIdRec, string> players = [];
-        foreach (var player in replays.SelectMany(s => s.Players))
-        {
-            var key = new ToonIdRec(player.Player.ToonId.Region, player.Player.ToonId.Realm, player.Player.ToonId.Id);
-            players[key] = player.Player.Name;
-        }
-
-        await CreatePlayerIds(players);
-
-        List<ArcadeReplay> arcadeReplays = [];
-        HashSet<ArcadeReplayKey> pendingKeys = [];
-        foreach (var replay in replays)
-        {
-            var replayKey = replay.GetKey();
-            if (!existingArcadeReplayKeys.Contains(replayKey) && pendingKeys.Add(replayKey))
-            {
-                arcadeReplays.Add(replay.ToEntity(toonIdPlayerIdDict));
-            }
-        }
-
-        await context.ArcadeReplays.AddRangeAsync(arcadeReplays);
-        await context.SaveChangesAsync();
-        existingArcadeReplayKeys.UnionWith(pendingKeys);
+        await using var context = await contextFactory.CreateDbContextAsync(token);
+        var batch = await ArcadeReplayImportBatch.PrepareAsync(context, replays, token);
+        context.ArcadeReplayS2gsHashes.AddRange(batch.MissingHashes);
+        await InsertArcadeReplays(context, batch.Missing, token);
     }
 
     public async Task ImportArcadeReplaysRaw(List<ArcadeReplayDto> replays)
     {
-        Init();
-
         await using var context = await contextFactory.CreateDbContextAsync();
+        await InsertArcadeReplays(context, replays, CancellationToken.None);
+    }
 
-        Dictionary<ToonIdRec, string> players = [];
-        foreach (var player in replays.SelectMany(s => s.Players))
+    private async Task InsertArcadeReplays(DsstatsContext context, List<ArcadeReplayDto> replays, CancellationToken token)
+    {
+        if (replays.Count > 0)
         {
-            var key = new ToonIdRec(player.Player.ToonId.Region, player.Player.ToonId.Realm, player.Player.ToonId.Id);
-            players[key] = player.Player.Name;
+            Init();
+            Dictionary<ToonIdRec, string> players = [];
+            foreach (var player in replays.SelectMany(s => s.Players))
+            {
+                var toon = player.Player.ToonId;
+                players[new(toon.Region, toon.Realm, toon.Id)] = player.Player.Name;
+            }
+
+            await CreatePlayerIds(players);
+            context.ArcadeReplays.AddRange(replays.Select(r => r.ToEntity(toonIdPlayerIdDict)));
         }
-
-        await CreatePlayerIds(players);
-
-        List<ArcadeReplay> arcadeReplays = replays.Select(s => s.ToEntity(toonIdPlayerIdDict)).ToList();
-
-
-        await context.ArcadeReplays.AddRangeAsync(arcadeReplays);
-        await context.SaveChangesAsync();
+        await context.SaveChangesAsync(token);
     }
 }

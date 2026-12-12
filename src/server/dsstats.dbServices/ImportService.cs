@@ -23,8 +23,7 @@ public interface IImportService
         IReadOnlyDictionary<string, SpawnPlaybackUploadPayload> payloadsByPartName,
         CancellationToken token = default);
     Task ImportArcadeReplaysRaw(List<ArcadeReplayDto> replays);
-    Task ImportArcadeReplays(List<ArcadeReplayDto> replays);
-    void ClearExistingArcadeReplayKeys();
+    Task ImportArcadeReplays(List<ArcadeReplayDto> replays, CancellationToken token = default);
     int GetPlayerId(ToonIdDto toonId);
     string GetPlayerName(ToonIdDto toonId);
     int GetOrCreatePlayerId(string name, int region, int realm, int id);

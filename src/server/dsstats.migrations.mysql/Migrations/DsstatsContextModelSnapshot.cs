@@ -148,6 +148,22 @@ namespace dsstats.migrations.mysql.Migrations
                     b.ToTable("ArcadeReplayRatings");
                 });
 
+            modelBuilder.Entity("dsstats.db.ArcadeReplayS2gsHash", b =>
+                {
+                    b.Property<int>("ArcadeReplayId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("binary(32)")
+                        .IsFixedLength();
+
+                    b.HasKey("ArcadeReplayId");
+
+                    b.ToTable("ArcadeReplayS2gsHashes");
+                });
+
             modelBuilder.Entity("dsstats.db.CombinedReplay", b =>
                 {
                     b.Property<int>("CombinedReplayId")
@@ -1869,6 +1885,15 @@ namespace dsstats.migrations.mysql.Migrations
                     b.Navigation("ArcadeReplay");
                 });
 
+            modelBuilder.Entity("dsstats.db.ArcadeReplayS2gsHash", b =>
+                {
+                    b.HasOne("dsstats.db.ArcadeReplay", null)
+                        .WithOne("S2gsHash")
+                        .HasForeignKey("dsstats.db.ArcadeReplayS2gsHash", "ArcadeReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("dsstats.db.InHouseDeviceLinkCode", b =>
                 {
                     b.HasOne("dsstats.db.InHouseUser", "User")
@@ -2297,6 +2322,8 @@ namespace dsstats.migrations.mysql.Migrations
             modelBuilder.Entity("dsstats.db.ArcadeReplay", b =>
                 {
                     b.Navigation("Players");
+
+                    b.Navigation("S2gsHash");
                 });
 
             modelBuilder.Entity("dsstats.db.InHouseGameSessionSimplified", b =>

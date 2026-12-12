@@ -6,6 +6,7 @@ using dsstats.shared.Interfaces;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.DependencyInjection;
 using System.Data.Common;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -17,6 +18,76 @@ namespace dsstats.tests;
 [TestClass]
 public class ArcadeArchiveImportTests
 {
+    private const string Hash = "d1d7eb51bae26f818089c13c3fd93db6e6167d617ba20ef56d5a52883ecd0bc3";
+
+    [TestMethod]
+    public void MySqlHashMigrationOnlyCreatesOneEmptyTable()
+    {
+        var migration = new migrations.mysql.Migrations.ArcadeReplayS2gsHashes();
+        var table = (CreateTableOperation)migration.UpOperations.Single();
+        Assert.AreEqual("ArcadeReplayS2gsHashes", table.Name);
+        Assert.AreEqual("binary(32)", table.Columns.Single(c => c.Name == "Hash").ColumnType);
+        Assert.AreEqual("ArcadeReplayId", table.PrimaryKey!.Columns.Single());
+        Assert.AreEqual("ArcadeReplays", table.ForeignKeys.Single().PrincipalTable);
+        Assert.AreEqual(table.Name, ((DropTableOperation)migration.DownOperations.Single()).Name);
+    }
+
+    [TestMethod]
+    public async Task LiveImportAfterUpgradeFillsOnlyMissingHashesAndPreservesLegacyRows()
+    {
+        using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        using var services = Build(connection);
+        var factory = services.GetRequiredService<IDbContextFactory<DsstatsContext>>();
+        await using var db = await factory.CreateDbContextAsync();
+        await db.Database.MigrateAsync("20261209000000_SessionRatingMode");
+        var importer = new ImportService(factory, services.GetRequiredService<IServiceScopeFactory>(),
+            Mock.Of<IRatingService>(), NullLogger<ImportService>.Instance);
+        var replay = Replay();
+        await importer.ImportArcadeReplaysRaw([replay]);
+        var original = await db.ArcadeReplays.AsNoTracking().SingleAsync();
+        await db.Database.MigrateAsync();
+        Assert.AreEqual(0, await db.ArcadeReplayS2gsHashes.CountAsync());
+
+        replay.S2gsHash = Hash.ToUpperInvariant();
+        var other = Replay();
+        other.BnetBucketId++;
+        other.S2gsHash = new string('b', 64);
+        await importer.ImportArcadeReplays([Replay(), replay, other, other]);
+        replay.S2gsHash = new string('c', 64);
+        await importer.ImportArcadeReplays([replay, other]);
+
+        var saved = await db.ArcadeReplays.AsNoTracking().Include(r => r.S2gsHash).OrderBy(r => r.BnetBucketId).ToListAsync();
+        Assert.AreEqual(2, saved.Count);
+        Assert.AreEqual(original.ArcadeReplayId, saved[0].ArcadeReplayId);
+        Assert.AreEqual(original.Imported, saved[0].Imported);
+        Assert.AreEqual(Hash, saved[0].ToArcadeDto().S2gsHash);
+        Assert.AreEqual(other.S2gsHash, saved[1].ToArcadeDto().S2gsHash);
+        Assert.AreEqual(12, await db.ArcadeReplayPlayers.CountAsync());
+        await db.ArcadeReplays.Where(r => r.ArcadeReplayId == original.ArcadeReplayId).ExecuteDeleteAsync();
+        Assert.AreEqual(saved[1].ArcadeReplayId, (await db.ArcadeReplayS2gsHashes.SingleAsync()).ArcadeReplayId);
+    }
+
+    [TestMethod]
+    public async Task InvalidHashDoesNotBlockImportOrPreventLaterArchiveEnrichment()
+    {
+        using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        using var services = Build(connection);
+        var factory = services.GetRequiredService<IDbContextFactory<DsstatsContext>>();
+        await using var db = await factory.CreateDbContextAsync();
+        await db.Database.MigrateAsync();
+        var importer = new ArcadeArchiveImporter(factory);
+        var replay = Replay();
+        replay.S2gsHash = new string('z', 64);
+        Assert.AreEqual(1, (await importer.ImportAsync([replay], true)).Inserted);
+        replay.S2gsHash = Hash;
+        await importer.ImportAsync([replay], false);
+        Assert.AreEqual(0, await db.ArcadeReplayS2gsHashes.CountAsync());
+        Assert.AreEqual(0, (await importer.ImportAsync([replay], true)).Inserted);
+        CollectionAssert.AreEqual(Convert.FromHexString(Hash), (await db.ArcadeReplayS2gsHashes.SingleAsync()).Hash);
+    }
+
     [TestMethod]
     public async Task PreviewDoesNotWrite_ExecuteAndResumeDeduplicate()
     {
@@ -28,6 +99,7 @@ public class ArcadeArchiveImportTests
         await context.Database.MigrateAsync();
         var importer = new ArcadeArchiveImporter(factory);
         var replay = Replay();
+        replay.S2gsHash = Hash;
         var preview = await importer.ImportAsync([replay, replay], false);
         Assert.AreEqual(1, preview.Missing);
         Assert.AreEqual(0, await context.Players.CountAsync());
@@ -40,6 +112,7 @@ public class ArcadeArchiveImportTests
         Assert.AreEqual(0, second.Inserted);
         Assert.AreEqual(1, await context.ArcadeReplays.CountAsync());
         Assert.AreEqual(6, await context.ArcadeReplayPlayers.CountAsync());
+        CollectionAssert.AreEqual(Convert.FromHexString(Hash), (await context.ArcadeReplayS2gsHashes.SingleAsync()).Hash);
     }
 
     [TestMethod]
@@ -61,7 +134,7 @@ public class ArcadeArchiveImportTests
     }
 
     [TestMethod]
-    public async Task LiveImporterDoesNotCacheReplayKeysBeforeCommit()
+    public async Task LiveImporterRetriesReplayAndHashAfterFailedSave()
     {
         using var connection = new SqliteConnection("Filename=:memory:");
         await connection.OpenAsync();
@@ -72,10 +145,13 @@ public class ArcadeArchiveImportTests
         await context.Database.MigrateAsync();
         var importer = new ImportService(factory, services.GetRequiredService<IServiceScopeFactory>(),
             Mock.Of<IRatingService>(), NullLogger<ImportService>.Instance);
-        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => importer.ImportArcadeReplays([Replay()]));
+        var replay = Replay();
+        replay.S2gsHash = Hash;
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => importer.ImportArcadeReplays([replay]));
         failure.Fail = false;
-        await importer.ImportArcadeReplays([Replay()]);
+        await importer.ImportArcadeReplays([replay]);
         Assert.AreEqual(1, await context.ArcadeReplays.CountAsync());
+        Assert.AreEqual(1, await context.ArcadeReplayS2gsHashes.CountAsync());
     }
 
     private static ServiceProvider Build(SqliteConnection connection, IInterceptor? failure = null)

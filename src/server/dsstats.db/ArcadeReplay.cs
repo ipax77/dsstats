@@ -17,7 +17,14 @@ public class ArcadeReplay
     public int WinnerTeam { get; set; }
     [Precision(0)]
     public DateTime Imported { get; set; }
+    public ArcadeReplayS2gsHash? S2gsHash { get; set; }
     public ICollection<ArcadeReplayPlayer> Players { get; set; } = [];
+}
+
+public class ArcadeReplayS2gsHash
+{
+    public int ArcadeReplayId { get; set; }
+    public required byte[] Hash { get; init; }
 }
 
 public class ArcadeReplayPlayer

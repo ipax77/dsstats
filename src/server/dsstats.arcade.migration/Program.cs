@@ -101,6 +101,7 @@ while (true)
     {
         batch = await devContext.ArcadeReplays
             .Where(x => x.Imported > imported)
+            .Include(r => r.S2gsHash)
             .Include(r => r.Players)
                 .ThenInclude(p => p.Player)
             .OrderBy(r => r.ArcadeReplayId)

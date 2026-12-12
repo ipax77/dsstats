@@ -55,6 +55,35 @@ The solution is divided into several projects:
     dotnet run
     ```
 
+## Rolling out arcade summary hashes on MySQL
+
+Apply `20261212042606_ArcadeReplayS2gsHashes` before deploying the updated crawler
+or import tools. Review any earlier pending migrations separately. This migration
+creates an empty table with one 32-byte SHA-256 per `ArcadeReplayId` and leaves
+existing replay rows unchanged.
+
+Schedule the migration outside long-running jobs. The foreign key can require
+[metadata locks on related tables](https://dev.mysql.com/doc/refman/8.4/en/create-table-foreign-keys.html).
+When running the reviewed SQL in a dedicated session, consider
+`SET SESSION lock_wait_timeout = 5;` before the migration to bound each
+[metadata lock wait](https://dev.mysql.com/doc/refman/8.4/en/server-system-variables.html#sysvar_lock_wait_timeout).
+On timeout, check the table and migration history before retrying.
+
+The v2 crawler fills missing hashes when it revisits eligible lobbies. Older rows
+outside the crawl window need a source that still has the hash. Legacy v1 data
+alone cannot supply it. To verify a sample after the next crawl, run
+
+```sql
+SELECT h.ArcadeReplayId, a.RegionId, LOWER(HEX(h.Hash)) AS S2gsHash
+FROM ArcadeReplayS2gsHashes AS h
+JOIN ArcadeReplays AS a USING (ArcadeReplayId)
+ORDER BY h.ArcadeReplayId DESC
+LIMIT 10;
+```
+
+For an application rollback, leave the table in place. Reverting the migration
+drops all collected hashes.
+
 ## Contributing
 
 Contributions are welcome! Please feel free to open an issue or submit a pull request.
