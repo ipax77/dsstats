@@ -41,6 +41,7 @@ public class DsstatsContext : DbContext
     public DbSet<ReplayPlayerBuildDetail> ReplayPlayerBuildDetails { get; set; }
     public DbSet<ReplayTeamBuildDetail> ReplayTeamBuildDetails { get; set; }
     public DbSet<ArcadeReplay> ArcadeReplays { get; set; }
+    public DbSet<ArcadeReplayS2gsHash> ArcadeReplayS2gsHashes { get; set; }
     public DbSet<ArcadeReplayPlayer> ArcadeReplayPlayers { get; set; }
     public DbSet<ReplayArcadeMatch> ReplayArcadeMatches { get; set; }
     public DbSet<ReplayArcadeMatchExclusion> ReplayArcadeMatchExclusions { get; set; }
@@ -302,6 +303,15 @@ public class DsstatsContext : DbContext
                 .IsDescending(false, true);
 
             entity.HasIndex(i => new { i.RegionId, i.BnetBucketId, i.BnetRecordId }).IsUnique();
+        });
+
+        modelBuilder.Entity<ArcadeReplayS2gsHash>(entity =>
+        {
+            entity.HasKey(x => x.ArcadeReplayId);
+            entity.Property(x => x.ArcadeReplayId).ValueGeneratedNever();
+            entity.Property(x => x.Hash).HasMaxLength(32).IsFixedLength();
+            entity.HasOne<ArcadeReplay>().WithOne(x => x.S2gsHash)
+                .HasForeignKey<ArcadeReplayS2gsHash>(x => x.ArcadeReplayId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<CombinedReplay>(entity =>

@@ -23,8 +23,9 @@ public class ArcadeProductionCrawlerTests
         winner.AsObject().Remove("result");
         var imports = new Mock<IImportService>();
         var submitted = new List<ArcadeReplayDto>();
-        imports.Setup(s => s.ImportArcadeReplays(It.IsAny<List<ArcadeReplayDto>>()))
-            .Callback<List<ArcadeReplayDto>>(submitted.AddRange).Returns(Task.CompletedTask);
+        imports.Setup(s => s.ImportArcadeReplays(It.IsAny<List<ArcadeReplayDto>>(), It.IsAny<CancellationToken>()))
+            .Callback<List<ArcadeReplayDto>, CancellationToken>((replays, _) => submitted.AddRange(replays))
+            .Returns(Task.CompletedTask);
         using var services = new ServiceCollection().AddSingleton(imports.Object)
             .AddSingleton(Mock.Of<IRatingService>()).BuildServiceProvider();
         var handler = new Handler(req => new(HttpStatusCode.OK)
@@ -42,6 +43,7 @@ public class ArcadeProductionCrawlerTests
         var replay = submitted.Single();
         Assert.AreEqual(new ArcadeReplayKey(1, 1782861089, 20641668), new(replay.RegionId, replay.BnetBucketId, replay.BnetRecordId));
         Assert.AreEqual(GameMode.Standard, replay.GameMode);
+        Assert.AreEqual("d1d7eb51bae26f818089c13c3fd93db6e6167d617ba20ef56d5a52883ecd0bc3", replay.S2gsHash);
         Assert.AreEqual(872, replay.Duration);
         Assert.AreEqual(1, replay.WinnerTeam);
         Assert.AreEqual(6, replay.Players.Count);

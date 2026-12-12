@@ -20,6 +20,7 @@ public class Replay
     [Precision(0)]
     public DateTime Gametime { get; set; }
     public int BaseBuild { get; set; }
+    public long? RandomSeed { get; set; }
     public int Duration { get; set; }
     public int Cannon { get; set; }
     public int Bunker { get; set; }

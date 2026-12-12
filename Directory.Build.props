@@ -2,13 +2,13 @@
   <PropertyGroup>
     <!-- Public versions use 3.<parser-line>.<product-patch>. -->
     <DsstatsVersionMajor>3</DsstatsVersionMajor>
-    <DsstatsParserLine>1</DsstatsParserLine>
+    <DsstatsParserLine>2</DsstatsParserLine>
 
     <DsstatsParserPatch>0</DsstatsParserPatch>
-    <DsstatsMyDsstatsPatch>16</DsstatsMyDsstatsPatch>
-    <DsstatsServicePatch>12</DsstatsServicePatch>
-    <DsstatsMauiPatch>15</DsstatsMauiPatch>
-    <DsstatsServerPatch>18</DsstatsServerPatch>
+    <DsstatsMyDsstatsPatch>0</DsstatsMyDsstatsPatch>
+    <DsstatsServicePatch>0</DsstatsServicePatch>
+    <DsstatsMauiPatch>0</DsstatsMauiPatch>
+    <DsstatsServerPatch>0</DsstatsServerPatch>
 
     <DsstatsVersionBase>$(DsstatsVersionMajor).$(DsstatsParserLine)</DsstatsVersionBase>
     <DsstatsParserVersion>$(DsstatsVersionBase).$(DsstatsParserPatch)</DsstatsParserVersion>

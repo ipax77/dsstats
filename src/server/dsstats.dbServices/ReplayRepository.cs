@@ -38,6 +38,7 @@ public partial class ReplayRepository(
                 Gametime = replayEntity.Gametime,
                 RegionId = replayEntity.RegionId,
                 BaseBuild = replayEntity.BaseBuild,
+                RandomSeed = replayEntity.RandomSeed,
                 Duration = replayEntity.Duration,
                 Cannon = replayEntity.Cannon,
                 Bunker = replayEntity.Bunker,

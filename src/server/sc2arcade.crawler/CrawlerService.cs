@@ -1,4 +1,3 @@
-using dsstats.dbServices;
 using sc2arcade.crawler.V2;
 using dsstats.shared.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
@@ -108,12 +107,7 @@ public partial class CrawlerService : ICrawlerService
             foreach (var region in regions)
                 logger.LogWarning("SC2Arcade crawl finished: region={Region}, map={Map}, stopReason={Reason}, pages={Pages}, lobbies={Lobbies}, submittedForImport={Imports}, winnerTeamErrors={Errors}, requestFailures={Failures}, next={Next}",
                     region.RegionId, region.MapId, region.StopReason ?? "Cancelled", region.Pages, region.Lobbies, region.Imports, region.Errors, region.RequestFailures, region.Next);
-            try
-            {
-                using var scope = serviceProvider.CreateScope();
-                scope.ServiceProvider.GetRequiredService<IImportService>().ClearExistingArcadeReplayKeys();
-            }
-            finally { gate.RunLock.Release(); }
+            gate.RunLock.Release();
         }
     }
 

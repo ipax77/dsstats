@@ -21,7 +21,7 @@ public partial class CrawlerService
         if (replays.Count == 0) return;
         using var scope = serviceProvider.CreateScope();
         var importService = scope.ServiceProvider.GetRequiredService<IImportService>();
-        await importService.ImportArcadeReplays(replays);
+        await importService.ImportArcadeReplays(replays, token);
         crawlInfo.Imports += replays.Count;
     }
 }

@@ -1,5 +1,6 @@
 ﻿using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace dsstats.shared;
 
@@ -13,6 +14,8 @@ public class ReplayDto
     public int RegionId { get; set; }
     public DateTime Gametime { get; set; }
     public int BaseBuild { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? RandomSeed { get; set; }
     public int Duration { get; set; }
     public int Cannon { get; set; }
     public int Bunker { get; set; }

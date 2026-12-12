@@ -32,6 +32,8 @@ public sealed class SpawnPlaybackImportServiceTests
                     sidecar,
                     CompressionLevel.Fastest));
             Assert.IsNotNull(replayImport.SpawnPlayback);
+            Assert.IsNotNull(sc2Replay.Initdata);
+            Assert.AreEqual(sc2Replay.Initdata.LobbyState.RandomSeed, replayImport.Replay.RandomSeed);
 
             var importService = serviceProvider.GetRequiredService<IImportService>();
             await importService.InsertReplayImports([replayImport]);

@@ -39,14 +39,22 @@ We really like people helping us with the project. Nevertheless, take your time 
 
 ## ChangeLog
 
-<details open="open"><summary>mydsstats v3.1.16 · MAUI v3.1.15 · Server v3.1.18</summary>
+<details open="open"><summary>v3.2.0</summary>
+
+>- Added weapon stats, bonus damage, abilities, and upgrades for 48 Protoss, Terran, and Zerg units in Standard mode.
+>- Newly decoded replays now include the game's random seed when available. Uploading the same replay again can fill in a missing seed without changing the replay hash.
+>- The server now stores game summary (`.s2gs`) hashes from SC2 Arcade when available.
+
+</details>
+
+<details><summary>mydsstats v3.1.16 · MAUI v3.1.15 · Server v3.1.18</summary>
 
 >- Fix middle chart initialization
 >- Improve session progress layout
 
 </details>
 
-<details open="open"><summary>mydsstats v3.1.15 · MAUI v3.1.14 · Server v3.1.17</summary>
+<details><summary>mydsstats v3.1.15 · MAUI v3.1.14 · Server v3.1.17</summary>
 
 >- Session Progress in mydsstats and MAUI starts on **Default**, including after an upgrade. It uses each replay’s ladder when available, falls back to **ALL**, and remembers an explicit **ALL** selection. Replay gains and profile ratings show which ladder was used.
 >- Both clients show Latest Replay inline on Home. The team tables stay side by side when space allows, with Session Progress moving below them on narrower windows.

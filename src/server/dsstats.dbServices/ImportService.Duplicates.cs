@@ -17,10 +17,11 @@ public partial class ImportService
             .Select(g =>
             {
                 var keeper = g.OrderByDescending(r => r.Duration).First();
-                // Merge IsUploader info from all duplicates in this batch
+                // Collect optional metadata even when the longest recording came from an older client.
                 foreach (var duplicate in g.Where(x => x != keeper))
                 {
                     SetUploaders(keeper, duplicate);
+                    keeper.RandomSeed ??= duplicate.RandomSeed;
                 }
                 return keeper;
             })
@@ -52,6 +53,7 @@ public partial class ImportService
                     }
 
                     SetUploaders(replay, dbReplay);
+                    replay.RandomSeed = dbReplay.RandomSeed ?? replay.RandomSeed;
                     await DeleteReplay(dbReplay.ReplayHash, context);
                     result.ReplaysToImport.Add(replay);
                     if (sidecarToSave is not null)
@@ -63,6 +65,7 @@ public partial class ImportService
                 else
                 {
                     SetUploaders(dbReplay, replay);
+                    dbReplay.RandomSeed ??= replay.RandomSeed;
                     if (incomingSidecar is not null && !dbReplayHashesWithSidecars.Contains(dbReplay.ReplayHash))
                     {
                         result.SidecarsToSave.Add(new(null, dbReplay.ReplayId, incomingSidecar, ReplaceExisting: false));

@@ -148,6 +148,22 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.ToTable("ArcadeReplayRatings");
                 });
 
+            modelBuilder.Entity("dsstats.db.ArcadeReplayS2gsHash", b =>
+                {
+                    b.Property<int>("ArcadeReplayId")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("bytea")
+                        .IsFixedLength();
+
+                    b.HasKey("ArcadeReplayId");
+
+                    b.ToTable("ArcadeReplayS2gsHashes");
+                });
+
             modelBuilder.Entity("dsstats.db.CombinedReplay", b =>
                 {
                     b.Property<int>("CombinedReplayId")
@@ -732,6 +748,9 @@ namespace dsstats.migrations.postgresql.Migrations
 
                     b.Property<int>("RegionId")
                         .HasColumnType("integer");
+
+                    b.Property<long?>("RandomSeed")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("ReplayHash")
                         .IsRequired()
@@ -1730,6 +1749,15 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.Navigation("ArcadeReplay");
                 });
 
+            modelBuilder.Entity("dsstats.db.ArcadeReplayS2gsHash", b =>
+                {
+                    b.HasOne("dsstats.db.ArcadeReplay", null)
+                        .WithOne("S2gsHash")
+                        .HasForeignKey("dsstats.db.ArcadeReplayS2gsHash", "ArcadeReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("dsstats.db.InHouseDeviceLinkCode", b =>
                 {
                     b.HasOne("dsstats.db.InHouseUser", "User")
@@ -2147,6 +2175,8 @@ namespace dsstats.migrations.postgresql.Migrations
             modelBuilder.Entity("dsstats.db.ArcadeReplay", b =>
                 {
                     b.Navigation("Players");
+
+                    b.Navigation("S2gsHash");
                 });
 
             modelBuilder.Entity("dsstats.db.InHouseGameSessionSimplified", b =>

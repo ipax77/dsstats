@@ -23,8 +23,7 @@ public interface IImportService
         IReadOnlyDictionary<string, SpawnPlaybackUploadPayload> payloadsByPartName,
         CancellationToken token = default);
     Task ImportArcadeReplaysRaw(List<ArcadeReplayDto> replays);
-    Task ImportArcadeReplays(List<ArcadeReplayDto> replays);
-    void ClearExistingArcadeReplayKeys();
+    Task ImportArcadeReplays(List<ArcadeReplayDto> replays, CancellationToken token = default);
     int GetPlayerId(ToonIdDto toonId);
     string GetPlayerName(ToonIdDto toonId);
     int GetOrCreatePlayerId(string name, int region, int realm, int id);
@@ -338,11 +337,12 @@ public partial class ImportService(
 
         var duplicateResult = await HandleDuplicates(dbReplays, context, sidecarsByReplayHash);
 
+        // A duplicate-only batch can still supply missing seeds or uploader information.
+        await context.Replays.AddRangeAsync(duplicateResult.ReplaysToImport);
+        await context.SaveChangesAsync();
+
         if (duplicateResult.ReplaysToImport.Count > 0)
         {
-            await context.Replays.AddRangeAsync(duplicateResult.ReplaysToImport);
-            await context.SaveChangesAsync();
-
             var fromDate = DateTime.UtcNow.AddHours(-3);
             var replayCalcDtos = duplicateResult.ReplaysToImport
                 .Where(x => x.Gametime > fromDate)
