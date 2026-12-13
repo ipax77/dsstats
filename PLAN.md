@@ -20,6 +20,51 @@ contained no seeds. Verify the nested match in the **lobby** response used by
 the crawler when the fields appear. The standalone match endpoint is useful
 for comparison.
 
+## Duration check, 13 December 2026
+
+**Use the raw seconds as supporting evidence for matching.** All 16 local
+replay and S2GS pairs had matching seeds and speed code `Fasr`. The three
+public lobby responses checked below still omitted `durationSeconds`, so
+this comparison uses the S2GS `m_simulationTime` field identified by Talv.
+Verify that the API returns the same integer after rollout.
+
+| Sample | Games | Median absolute difference from dsstats | Within 30 seconds |
+| --- | ---: | ---: | ---: |
+| US/EU Standard and Commanders | 7 | 15 s | 6 |
+| EU Brawl Commanders | 6 | 13.5 s | 6 |
+| EU Direct Strike TE | 3 | 11 s | 2 |
+| All pairs | 16 | 13.5 s | 14 |
+
+Dividing by 1.4 increased the median absolute difference to 235 seconds.
+The [replay parser](src/common/dsstats.parser/DirectStrike/Sc2DirectStrikeParser.cs)
+uses objective destruction when available, otherwise the longest player
+duration. The [crawler](src/server/sc2arcade.crawler/ArcadeReplayConverter.cs)
+uses rounded elapsed seconds from lobby close to match end. Three paired
+games had public lobby timestamps available for a direct comparison.
+
+| Lobby | Replay seconds | Summary seconds | Lobby estimate in seconds |
+| --- | ---: | ---: | ---: |
+| [EU 11854694](https://sc2arcade.com/lobby/2/1786081564/11854694) | 623 | 630 | 649 |
+| [EU 11856117](https://sc2arcade.com/lobby/2/1786081564/11856117) | 985 | 1,014 | 1,050 |
+| [US 21168730](https://sc2arcade.com/lobby/1/1782861089/21168730) | 1,304 | 1,309 | 1,313 |
+
+One Commanders game lasted 1,891 seconds in dsstats and 2,133 seconds in
+the summary. The summary end was 267.5 seconds after replay `Gametime`.
+Comparing estimated starts (`endedAt - durationSeconds` versus
+`Gametime - replay.Duration`) reduced that gap to 25.5 seconds. Across
+the 13 non-TE pairs, the largest estimated start difference was 44 seconds.
+This sample includes only one Commanders game and no Heroic Commanders games.
+
+- [ ] Store the optional raw summary duration separately from `Duration`,
+  including on repeat imports. Keep the existing estimate for legacy rows.
+- [ ] Compare estimated starts and duration differences as tie-breakers for
+  repeated rosters. Measure both on a larger sample of seed-confirmed pairs.
+  A duration discrepancy alone should never rule out a match.
+- [ ] Keep rating eligibility unchanged while measuring how many games cross
+  the [MySQL combined replay cutoff](src/server/dsstats.migrations.mysql/Migrations/20250827151815_CombinedReplays.cs)
+  of more than 300 seconds. Every sampled game exceeded five minutes.
+  Check late updates separately because the procedure uses `INSERT IGNORE`.
+
 ## 1. Capture the seed and match end time
 
 - [ ] Extend `sc2arcade.crawler/V2Lobby.cs` to read `match.match.randomSeed`.
@@ -98,9 +143,6 @@ matching. Keep the current full region/realm/profile-ID roster check and
 
 ## Follow-up work
 
-- Confirm game-speed availability with Talv before using `durationSeconds`
-  for ratings. It measures simulation time. The crawler currently estimates
-  elapsed time from lobby close to match end.
 - Evaluate `lobbyMode` separately from the Direct Strike variant. Check whether
   summary-provided player results improve winner coverage under existing rules.
 - Keep S2GS hashes for optional Sc2Depot.NET analysis. Depot retention is
