@@ -6,6 +6,11 @@ public sealed record PlayerInfo(int PlayerId, string Name);
 public sealed record ReplayMatchDto
 {
     public int ReplayId { get; init; }
+    public long? RandomSeed { get; init; }
+    public DateTime? EndedAt { get; init; }
+    public int? DurationSeconds { get; init; }
+    public int RegionId { get; init; }
+    public bool TE { get; init; }
     public DateTime Gametime { get; init; }
     public GameMode GameMode { get; init; }
     public int Duration { get; init; }

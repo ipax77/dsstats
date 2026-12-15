@@ -83,34 +83,57 @@ FROM Replays ORDER BY ReplayId DESC LIMIT 10;
 For an application rollback, leave the column in place. Downgrading the
 schema discards collected seeds.
 
-## Rolling out arcade summary hashes on MySQL
+## Arcade summaries and seed matching
 
-Apply `20261212042606_ArcadeReplayS2gsHashes` before deploying the updated crawler
-or import tools. Review any earlier pending migrations separately. This migration
-creates an empty table with one 32-byte SHA-256 per `ArcadeReplayId` and leaves
-existing replay rows unchanged.
+The migration `20261215091000_ArcadeReplaySummaries` renames
+`ArcadeReplayS2gsHashes` in place and preserves each ID, hash and relationship.
+It adds nullable `RandomSeed`, `DurationSeconds`, `EndedAt` (UTC) and
+`LobbyMode`. It leaves existing `ArcadeReplays` rows, duration estimates,
+links and rating eligibility unchanged.
 
-Schedule the migration outside long-running jobs. The foreign key can require
-[metadata locks on related tables](https://dev.mysql.com/doc/refman/8.4/en/create-table-foreign-keys.html).
-When running the reviewed SQL in a dedicated session, consider
-`SET SESSION lock_wait_timeout = 5;` before the migration to bound each
-[metadata lock wait](https://dev.mysql.com/doc/refman/8.4/en/server-system-variables.html#sysvar_lock_wait_timeout).
-On timeout, check the table and migration history before retrying.
+### Deployment order
 
-The v2 crawler fills missing hashes when it revisits eligible lobbies. Older rows
-outside the crawl window need a source that still has the hash. Legacy v1 data
-alone cannot supply it. To verify a sample after the next crawl, run
+1. Pause archive imports. Back up the database and review any pending
+   migrations, including the original hash table and uploaded replay seed.
+   Allow long-running jobs to finish before acquiring metadata locks.
+2. Apply the [server migration bundle](../../DEPLOY.md#ef-migration-and-downgrade-policy)
+   with the API stopped. If a MySQL DDL step fails, inspect the table name,
+   columns and migration history before retrying.
+3. Start the matching API release and resume imports with its updated tools.
+   Leave `dsstats:UseArcadeSeeds` at its default of `false` during collection.
+   The v2 crawler fills missing fields on revisits. A v1 archive alone cannot
+   supply summary data. No S2GS download is needed.
+4. Check coverage by region and run the [read-only comparison](../tools/sc2arcade.backfill/README.md#compare-replay-matching).
+   Review disagreements and ambiguous matches before opting in with
+   `dsstats:UseArcadeSeeds=true` and restarting the API. Apply the same
+   setting to any backfill configuration used for finalization.
+
+The crawl log reports eligible and seeded observations. Enable Information
+logging for `dsstats.dbServices.ImportService` for late seed counts and new
+versus late durations crossing the 300-second threshold. These counts describe
+observations during import. To check stored coverage over a recent period, run
 
 ```sql
-SELECT h.ArcadeReplayId, a.RegionId, LOWER(HEX(h.Hash)) AS S2gsHash
-FROM ArcadeReplayS2gsHashes AS h
-JOIN ArcadeReplays AS a USING (ArcadeReplayId)
-ORDER BY h.ArcadeReplayId DESC
-LIMIT 10;
+SELECT a.RegionId, COUNT(*) AS Replays, COUNT(s.Hash) AS Summaries,
+       COUNT(s.RandomSeed) AS Seeded, COUNT(s.DurationSeconds) AS Durations,
+       SUM(CASE WHEN (s.DurationSeconds > 300) <> (a.Duration > 300)
+                THEN 1 ELSE 0 END) AS CutoffCrossings
+FROM ArcadeReplays AS a
+LEFT JOIN ArcadeReplaySummaries AS s USING (ArcadeReplayId)
+WHERE a.CreatedAt >= UTC_TIMESTAMP() - INTERVAL 5 DAY
+GROUP BY a.RegionId;
 ```
 
-For an application rollback, leave the table in place. Reverting the migration
-drops all collected hashes.
+With seed matching enabled, late seeds trigger a bounded recheck. Existing
+links are preserved and contradictions logged. Use explicit historical
+recovery to consider older unlinked games after enabling the switch.
+Daily rating jobs keep their incremental scope.
+
+To stop making new seed-based decisions, disable the switch. This leaves
+existing links intact. A binary rollback across the table rename also
+requires restoring the old schema. Pause writers and preserve a backup of
+the summaries first. Downgrading to `20261212060500_ReplayRandomSeed`
+renames the table back and discards the four new fields.
 
 ## Contributing
 

@@ -71,7 +71,9 @@ public partial class CrawlerService : ICrawlerService
                             var lobbies = new List<Lobby>();
                             foreach (var row in rows.EnumerateArray())
                             {
-                                var lobby = Lobby.Parse(row, gate.Clock.GetUtcNow());
+                                var lobby = Lobby.Parse(row, gate.Clock.GetUtcNow(), field =>
+                                    logger.LogWarning("Invalid SC2Arcade {Field} in lobby {Region}/{Epoch}/{Id}",
+                                        field, region.RegionId, row.GetProperty("epoch"), row.GetProperty("id")));
                                 if (lobby.RegionId != region.RegionId || row.GetProperty("map").GetProperty("id").GetInt32() != region.MapId)
                                     throw new InvalidDataException("Unexpected lobby region or map.");
                                 if (lobby.CreatedAt > previousCreatedAt)
@@ -105,8 +107,8 @@ public partial class CrawlerService : ICrawlerService
         finally
         {
             foreach (var region in regions)
-                logger.LogWarning("SC2Arcade crawl finished: region={Region}, map={Map}, stopReason={Reason}, pages={Pages}, lobbies={Lobbies}, submittedForImport={Imports}, winnerTeamErrors={Errors}, requestFailures={Failures}, next={Next}",
-                    region.RegionId, region.MapId, region.StopReason ?? "Cancelled", region.Pages, region.Lobbies, region.Imports, region.Errors, region.RequestFailures, region.Next);
+                logger.LogWarning("SC2Arcade crawl finished: region={Region}, map={Map}, stopReason={Reason}, pages={Pages}, lobbies={Lobbies}, submittedForImport={Imports}, seeded={Seeded}, winnerTeamErrors={Errors}, requestFailures={Failures}, next={Next}",
+                    region.RegionId, region.MapId, region.StopReason ?? "Cancelled", region.Pages, region.Lobbies, region.Imports, region.Seeded, region.Errors, region.RequestFailures, region.Next);
             gate.RunLock.Release();
         }
     }
@@ -120,6 +122,7 @@ public partial class CrawlerService : ICrawlerService
 internal record CrawlInfo(int RegionId, int MapId)
 {
     public int Imports { get; set; }
+    public int Seeded { get; set; }
     public int Errors { get; set; }
     public string? Next { get; set; }
     public bool Done { get; set; }

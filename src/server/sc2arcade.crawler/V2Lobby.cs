@@ -9,6 +9,9 @@ public sealed record Lobby(
     string Status, string Variant, DateTimeOffset? ClosedAt, string State, string? Reason,
     string? Hash, DateTimeOffset? EndedAt, List<Participant> Players, List<RosterSlot> Roster)
 {
+    public long? RandomSeed { get; init; }
+    public int? DurationSeconds { get; init; }
+    public string? LobbyMode { get; init; }
     public bool HasRoster { get; init; } = true;
     public string Key => $"{RegionId}/{Epoch}/{Id}";
     public int Results => Players.Count(p => p.Result != null);
@@ -23,21 +26,45 @@ public sealed record Lobby(
             return winners.Select(p => p.Team).Distinct().Count() == 1 ? "Determined" : "ConflictingWinners";
         }
     }
-    // v2 match teams are zero-based. Do not mix them with the lobby roster's team numbers.
+    // Both 0/1 and 1/2 occur in v2. Resolve a winner by handle against the roster.
     public int? WinningTeam => WinnerState == "Determined" ? Players.First(p => p.Result == "win").Team : null;
     public string? TeamResult(Participant player) => WinningTeam is not { } winner || player.Team == null
         ? null : player.Team == winner ? "win" : "loss";
 
-    public static Lobby Parse(JsonElement row, DateTimeOffset observedAt)
+    public static Lobby Parse(JsonElement row, DateTimeOffset observedAt, Action<string>? reportInvalid = null)
     {
         var matchInfo = row.GetProperty("match");
         var players = new List<Participant>();
         string? hash = null;
         DateTimeOffset? endedAt = null;
+        long? seed = null;
+        int? duration = null;
+        string? mode = null;
         if (matchInfo.TryGetProperty("match", out var match) && match.ValueKind == JsonValueKind.Object)
         {
+            if (match.TryGetProperty("map", out var map) && map.ValueKind == JsonValueKind.Object
+                && row.TryGetProperty("map", out var lobbyMap) && lobbyMap.ValueKind == JsonValueKind.Object
+                && (Number(map, "id") != Number(lobbyMap, "id")
+                    || (Number(map, "regionId") is { } region && region != Number(row, "regionId"))))
+                throw new InvalidDataException("Match and lobby maps disagree.");
             hash = Text(match, "hash");
             endedAt = Time(match, "endedAt");
+            if (match.TryGetProperty("randomSeed", out var value) && value.ValueKind != JsonValueKind.Null)
+            {
+                if (value.ValueKind == JsonValueKind.Number && value.TryGetUInt32(out var number)) seed = number;
+                else reportInvalid?.Invoke("randomSeed");
+            }
+            if (match.TryGetProperty("durationSeconds", out value) && value.ValueKind != JsonValueKind.Null)
+            {
+                if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var seconds) && seconds >= 0)
+                    duration = seconds;
+                else reportInvalid?.Invoke("durationSeconds");
+            }
+            if (match.TryGetProperty("lobbyMode", out value) && value.ValueKind != JsonValueKind.Null)
+            {
+                mode = value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+                if (mode == null) reportInvalid?.Invoke("lobbyMode");
+            }
             foreach (var p in match.GetProperty("players").EnumerateArray())
                 players.Add(new(p.GetProperty("player").GetProperty("handle").GetString()!, Number(p, "team"), Text(p, "race"), Text(p, "result")));
         }
@@ -56,7 +83,10 @@ public sealed record Lobby(
             row.GetProperty("createdAt").GetDateTimeOffset(), observedAt, row.GetProperty("status").GetString()!,
             row.TryGetProperty("variant", out var variant) && variant.ValueKind == JsonValueKind.Object ? Text(variant, "name") ?? "unknown" : "unknown",
             Time(row, "closedAt"), state, Text(matchInfo, "reason"), hash, endedAt,
-            players.OrderBy(p => p.Handle, StringComparer.Ordinal).ToList(), roster.OrderBy(s => s.Slot).ToList()) { HasRoster = hasRoster };
+            players.OrderBy(p => p.Handle, StringComparer.Ordinal).ToList(), roster.OrderBy(s => s.Slot).ToList())
+        {
+            HasRoster = hasRoster, RandomSeed = seed, DurationSeconds = duration, LobbyMode = mode
+        };
     }
 
     private static string? Text(JsonElement value, string name) => value.TryGetProperty(name, out var item) && item.ValueKind != JsonValueKind.Null ? item.GetString() : null;

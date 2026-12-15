@@ -267,7 +267,14 @@ public static class ArcadeReplayDtoMapper
             RegionId = replay.RegionId,
             BnetBucketId = replay.BnetBucketId,
             BnetRecordId = replay.BnetRecordId,
-            S2gsHash = replay.S2gsHash is { } hash ? new() { Hash = Convert.FromHexString(hash) } : null,
+            Summary = replay.S2gsHash is { } hash ? new()
+            {
+                Hash = Convert.FromHexString(hash),
+                RandomSeed = replay.RandomSeed,
+                DurationSeconds = replay.DurationSeconds,
+                EndedAt = replay.EndedAt,
+                LobbyMode = replay.LobbyMode
+            } : null,
             GameMode = replay.GameMode,
             CreatedAt = replay.CreatedAt,
             Duration = replay.Duration,
@@ -302,7 +309,11 @@ public static class ArcadeReplayDtoMapper
             RegionId = replay.RegionId,
             BnetBucketId = replay.BnetBucketId,
             BnetRecordId = replay.BnetRecordId,
-            S2gsHash = replay.S2gsHash is { } summary ? Convert.ToHexStringLower(summary.Hash) : null,
+            S2gsHash = replay.Summary is { } summary ? Convert.ToHexStringLower(summary.Hash) : null,
+            RandomSeed = replay.Summary?.RandomSeed,
+            DurationSeconds = replay.Summary?.DurationSeconds,
+            EndedAt = replay.Summary?.EndedAt is { } end ? DateTime.SpecifyKind(end, DateTimeKind.Utc) : null,
+            LobbyMode = replay.Summary?.LobbyMode,
             GameMode = replay.GameMode,
             CreatedAt = replay.CreatedAt,
             Duration = replay.Duration,

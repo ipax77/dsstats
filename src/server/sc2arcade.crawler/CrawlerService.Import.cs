@@ -15,7 +15,11 @@ public partial class CrawlerService
         {
             token.ThrowIfCancellationRequested();
             var replay = ArcadeReplayConverter.Convert(lobby);
-            if (replay != null) replays.Add(replay);
+            if (replay != null)
+            {
+                replays.Add(replay);
+                if (replay.RandomSeed.HasValue) crawlInfo.Seeded++;
+            }
             else if (lobby.HasWinner && lobby.WinningTeam == null) crawlInfo.Errors++;
         }
         if (replays.Count == 0) return;

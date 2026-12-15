@@ -1,6 +1,8 @@
 ﻿namespace dsstats.shared.Arcade;
 
-public class ArcadeReplayDto
+public enum ArcadeLobbyMode { Unknown, Public, Private, Matchmade }
+
+public record ArcadeReplayDto
 {
     public int RegionId { get; set; }
     public long BnetBucketId { get; set; }
@@ -11,6 +13,10 @@ public class ArcadeReplayDto
         get;
         set => field = value is { Length: 64 } && value.All(char.IsAsciiHexDigit) ? value.ToLowerInvariant() : null;
     }
+    public long? RandomSeed { get; set; }
+    public int? DurationSeconds { get; set; }
+    public DateTime? EndedAt { get; set; }
+    public ArcadeLobbyMode? LobbyMode { get; set; }
     public GameMode GameMode { get; set; }
     public DateTime CreatedAt { get; set; }
     public int Duration { get; set; }

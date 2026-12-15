@@ -12,18 +12,23 @@ namespace dsstats.tests;
 public partial class ArcadeMatchDb
 {
     [TestMethod]
-    [DataRow(0)]
-    [DataRow(1)]
-    [DataRow(2)]
-    public async Task Matching_RespectsPersistentExclusions(int entryPoint)
+    [DataRow(0, false)]
+    [DataRow(1, false)]
+    [DataRow(2, false)]
+    [DataRow(0, true)]
+    [DataRow(1, true)]
+    [DataRow(2, true)]
+    public async Task Matching_RespectsPersistentExclusions(int entryPoint, bool seeded)
     {
         using var services = BuildServiceProvider(out var connection);
         using var connectionLifetime = connection;
         var importer = services.GetRequiredService<IImportService>();
         var matcher = services.GetRequiredService<IRatingService>();
         var replay = CreateReplay(1);
+        if (seeded) replay.RandomSeed = 42;
         await importer.InsertReplays([replay]);
-        await importer.ImportArcadeReplays([CreateArcadeReplay(1, replay.Gametime)]);
+        var arcade = seeded ? Seeded(1, replay.Gametime, null) : CreateArcadeReplay(1, replay.Gametime);
+        await importer.ImportArcadeReplays([arcade]);
         var factory = services.GetRequiredService<IDbContextFactory<DsstatsContext>>();
         await using (var db = await factory.CreateDbContextAsync())
         {
@@ -34,6 +39,7 @@ public partial class ArcadeMatchDb
             });
             await db.SaveChangesAsync();
         }
+        if (seeded) await importer.ImportArcadeReplays([arcade with { RandomSeed = 42 }]);
         if (entryPoint == 0) await matcher.FindSc2ArcadeMatches();
         else if (entryPoint == 1) await matcher.MatchNewDsstatsReplays(DateTime.MinValue);
         else await matcher.MatchWithNewArcadeReplays(DateTime.MinValue);

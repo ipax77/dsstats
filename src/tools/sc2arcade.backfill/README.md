@@ -77,6 +77,24 @@ teams (counted separately). It does not imply a new production row or rating eli
 The complete cutoff-crossing page is retained. The import command filters dates and
 deduplicates against production. Crawl/status do not perform importing, matching, or rating changes.
 
+## Compare replay matching
+
+Run this read-only check on a migrated MySQL database with a configuration
+containing `dsstats:ConnectionString`. It does not open or modify an archive.
+
+```text
+dotnet run --project src/tools/sc2arcade.backfill -- compare --config config.json --from 2026-12-09 --until 2026-12-15
+```
+
+Use UTC dates spanning at most seven days. The end date is exclusive.
+The command simulates both policies over the same uploads, including existing
+links within the sample. It excludes withheld uploads and reserves Arcade
+games linked outside the sample. The region totals go to stderr. The JSON
+on stdout includes existing, legacy and proposed Arcade IDs, unresolved
+collisions, seed agreement and possible changes to the five-minute cutoff.
+Time differences are in seconds, with the replay value subtracted from the
+Arcade value. A null difference means a required field is missing.
+
 ## Import a completed archive
 
 The configuration file must contain `dsstats:ConnectionString` for the intended target.
@@ -89,8 +107,8 @@ dotnet run --project src/tools/sc2arcade.backfill -- import --archive artifacts/
 ```
 
 Without `--execute`, import is a read-only comparison of archived replay keys with the
-target database. Preview counts distinguish existing from missing eligible replays.
-The archive is fully validated first and locked against concurrent collection/import.
+target database. Preview reports existing and missing eligible replays and counts
+summary inserts and updates. Only execution takes the archive writer lock.
 
 Execution imports at most 500 eligible replays per transaction, creating only missing
 players and preserving existing player names. Players and replay rows commit together.
@@ -101,8 +119,11 @@ rerunning rechecks the database rather than trusting stale in-memory keys. No sc
 migrations, deletes, or updates to existing replays are performed.
 
 An import receipt in `imports/<target hash>/session.json` preserves the original import
-start across retries. Keep this receipt and use the same target configuration on resume.
-`--finalize` re-matches newly imported arcade replays with dsstats replays and calls the
+start and pending seed updates across retries. Keep this receipt and use the same
+target configuration on resume. The importer can fill missing summary fields when
+supplied, and leaves historical v1 rows without hashes intact.
+`--finalize` rechecks delayed seeds when `dsstats:UseArcadeSeeds` is enabled,
+matches newly imported Arcade games with dsstats replays and calls the
 existing `BatchImportCombinedReplays` procedure. Both steps can be rerun after failure.
 It does **not** perform the full historical rating rebuild: run the production server's
 full rating job, or let the next nightly job do it. Hourly incremental rating updates

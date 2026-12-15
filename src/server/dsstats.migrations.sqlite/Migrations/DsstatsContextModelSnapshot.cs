@@ -137,10 +137,16 @@ namespace dsstats.migrations.sqlite.Migrations
                     b.ToTable("ArcadeReplayRatings");
                 });
 
-            modelBuilder.Entity("dsstats.db.ArcadeReplayS2gsHash", b =>
+            modelBuilder.Entity("dsstats.db.ArcadeReplaySummary", b =>
                 {
                     b.Property<int>("ArcadeReplayId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<int?>("DurationSeconds")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<byte[]>("Hash")
                         .IsRequired()
@@ -148,9 +154,16 @@ namespace dsstats.migrations.sqlite.Migrations
                         .HasColumnType("BLOB")
                         .IsFixedLength();
 
-                    b.HasKey("ArcadeReplayId");
+                    b.Property<int?>("LobbyMode")
+                        .HasColumnType("INTEGER");
 
-                    b.ToTable("ArcadeReplayS2gsHashes");
+                    b.Property<long?>("RandomSeed")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ArcadeReplayId")
+                        .HasName("PK_ArcadeReplayS2gsHashes");
+
+                    b.ToTable("ArcadeReplaySummaries");
                 });
 
             modelBuilder.Entity("dsstats.db.CombinedReplay", b =>
@@ -1805,13 +1818,14 @@ namespace dsstats.migrations.sqlite.Migrations
                     b.Navigation("ArcadeReplay");
                 });
 
-            modelBuilder.Entity("dsstats.db.ArcadeReplayS2gsHash", b =>
+            modelBuilder.Entity("dsstats.db.ArcadeReplaySummary", b =>
                 {
                     b.HasOne("dsstats.db.ArcadeReplay", null)
-                        .WithOne("S2gsHash")
-                        .HasForeignKey("dsstats.db.ArcadeReplayS2gsHash", "ArcadeReplayId")
+                        .WithOne("Summary")
+                        .HasForeignKey("dsstats.db.ArcadeReplaySummary", "ArcadeReplayId")
                         .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .IsRequired()
+                        .HasConstraintName("FK_ArcadeReplayS2gsHashes_ArcadeReplays_ArcadeReplayId");
                 });
 
             modelBuilder.Entity("dsstats.db.InHouseDeviceLinkCode", b =>
@@ -2243,7 +2257,7 @@ namespace dsstats.migrations.sqlite.Migrations
                 {
                     b.Navigation("Players");
 
-                    b.Navigation("S2gsHash");
+                    b.Navigation("Summary");
                 });
 
             modelBuilder.Entity("dsstats.db.InHouseGameSessionSimplified", b =>

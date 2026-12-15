@@ -1,7 +1,9 @@
 # SC2Arcade v2 replay matching
 
-**Status** — Verified on the live US and EU lobby endpoints on 15 December
-2026. Collection and matching changes in dsstats are still proposed.
+**Status** — Implemented and tested locally on 15 December 2026.
+Seed-based decisions are opt-in through `dsstats:UseArcadeSeeds` and default
+to off. [Production deployment](src/server/README.md#arcade-summaries-and-seed-matching)
+is pending.
 
 ## Goal
 
@@ -78,13 +80,46 @@ Comparing estimated starts (`endedAt - durationSeconds` versus
 the 13 non-TE pairs, the largest estimated start difference was 44 seconds.
 This sample includes only one Commanders game and no Heroic Commanders games.
 
-- [ ] Compare estimated starts and duration differences as tie-breakers for
+- [x] Compare estimated starts and duration differences as tie-breakers for
   repeated rosters. Measure both on a larger sample of seed-confirmed pairs.
   A duration discrepancy alone should never rule out a match.
-- [ ] Keep rating eligibility unchanged while measuring how many games cross
+- [x] Keep rating eligibility unchanged while measuring how many games cross
   the [MySQL combined replay cutoff](src/server/dsstats.migrations.mysql/Migrations/20250827151815_CombinedReplays.cs)
   of more than 300 seconds. All 16 paired games exceeded five minutes.
   Check late updates separately because the procedure uses `INSERT IGNORE`.
+
+## Local comparison, 15 December 2026
+
+Compared 30 local recordings from 9–14 December with 27 public Direct Strike
+lobbies in an isolated SQLite database. The sample covers two player
+histories. Eight matches had live API seeds and durations. For 11 earlier
+matches the comparison used locally cached S2GS files verified by SHA-256
+against the API hash. All 19 seeds and full rosters agreed with the replays.
+
+| Region | Recordings | Pairs with matching seeds | Legacy links | Proposed links | Seed-confirmed links | Disagreements |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| US | 3 | 2 | 1 | 1 | 1 | 0 |
+| EU | 27 | 17 | 10 | 10 | 8 | 0 |
+
+The timing sample includes Brawl games and games without winner evidence.
+The matching comparison uses only eligible lobbies. Two links relied on
+fallback scoring. The sample exposed both 0/1 (older fixture) and 1/2
+(current API) match team numbering. Resolving winners by full handle against
+the roster recovered four EU games with team 2 wins.
+
+The parser takes `Gametime` from replay details (`DateTimeUTC`), which
+approximates the end of the recording. Across the 19 pairs the median
+absolute differences were 19.3 seconds for end time, 7.5 seconds for
+estimated start and 14 seconds for duration. None crossed the 300-second
+cutoff. In [EU 13011578](https://sc2arcade.com/lobby/2/1786081564/13011578)
+the API end was 1,698.5 seconds later despite a five-second duration
+difference. Keep the 12-hour candidate window. This sample offers little
+evidence about collisions, so those cases are also tested with repeated
+rosters in SQLite.
+
+The [comparison command](src/tools/sc2arcade.backfill/README.md#compare-replay-matching)
+can repeat the analysis on a migrated database using stored summaries.
+Review a broader sample before enabling new decisions in production.
 
 ## 1. Extend the existing summary table
 
@@ -102,17 +137,17 @@ existing duration estimate unchanged. Ratings continue to use that estimate.
 | `EndedAt` | `DateTime?` | UTC match end time, available even before summary processing |
 | `LobbyMode` | Nullable enum | Public, private, matchmade or unknown. Null means the field was absent or null. |
 
-- [ ] Add MySQL, PostgreSQL and SQLite migrations and update their snapshots.
+- [x] Add MySQL, PostgreSQL and SQLite migrations and update their snapshots.
   Preserve every existing ID and hash, leaving the four new columns null.
   Leave replays without a hash row untouched.
-- [ ] Rename the entity to `ArcadeReplaySummary`, the navigation to
+- [x] Rename the entity to `ArcadeReplaySummary`, the navigation to
   `ArcadeReplay.Summary` and the DbSet to `ArcadeReplaySummaries`.
   Preserve the optional one-to-one mapping in `DsstatsContext`.
-- [ ] Extend `sc2arcade.crawler/V2Lobby.cs` to read `match.match.randomSeed`.
+- [x] Extend `sc2arcade.crawler/V2Lobby.cs` to read `match.match.randomSeed`.
   Accept integers from 0 through 4,294,967,295. Preserve zero. Treat missing
   and null values as unknown. Report invalid values and ignore the invalid
   field without discarding an otherwise valid lobby.
-- [ ] Read `durationSeconds` and `lobbyMode` from the same match object.
+- [x] Read `durationSeconds` and `lobbyMode` from the same match object.
   Pass them, the seed and the already parsed `endedAt` through
   `ArcadeReplayConverter`, `ArcadeReplayDto` and `ArcadeReplayDtoMapper`.
   Keep the DTO's `S2gsHash` representation and map it to `Summary.Hash`.
@@ -121,17 +156,17 @@ existing duration estimate unchanged. Ratings continue to use that estimate.
 
 ## 2. Handle late summaries and repeated imports
 
-- [ ] Extend `ArcadeReplayImportBatch.PrepareAsync` to merge complementary
+- [x] Extend `ArcadeReplayImportBatch.PrepareAsync` to merge complementary
   fields by lobby key, including duplicates in a single batch. Insert a
   summary when a hash first arrives, even if all optional fields are null.
   For an existing summary, fill each missing field independently. Preserve
   known values on later incomplete responses. Log conflicts with the lobby
   key for review and never combine data from different hashes.
-- [ ] Apply the same rules in `ImportService.Arcade.cs` and the backfill
+- [x] Apply the same rules in `ImportService.Arcade.cs` and the backfill
   tool's `ArcadeArchiveImporter.cs`. Update the explicit summary SQL to
   handle both inserts and updates, including batches with no new replays.
   Keep dry runs read-only and make repeated imports idempotent.
-- [ ] Reconsider unlinked games when a later crawl fills a missing seed.
+- [x] Reconsider unlinked games when a later crawl fills a missing seed.
   `MatchWithNewArcadeReplays` currently selects by original import time, so
   a seed-only update can be missed. Pass affected IDs or bounded game-time
   ranges to the matcher after saving. Preserve the original `Imported` value.
@@ -154,43 +189,44 @@ matching. Keep the current full region/realm/profile-ID roster check and
 | Either seed missing | Use the existing time, roster and mode scoring for remaining eligible candidates. |
 | Several equally plausible seed matches | Leave the game unlinked and count it for review. |
 
-- [ ] Verify map identity through the crawler's regional map checks and
+- [x] Verify map identity through the crawler's regional map checks and
   confirm what time uploaded `Gametime` represents against paired replays.
   Compare `endedAt` with a verified replay end time. Measure observed offsets
   before choosing a tighter tolerance. Keep the existing lobby-time fallback
   for older records.
-- [ ] Evaluate seeded pairs before fallback pairs so an earlier unseeded
+- [x] Evaluate seeded pairs before fallback pairs so an earlier unseeded
   candidate cannot claim a stronger match in the same batch. Check collisions
   in both directions. Never link on the seed alone.
-- [ ] If late data contradicts an existing link, report it for review.
+- [x] If late data contradicts an existing link, report it for review.
   Leave existing links and ratings unchanged.
 
 ## 4. Verify and roll out
 
-- [ ] Add crawler fixtures for absent, null, zero, `2^31`, `2^32 - 1`,
+- [x] Add crawler fixtures for absent, null, zero, `2^31`, `2^32 - 1`,
   malformed and out-of-range seeds. Include a later response for the same
   lobby with a populated seed and player results. Check raw duration, UTC
   end time and the distinction between absent and unknown lobby modes.
-- [ ] Test the SQLite migration with and without existing hash rows. Verify
+- [x] Test the SQLite migration with and without existing hash rows. Verify
   IDs, hashes, null defaults, one-to-one uniqueness and cascade delete.
   Review MySQL and PostgreSQL migration SQL for preservation of existing data.
-- [ ] Test both import paths with hash-only inserts, partial updates, duplicate
+- [x] Test both import paths with hash-only inserts, partial updates, duplicate
   lobbies, conflicting hashes and repeat imports. Verify archive dry runs
   write nothing and enrichment leaves `Duration` and `Imported` unchanged.
-- [ ] Test repeated rosters, mismatches, collisions, missing seeds, exclusions,
+- [x] Test repeated rosters, mismatches, collisions, missing seeds, exclusions,
   existing links and delayed updates in both incremental paths and historical
   recovery. Confirm that old fixtures produce the same links without seeds.
-- [ ] Run `dotnet build src/server/server.sln` and
+- [x] Run `dotnet build src/server/server.sln` and
   `dotnet test src/tests/dsstats.tests/dsstats.tests.sln`.
 - [ ] Pause archive imports and deploy the table rename with the updated
   collector using the [server migration bundle](DEPLOY.md#ef-migration-and-downgrade-policy).
   Resume imports with the updated tool. Older binaries expect the original
   table name. Plan rollback before deployment because dropping the four
   new columns loses collected data.
-- [ ] Track coverage and delayed seed updates by region. Compare proposed
+- [x] Track coverage and delayed seed updates by region. Compare proposed
   links with the current matcher on a read-only sample of paired US and EU
-  games. Inspect disagreements before enabling new matching decisions.
-  Keep historical recovery separate from routine rating rebuilds.
+  games. Keep historical recovery separate from routine rating rebuilds.
+- [ ] Review production coverage and disagreements before enabling new
+  matching decisions.
 
 ## Follow-up work
 
