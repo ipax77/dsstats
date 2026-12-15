@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using System.Text.Json;
+using sc2arcade.crawler.V2;
 using dsstats.shared;
 using dsstats.shared.Arcade;
 using dsstats.dbServices;
@@ -39,18 +41,74 @@ public class ArcadeProductionCrawlerTests
         await crawler.GetLobbyHistory(cutoff, CancellationToken.None);
         Assert.IsEmpty(submitted);
         winner["result"] = "win";
+        lobby["match"]!["match"]!["randomSeed"] = uint.MaxValue;
+        lobby["match"]!["match"]!["durationSeconds"] = 841;
+        lobby["match"]!["match"]!["lobbyMode"] = "private";
         await crawler.GetLobbyHistory(cutoff, CancellationToken.None);
         var replay = submitted.Single();
         Assert.AreEqual(new ArcadeReplayKey(1, 1782861089, 20641668), new(replay.RegionId, replay.BnetBucketId, replay.BnetRecordId));
         Assert.AreEqual(GameMode.Standard, replay.GameMode);
         Assert.AreEqual("d1d7eb51bae26f818089c13c3fd93db6e6167d617ba20ef56d5a52883ecd0bc3", replay.S2gsHash);
         Assert.AreEqual(872, replay.Duration);
+        Assert.AreEqual((long)uint.MaxValue, replay.RandomSeed);
+        Assert.AreEqual(841, replay.DurationSeconds);
+        Assert.AreEqual(ArcadeLobbyMode.Private, replay.LobbyMode);
+        Assert.AreEqual(new DateTime(2026, 12, 7, 16, 46, 9, DateTimeKind.Utc), replay.EndedAt);
+        Assert.AreEqual(DateTimeKind.Utc, replay.EndedAt!.Value.Kind);
         Assert.AreEqual(1, replay.WinnerTeam);
         Assert.AreEqual(6, replay.Players.Count);
         var player = replay.Players.Single(p => p.SlotNumber == 3);
         Assert.AreEqual("NotJayAgain", player.Player.Name);
         Assert.AreEqual(new ToonIdDto { Region = 1, Realm = 1, Id = 12818065 }, player.Player.ToonId);
         Assert.AreEqual(1, player.Team);
+    }
+
+    [TestMethod]
+    [DataRow(null, null, false)]
+    [DataRow("null", null, false)]
+    [DataRow("0", 0L, false)]
+    [DataRow("2147483648", 2147483648L, false)]
+    [DataRow("4294967295", 4294967295L, false)]
+    [DataRow("4294967296", null, true)]
+    [DataRow("-1", null, true)]
+    [DataRow("0.5", null, true)]
+    [DataRow("\"123\"", null, true)]
+    [DataRow("{}", null, true)]
+    public void OptionalSeedDoesNotInvalidateLobby(string? json, long? expected, bool invalid)
+    {
+        var row = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "testdata", "sc2arcade-v2-lobby.json")))!;
+        var match = row["match"]!["match"]!;
+        if (json != null) match["randomSeed"] = JsonNode.Parse(json);
+        List<string> errors = [];
+        var lobby = Lobby.Parse(JsonSerializer.SerializeToElement(row), DateTimeOffset.UtcNow, errors.Add);
+        var replay = ArcadeReplayConverter.Convert(lobby)!;
+        Assert.AreEqual(expected, replay.RandomSeed);
+        Assert.AreEqual(invalid, errors.Contains("randomSeed"));
+        Assert.IsNull(replay.LobbyMode);
+        Assert.IsNull(replay.DurationSeconds);
+        match["lobbyMode"] = "unknown";
+        match["durationSeconds"] = -1;
+        lobby = Lobby.Parse(JsonSerializer.SerializeToElement(row), DateTimeOffset.UtcNow, errors.Add);
+        Assert.AreEqual(ArcadeLobbyMode.Unknown, ArcadeReplayConverter.Convert(lobby)!.LobbyMode);
+        Assert.IsNull(lobby.DurationSeconds);
+        CollectionAssert.Contains(errors, "durationSeconds");
+    }
+
+    [TestMethod]
+    public void OneBasedTeamTwoWinsAndMismatchedMapIsRejected()
+    {
+        var row = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "testdata", "sc2arcade-v2-lobby.json")))!;
+        var match = row["match"]!["match"]!;
+        foreach (var player in match["players"]!.AsArray())
+        {
+            int team = player!["team"]!.GetValue<int>() + 1;
+            player["team"] = team;
+            player["result"] = team == 2 ? "win" : "loss";
+        }
+        var lobby = Lobby.Parse(JsonSerializer.SerializeToElement(row), DateTimeOffset.UtcNow);
+        Assert.AreEqual(2, ArcadeReplayConverter.Convert(lobby)!.WinnerTeam);
+        match["map"]!["id"] = 140436;
+        Assert.ThrowsExactly<InvalidDataException>(() => Lobby.Parse(JsonSerializer.SerializeToElement(row), DateTimeOffset.UtcNow));
     }
 
     [TestMethod]

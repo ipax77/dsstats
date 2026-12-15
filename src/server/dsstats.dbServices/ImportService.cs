@@ -360,6 +360,14 @@ public partial class ImportService(
             await SaveSpawnPlaybackSidecars(duplicateResult.SidecarsToSave, context);
         }
 
+        if (duplicateResult.SeedUpdates.Count > 0)
+        {
+            // Include new uploads in the same decision so a refreshed recording
+            // cannot claim a lobby ahead of a stronger match in this batch.
+            var affected = duplicateResult.SeedUpdates.Concat(duplicateResult.ReplaysToImport.Select(r => r.ReplayId));
+            await ratingService.MatchSeedUpdates(affected.ToArray(), []);
+        }
+
         if (!OperatingSystem.IsWindows())
         {
             logger.LogWarning("Replays imported: {count}, dups: {duplicates}, replaced: {replaced}",

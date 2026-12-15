@@ -5,10 +5,11 @@ using sc2arcade.backfill;
 if (args.Length == 0 || args[0] is "--help" or "help")
 {
     Console.WriteLine("""
-        SC2Arcade backfill (crawl/status use local files; import connects to MySQL)
+        SC2Arcade backfill (import and compare connect to MySQL)
           crawl  --archive <directory> --cutoff 2026-05-31T03:31:59Z
           resume --archive <directory> [--cutoff <same UTC cutoff>]
           status --archive <directory>
+          compare --config <config.json> --from 2026-12-09 --until 2026-12-15
           import --archive <directory> --config <config.json> [--execute] [--finalize]
         Import defaults to a read-only database preview. --finalize matches and updates CombinedReplays.
         The first unsuccessful response stops ALL regions. Resume is an explicit new attempt.
@@ -20,6 +21,17 @@ if (args.Length == 0 || args[0] is "--help" or "help")
 try
 {
     string command = args[0];
+    if (command == "compare")
+    {
+        if (args.Length != 7 || args[1] != "--config" || args[3] != "--from" || args[5] != "--until"
+            || !DateOnly.TryParseExact(args[4], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var from)
+            || !DateOnly.TryParseExact(args[6], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var until))
+            throw new ArgumentException("Use compare --config <file> --from yyyy-MM-dd --until yyyy-MM-dd (UTC, exclusive end).");
+        using var cancellation = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancellation.Cancel(); };
+        await ImportCommand.CompareAsync(args[2], from, until, cancellation.Token);
+        return 0;
+    }
     if (command is not ("crawl" or "resume" or "status" or "import")) throw new ArgumentException("Unknown command.");
     var options = new Dictionary<string, string>(StringComparer.Ordinal);
     for (int i = 1; i < args.Length; i++)

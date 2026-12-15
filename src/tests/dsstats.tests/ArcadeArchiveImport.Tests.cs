@@ -7,6 +7,8 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using System.Data.Common;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -47,7 +49,7 @@ public class ArcadeArchiveImportTests
         await importer.ImportArcadeReplaysRaw([replay]);
         var original = await db.ArcadeReplays.AsNoTracking().SingleAsync();
         await db.Database.MigrateAsync();
-        Assert.AreEqual(0, await db.ArcadeReplayS2gsHashes.CountAsync());
+        Assert.AreEqual(0, await db.ArcadeReplaySummaries.CountAsync());
 
         replay.S2gsHash = Hash.ToUpperInvariant();
         var other = Replay();
@@ -57,7 +59,7 @@ public class ArcadeArchiveImportTests
         replay.S2gsHash = new string('c', 64);
         await importer.ImportArcadeReplays([replay, other]);
 
-        var saved = await db.ArcadeReplays.AsNoTracking().Include(r => r.S2gsHash).OrderBy(r => r.BnetBucketId).ToListAsync();
+        var saved = await db.ArcadeReplays.AsNoTracking().Include(r => r.Summary).OrderBy(r => r.BnetBucketId).ToListAsync();
         Assert.AreEqual(2, saved.Count);
         Assert.AreEqual(original.ArcadeReplayId, saved[0].ArcadeReplayId);
         Assert.AreEqual(original.Imported, saved[0].Imported);
@@ -65,7 +67,7 @@ public class ArcadeArchiveImportTests
         Assert.AreEqual(other.S2gsHash, saved[1].ToArcadeDto().S2gsHash);
         Assert.AreEqual(12, await db.ArcadeReplayPlayers.CountAsync());
         await db.ArcadeReplays.Where(r => r.ArcadeReplayId == original.ArcadeReplayId).ExecuteDeleteAsync();
-        Assert.AreEqual(saved[1].ArcadeReplayId, (await db.ArcadeReplayS2gsHashes.SingleAsync()).ArcadeReplayId);
+        Assert.AreEqual(saved[1].ArcadeReplayId, (await db.ArcadeReplaySummaries.SingleAsync()).ArcadeReplayId);
     }
 
     [TestMethod]
@@ -83,9 +85,9 @@ public class ArcadeArchiveImportTests
         Assert.AreEqual(1, (await importer.ImportAsync([replay], true)).Inserted);
         replay.S2gsHash = Hash;
         await importer.ImportAsync([replay], false);
-        Assert.AreEqual(0, await db.ArcadeReplayS2gsHashes.CountAsync());
+        Assert.AreEqual(0, await db.ArcadeReplaySummaries.CountAsync());
         Assert.AreEqual(0, (await importer.ImportAsync([replay], true)).Inserted);
-        CollectionAssert.AreEqual(Convert.FromHexString(Hash), (await db.ArcadeReplayS2gsHashes.SingleAsync()).Hash);
+        CollectionAssert.AreEqual(Convert.FromHexString(Hash), (await db.ArcadeReplaySummaries.SingleAsync()).Hash);
     }
 
     [TestMethod]
@@ -112,7 +114,7 @@ public class ArcadeArchiveImportTests
         Assert.AreEqual(0, second.Inserted);
         Assert.AreEqual(1, await context.ArcadeReplays.CountAsync());
         Assert.AreEqual(6, await context.ArcadeReplayPlayers.CountAsync());
-        CollectionAssert.AreEqual(Convert.FromHexString(Hash), (await context.ArcadeReplayS2gsHashes.SingleAsync()).Hash);
+        CollectionAssert.AreEqual(Convert.FromHexString(Hash), (await context.ArcadeReplaySummaries.SingleAsync()).Hash);
     }
 
     [TestMethod]
@@ -151,7 +153,118 @@ public class ArcadeArchiveImportTests
         failure.Fail = false;
         await importer.ImportArcadeReplays([replay]);
         Assert.AreEqual(1, await context.ArcadeReplays.CountAsync());
-        Assert.AreEqual(1, await context.ArcadeReplayS2gsHashes.CountAsync());
+        Assert.AreEqual(1, await context.ArcadeReplaySummaries.CountAsync());
+    }
+
+    [TestMethod]
+    [DataRow("mysql")]
+    [DataRow("postgresql")]
+    public void SummaryMigrationRenamesInPlaceAndAddsNullableFields(string provider)
+    {
+        var builder = new DbContextOptionsBuilder<DsstatsContext>();
+        if (provider == "mysql")
+            builder.UseMySql("Server=localhost;Database=dsstats", new MySqlServerVersion(new Version(8, 4, 0)),
+                o => o.MigrationsAssembly("dsstats.migrations.mysql"));
+        else
+            builder.UseNpgsql("Host=localhost;Database=dsstats", o => o.MigrationsAssembly("dsstats.migrations.postgresql"));
+        using var db = new DsstatsContext(builder.Options);
+        var sql = db.GetService<IMigrator>().GenerateScript("20261212060500_ReplayRandomSeed",
+            "20261215091000_ArcadeReplaySummaries").Replace("\"", "").Replace("`", "");
+        StringAssert.Contains(sql.Replace("RENAME TO", "RENAME"), "ArcadeReplayS2gsHashes RENAME ArcadeReplaySummaries");
+        foreach (var column in new[] { "RandomSeed", "DurationSeconds", "EndedAt", "LobbyMode" })
+        {
+            var line = sql.Split('\n').Single(l => l.Contains($"ArcadeReplaySummaries ADD {column} "));
+            Assert.IsFalse(line.Contains("NOT NULL"));
+        }
+        Assert.IsFalse(sql.Contains("DROP TABLE") || sql.Contains("CREATE TABLE") || sql.Contains("ALTER TABLE ArcadeReplays "));
+        var snapshot = db.GetService<IMigrationsAssembly>().ModelSnapshot!.Model;
+        var source = db.GetService<IModelRuntimeInitializer>().Initialize(snapshot, designTime: true);
+        var target = db.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model;
+        var differences = db.GetService<IMigrationsModelDiffer>().GetDifferences(source.GetRelationalModel(), target.GetRelationalModel());
+        // The PostgreSQL snapshot predates unrelated uploads, folders and patch notes changes.
+        if (provider == "mysql") Assert.IsEmpty(differences);
+        Assert.IsEmpty(differences.OfType<ITableMigrationOperation>()
+            .Where(d => d.Table.StartsWith("ArcadeReplay", StringComparison.Ordinal)).ToList());
+    }
+
+    [TestMethod]
+    public async Task SqliteSummaryMigrationRetainsHashAndRelationship()
+    {
+        using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        using var services = Build(connection);
+        await using var db = services.GetRequiredService<IDbContextFactory<DsstatsContext>>().CreateDbContext();
+        await db.Database.MigrateAsync("20261212060500_ReplayRandomSeed");
+        db.ArcadeReplays.AddRange(new ArcadeReplay { ArcadeReplayId = 11 }, new ArcadeReplay { ArcadeReplayId = 12, BnetRecordId = 2 });
+        await db.SaveChangesAsync();
+        var bytes = Convert.FromHexString(Hash);
+        await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO ArcadeReplayS2gsHashes VALUES (11, {bytes})");
+        await db.Database.MigrateAsync();
+        Assert.IsFalse(db.Database.HasPendingModelChanges());
+        var summary = await db.ArcadeReplaySummaries.AsNoTracking().SingleAsync();
+        Assert.AreEqual(11, summary.ArcadeReplayId);
+        CollectionAssert.AreEqual(bytes, summary.Hash);
+        Assert.IsNull(summary.RandomSeed);
+        Assert.IsNull(summary.EndedAt);
+        Assert.IsNull(summary.DurationSeconds);
+        Assert.IsNull(summary.LobbyMode);
+        await Assert.ThrowsExactlyAsync<SqliteException>(() => db.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO ArcadeReplaySummaries (ArcadeReplayId, Hash) VALUES (11, {bytes})"));
+        await db.Database.MigrateAsync("20261212060500_ReplayRandomSeed");
+        await db.Database.MigrateAsync();
+        CollectionAssert.AreEqual(bytes, (await db.ArcadeReplaySummaries.SingleAsync()).Hash);
+        await db.ArcadeReplays.Where(a => a.ArcadeReplayId == 11).ExecuteDeleteAsync();
+        Assert.AreEqual(0, await db.ArcadeReplaySummaries.CountAsync());
+        Assert.AreEqual(1, await db.ArcadeReplays.CountAsync());
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ComplementarySummaryFieldsAreMergedWithoutReplacingExistingData(bool archive)
+    {
+        using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        using var services = Build(connection);
+        var factory = services.GetRequiredService<IDbContextFactory<DsstatsContext>>();
+        await using var db = factory.CreateDbContext();
+        await db.Database.MigrateAsync();
+        var live = new ImportService(factory, services.GetRequiredService<IServiceScopeFactory>(),
+            Mock.Of<IRatingService>(), NullLogger<ImportService>.Instance);
+        var backfill = new ArcadeArchiveImporter(factory);
+        async Task Save(params ArcadeReplayDto[] dtos)
+        {
+            if (archive) await backfill.ImportAsync(dtos, true);
+            else await live.ImportArcadeReplays(dtos.ToList());
+        }
+        var original = Replay() with { S2gsHash = Hash };
+        var other = original with { BnetRecordId = 2 };
+        var end = DateTime.UtcNow.Date;
+        await Save(original, other with { RandomSeed = uint.MaxValue }, other with { EndedAt = end });
+        var before = await db.ArcadeReplays.AsNoTracking().SingleAsync(a => a.BnetRecordId == original.BnetRecordId);
+        var seeded = original with { RandomSeed = 0, Duration = 42 };
+        Assert.AreEqual(1, (await backfill.ImportAsync([seeded], false)).SummaryChanges);
+        Assert.IsFalse(await db.ArcadeReplaySummaries.AnyAsync(s => s.RandomSeed == 0));
+        await Save(seeded);
+        var conflict = original with { S2gsHash = new string('a', 64), EndedAt = end.AddDays(-1), DurationSeconds = 1 };
+        await Save(conflict, original with { EndedAt = end }, original with { DurationSeconds = 890, LobbyMode = ArcadeLobbyMode.Unknown });
+        await Save(original, seeded, seeded with { RandomSeed = 7, DurationSeconds = 500, LobbyMode = ArcadeLobbyMode.Public });
+        var rows = await db.ArcadeReplays.AsNoTracking().Include(a => a.Summary).ToListAsync();
+        Assert.HasCount(2, rows);
+        var saved = rows.Single(a => a.ArcadeReplayId == before.ArcadeReplayId);
+        Assert.AreEqual(before.Imported, saved.Imported);
+        Assert.AreEqual(before.Duration, saved.Duration);
+        var dto = saved.ToArcadeDto();
+        Assert.AreEqual(0L, dto.RandomSeed);
+        Assert.AreEqual(Hash, dto.S2gsHash);
+        Assert.AreEqual(end, dto.EndedAt);
+        Assert.AreEqual(DateTimeKind.Utc, dto.EndedAt!.Value.Kind);
+        Assert.AreEqual(890, dto.DurationSeconds);
+        Assert.AreEqual(ArcadeLobbyMode.Unknown, dto.LobbyMode);
+        var second = rows.Single(a => a.BnetRecordId == 2).ToArcadeDto();
+        Assert.AreEqual((long)uint.MaxValue, second.RandomSeed);
+        Assert.AreEqual(end, second.EndedAt);
+        Assert.AreEqual(0, (await backfill.ImportAsync([seeded, original, other], true)).SummaryChanges);
     }
 
     private static ServiceProvider Build(SqliteConnection connection, IInterceptor? failure = null)

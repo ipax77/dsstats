@@ -18,7 +18,8 @@ public static class ArcadeReplayConverter
     public static ArcadeReplayDto? Convert(Lobby lobby)
     {
         var mode = GetGameMode(lobby.Variant);
-        if (mode == GameMode.None || lobby.State != "match" || lobby.WinningTeam is not (0 or 1))
+        if (mode == GameMode.None || lobby.State != "match" || lobby.WinningTeam is not (0 or 1 or 2)
+            || (lobby.Players.Any(p => p.Team == 0) && lobby.Players.Any(p => p.Team == 2)))
             return null;
 
         var humans = lobby.Roster.Where(s => s.Kind == "human").ToList();
@@ -57,6 +58,17 @@ public static class ArcadeReplayConverter
         {
             RegionId = lobby.RegionId, BnetBucketId = lobby.Epoch, BnetRecordId = lobby.Id,
             S2gsHash = lobby.Hash,
+            RandomSeed = lobby.RandomSeed,
+            DurationSeconds = lobby.DurationSeconds,
+            LobbyMode = lobby.LobbyMode switch
+            {
+                null => null,
+                "public" => ArcadeLobbyMode.Public,
+                "private" => ArcadeLobbyMode.Private,
+                "matchmade" => ArcadeLobbyMode.Matchmade,
+                _ => ArcadeLobbyMode.Unknown
+            },
+            EndedAt = lobby.EndedAt?.UtcDateTime,
             GameMode = mode, CreatedAt = lobby.CreatedAt.UtcDateTime,
             Duration = lobby.EndedAt is { } end && lobby.ClosedAt is { } close && end >= close
                 ? System.Convert.ToInt32((end - close).TotalSeconds) : 0,

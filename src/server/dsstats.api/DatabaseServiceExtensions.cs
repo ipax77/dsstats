@@ -42,7 +42,11 @@ public static class DatabaseServiceExtensions
 
         // Import options
         services.AddOptions<ImportOptions>()
-            .Configure(x => x.ConnectionString = importConnectionString);
+            .Configure(x =>
+            {
+                x.ConnectionString = importConnectionString;
+                x.UseArcadeSeeds = configuration.GetValue<bool>("dsstats:UseArcadeSeeds");
+            });
 
         return services;
     }

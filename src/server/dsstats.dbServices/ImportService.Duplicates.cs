@@ -65,7 +65,11 @@ public partial class ImportService
                 else
                 {
                     SetUploaders(dbReplay, replay);
-                    dbReplay.RandomSeed ??= replay.RandomSeed;
+                    if (dbReplay.RandomSeed == null && replay.RandomSeed.HasValue)
+                    {
+                        dbReplay.RandomSeed = replay.RandomSeed;
+                        result.SeedUpdates.Add(dbReplay.ReplayId);
+                    }
                     if (incomingSidecar is not null && !dbReplayHashesWithSidecars.Contains(dbReplay.ReplayHash))
                     {
                         result.SidecarsToSave.Add(new(null, dbReplay.ReplayId, incomingSidecar, ReplaceExisting: false));
@@ -225,6 +229,7 @@ public partial class ImportService
 
 internal sealed class DuplicateResult
 {
+    public List<int> SeedUpdates { get; } = [];
     public int Duplicates { get; set; }
     public int Replaced { get; set; }
     public List<Replay> ReplaysToImport { get; set; } = [];

@@ -41,7 +41,7 @@ public class DsstatsContext : DbContext
     public DbSet<ReplayPlayerBuildDetail> ReplayPlayerBuildDetails { get; set; }
     public DbSet<ReplayTeamBuildDetail> ReplayTeamBuildDetails { get; set; }
     public DbSet<ArcadeReplay> ArcadeReplays { get; set; }
-    public DbSet<ArcadeReplayS2gsHash> ArcadeReplayS2gsHashes { get; set; }
+    public DbSet<ArcadeReplaySummary> ArcadeReplaySummaries { get; set; }
     public DbSet<ArcadeReplayPlayer> ArcadeReplayPlayers { get; set; }
     public DbSet<ReplayArcadeMatch> ReplayArcadeMatches { get; set; }
     public DbSet<ReplayArcadeMatchExclusion> ReplayArcadeMatchExclusions { get; set; }
@@ -305,13 +305,16 @@ public class DsstatsContext : DbContext
             entity.HasIndex(i => new { i.RegionId, i.BnetBucketId, i.BnetRecordId }).IsUnique();
         });
 
-        modelBuilder.Entity<ArcadeReplayS2gsHash>(entity =>
+        modelBuilder.Entity<ArcadeReplaySummary>(entity =>
         {
-            entity.HasKey(x => x.ArcadeReplayId);
+            // Retain the physical constraint names when renaming the original hash table.
+            entity.HasKey(x => x.ArcadeReplayId).HasName("PK_ArcadeReplayS2gsHashes");
             entity.Property(x => x.ArcadeReplayId).ValueGeneratedNever();
             entity.Property(x => x.Hash).HasMaxLength(32).IsFixedLength();
-            entity.HasOne<ArcadeReplay>().WithOne(x => x.S2gsHash)
-                .HasForeignKey<ArcadeReplayS2gsHash>(x => x.ArcadeReplayId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<ArcadeReplay>().WithOne(x => x.Summary)
+                .HasForeignKey<ArcadeReplaySummary>(x => x.ArcadeReplayId)
+                .HasConstraintName("FK_ArcadeReplayS2gsHashes_ArcadeReplays_ArcadeReplayId")
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<CombinedReplay>(entity =>

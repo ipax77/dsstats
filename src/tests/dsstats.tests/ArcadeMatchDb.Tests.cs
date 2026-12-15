@@ -16,7 +16,7 @@ namespace dsstats.tests;
 [TestClass]
 public partial class ArcadeMatchDb
 {
-    private ServiceProvider BuildServiceProvider(out SqliteConnection connection)
+    private ServiceProvider BuildServiceProvider(out SqliteConnection connection, bool useSeeds = true)
     {
         var services = new ServiceCollection();
 
@@ -34,7 +34,7 @@ public partial class ArcadeMatchDb
             options.MigrationsAssembly("dsstats.migrations.sqlite");
         }));
         services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<DsstatsContext>>().CreateDbContext());
-        services.AddOptions<ImportOptions>();
+        services.Configure<ImportOptions>(o => o.UseArcadeSeeds = useSeeds);
         services.AddSingleton<IRatingService, RatingService>();
         services.AddSingleton<IImportService, ImportService>();
         services.AddLogging();

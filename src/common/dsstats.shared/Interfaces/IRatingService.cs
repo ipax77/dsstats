@@ -8,6 +8,9 @@ public interface IRatingService
     Task PreRatings(List<ReplayCalcDto> replays);
     Task ContinueFindSc2ArcadeMatches(DateTime? lastCheckTime = null);
     Task FindSc2ArcadeMatches();
+    // Desktop implementations do not import Arcade data.
+    Task MatchSeedUpdates(IReadOnlyCollection<int> replayIds, IReadOnlyCollection<int> arcadeIds,
+        CancellationToken token = default) => Task.CompletedTask;
     Task MatchWithNewArcadeReplays(DateTime? arcadeImportedAfter = null);
     Task MatchNewDsstatsReplays(DateTime? dsstatsImportedAfter = null);
 }

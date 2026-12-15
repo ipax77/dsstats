@@ -119,6 +119,7 @@
     <ProjectReference Include="..\..\play\dsstats.play\dsstats.play.csproj" />
     <ProjectReference Include="..\..\common\dsstats.shared\dsstats.shared.csproj" />
     <ProjectReference Include="..\..\common\dsstats.weblib\dsstats.weblib.csproj" />
+    <ProjectReference Include="..\..\server\dsstats.migrations.postgresql\dsstats.migrations.postgresql.csproj" />
     <ProjectReference Include="..\..\server\dsstats.migrations.mysql\dsstats.migrations.mysql.csproj" />
     <ProjectReference Include="..\..\server\dsstats.migrations.sqlite\dsstats.migrations.sqlite.csproj" />
     <ProjectReference Include="..\..\service\dsstats.service\dsstats.service.csproj" />

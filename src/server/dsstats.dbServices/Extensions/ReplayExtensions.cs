@@ -11,6 +11,9 @@ public static class ReplayExtensions
         {
             ReplayId = replay.ReplayId,
             Gametime = replay.Gametime,
+            RegionId = replay.RegionId,
+            TE = replay.TE,
+            RandomSeed = replay.RandomSeed,
             Duration = replay.Duration,
             GameMode = replay.GameMode,
             PlayerCount = replay.Players.Count,
@@ -38,6 +41,10 @@ public static class ArcadeReplayExtension
         {
             ReplayId = replay.ArcadeReplayId,
             Gametime = replay.CreatedAt,
+            RegionId = replay.RegionId,
+            RandomSeed = replay.Summary?.RandomSeed,
+            EndedAt = replay.Summary?.EndedAt,
+            DurationSeconds = replay.Summary?.DurationSeconds,
             Duration = replay.Duration,
             GameMode = replay.GameMode,
             PlayerCount = replay.PlayerCount,
