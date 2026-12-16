@@ -99,6 +99,7 @@ public partial class ImportService
         var aliases = await db.ReplayHashAliases.Where(a => hashes.Contains(a.Hash))
             .ToDictionaryAsync(a => a.Hash, a => a.ReplayId, token);
         var stored = await FindCandidates(db, inputs, aliases.Values.ToArray(), token);
+        await ReplayDuplicateAudit.LoadTimingsAsync(db, stored, inputs.Select(x => x.Evidence), token);
         var existing = stored.ToDictionary(r => r.Id, r => new Game(r.Evidence, r.Id));
         var byHash = existing.Values.ToDictionary(g => g.Hash);
         foreach (var (alias, id) in aliases)
@@ -147,25 +148,42 @@ public partial class ImportService
         // recording must never join two different seeds by transitive matching.
         var byCandidate = games.ToLookup(g => g.Evidence.Candidate);
         var bySeed = games.Where(g => g.Evidence.Seed.HasValue).ToLookup(g => (g.Evidence.Region, g.Evidence.Seed));
+        IEnumerable<Game> Candidates(ReplayEvidence e) => byCandidate[e.Candidate].Union(bySeed[(e.Region, e.Seed)]);
         var edges = new Dictionary<Game, List<(Game Other, ReplayMatchKind Kind)>>();
         var counts = new Dictionary<ReplayMatchKind, int>();
+        List<(Game Game, Game Other)> timingPairs = [];
+        void Report(Game game, Game other, ReplayMatchKind kind)
+        {
+            counts[kind] = counts.GetValueOrDefault(kind) + 1;
+            logger.LogInformation("Replay candidate {Kind} from {Source} between {Hash} and {OtherHash}",
+                kind, source, game.Hash, other.Hash);
+        }
+
         foreach (var game in active.Where(g => g.Id == 0))
         {
             var e = game.Evidence;
-            foreach (var other in byCandidate[e.Candidate].Union(bySeed[(e.Region, e.Seed)]))
+            foreach (var other in Candidates(e))
             {
                 if (other.Id == 0 && string.CompareOrdinal(game.Hash, other.Hash) >= 0) continue;
                 var kind = ReplayDuplicateMatcher.Compare(e, other.Evidence);
                 if (kind == ReplayMatchKind.Separate) continue;
-                counts[kind] = counts.GetValueOrDefault(kind) + 1;
-                logger.LogInformation("Replay candidate {Kind} from {Source} between {Hash} and {OtherHash}",
-                    kind, source, game.Hash, other.Hash);
-                if (kind is not (ReplayMatchKind.Seed or ReplayMatchKind.Fallback)) continue;
+                if (kind == ReplayMatchKind.LegacyV2Timing) timingPairs.Add((game, other));
+                else Report(game, other, kind);
+                if (!kind.IsCandidate()) continue;
                 if (!edges.ContainsKey(game)) edges[game] = [];
                 if (!edges.ContainsKey(other)) edges[other] = [];
                 edges[game].Add((other, kind));
                 edges[other].Add((game, kind));
             }
+        }
+
+        foreach (var (game, other) in timingPairs)
+        {
+            // A stored partner may have another stored candidate, outside the new-upload edges.
+            bool ambiguous = edges[game].Count != 1 || edges[other].Count != 1
+                || (other.Id != 0 && Candidates(other.Evidence).Any(g => g.Id != 0 && g != other
+                    && ReplayDuplicateMatcher.Compare(other.Evidence, g.Evidence).IsCandidate()));
+            Report(game, other, ambiguous ? ReplayMatchKind.Ambiguous : ReplayMatchKind.LegacyV2Timing);
         }
 
         foreach (var (game, choices) in edges)
@@ -174,7 +192,14 @@ public partial class ImportService
             var (other, kind) = choices[0];
             if (edges[other].Count != 1 || (other.Id == 0 && string.CompareOrdinal(game.Hash, other.Hash) < 0))
                 continue;
-            if (kind == ReplayMatchKind.Seed ? !matching!.MergeSeeded : !matching!.MergeFallback) continue;
+            // V2 timing evidence is observation-only, even when fallback merging is enabled.
+            bool merge = kind switch
+            {
+                ReplayMatchKind.Seed => matching!.MergeSeeded,
+                ReplayMatchKind.Fallback => matching!.MergeFallback,
+                _ => false
+            };
+            if (!merge) continue;
             foreach (var recording in game.Inputs) other.Add(recording);
             active.Remove(game);
             active.Add(other);

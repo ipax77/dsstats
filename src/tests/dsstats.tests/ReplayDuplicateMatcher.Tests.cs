@@ -65,6 +65,74 @@ public sealed class ReplayDuplicateMatcherTests
     }
 
     [TestMethod]
+    public void LegacyTimingCountsDistinctSecondsOnTwoPlayersWithinTheShorterRecording()
+    {
+        var current = Sample();
+        var legacy = current with { Hash = "legacy", Build = null, End = current.End.AddSeconds(90) };
+        ReplayMatchKind Compare(int[] first, int[] second, int[] tiers)
+        {
+            ReplayPlayerTiming[] timings =
+            [
+                new(1, 1, Commander.Terran, first, tiers),
+                new(4, 2, Commander.Zerg, second, [])
+            ];
+            return ReplayDuplicateMatcher.Compare(legacy with { Timings = timings }, current with { Timings = timings });
+        }
+
+        Assert.AreEqual(ReplayMatchKind.LegacyV2Timing, Compare([30, 60], [300], [90]));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare([29, 60], [300], [90]));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare([30, 60], [301], [90]));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare([30, 60], [90], [90]));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare([30, 60], [], [90, 120]));
+    }
+
+    [TestMethod]
+    public void LegacyTimingRejectsConflictsAndIgnoresTruncatedLists()
+    {
+        var current = Sample() with { WinnerTeam = 1 };
+        var first = new ReplayPlayerTiming(1, 1, Commander.Terran, [30, 60], [90, 120]);
+        var second = new ReplayPlayerTiming(4, 2, Commander.Zerg, [40], [80, 110]);
+        current = current with { Timings = [first, second] };
+        var legacy = current with { Hash = "legacy", Build = null, Duration = 290 };
+        ReplayMatchKind Compare(ReplayPlayerTiming player) =>
+            ReplayDuplicateMatcher.Compare(current, legacy with { Timings = [first, player] });
+
+        Assert.AreEqual(ReplayMatchKind.LegacyV2Timing, Compare(second with { TierUpgrades = [80] }));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare(second with { TierUpgrades = [81] }));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare(second with { TierUpgrades = [], Refineries = [40, 50] }));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare(second with { TeamId = 1 }));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare(second with { GamePos = 5 }));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare(second with { Race = Commander.Protoss }));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, ReplayDuplicateMatcher.Compare(current, legacy with { Timings = null }));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, ReplayDuplicateMatcher.Compare(current, legacy with { WinnerTeam = 2 }));
+    }
+
+    [TestMethod]
+    public void LegacyTimingRequiresCompleteHistoryAndBothTimeWindows()
+    {
+        var current = Sample() with
+        {
+            Timings = [new(1, 1, Commander.Terran, [30, 40], []), new(4, 2, Commander.Zerg, [50, 60], [])]
+        };
+        var legacy = current with { Hash = "legacy", Build = null, End = current.End.AddSeconds(1) };
+        ReplayMatchKind Compare(ReplayEvidence other) => ReplayDuplicateMatcher.Compare(legacy, other);
+
+        Assert.AreEqual(ReplayMatchKind.LegacyV2Timing, Compare(current));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare(current with { Build = null }));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare(current with { Middle = [1, 25, 60, 121] }));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare(current with { Middle = [.. current.Middle, 200] }));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare(current with { Duration = 390 }));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare(current with { End = legacy.End.AddSeconds(91), Duration = 391 }));
+        Assert.AreEqual(ReplayMatchKind.Separate, ReplayDuplicateMatcher.Compare(legacy with { Seed = 1 }, current with { Seed = 2 }));
+
+        foreach (var middle in new int[][] { [1, 25, 60], [0, 25, 60, 120] })
+            Assert.AreEqual(ReplayMatchKind.InsufficientEvidence,
+                ReplayDuplicateMatcher.Compare(legacy with { Middle = middle }, current with { Middle = middle }));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence,
+            ReplayDuplicateMatcher.Compare(legacy with { Duration = 89 }, current with { Duration = 90 }));
+    }
+
+    [TestMethod]
     public void SeedCannotOverrideRosterModeRegionOrTime()
     {
         var a = Sample() with { Seed = uint.MaxValue };

@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -324,6 +325,60 @@ public sealed class ImportServiceDuplicatesTests
     }
 
     [TestMethod]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    public async Task LegacyTimingIsObservedButNeverMerged(bool legacyFirst, bool enableOtherRules)
+    {
+        await using var fixture = await Fixture.Create();
+        var logger = new Mock<ILogger<ImportService>>();
+        var importer = fixture.WithOptions(new(enableOtherRules, enableOtherRules), logger.Object);
+        var legacy = CreateReplay("Direct Strike", 800, 100);
+        legacy.Version = "v2";
+        legacy.Gametime = legacy.Gametime.AddSeconds(-6);
+        var current = CreateReplay("Direct Strike", 800, 100);
+        current.BaseBuild = 95841;
+        foreach (var replay in new[] { legacy, current })
+        {
+            replay.MiddleChanges = [1, 25, 45, 70];
+            replay.Players[0].Refineries = [30, 180];
+            replay.Players[2].TierUpgrades = [120, 300];
+        }
+        current.Players.Reverse();
+        var (first, second) = legacyFirst ? (legacy, current) : (current, legacy);
+        await importer.InsertReplays([first]);
+        var report = await importer.ImportBatchAsync([new(second, null)], "test", default);
+        Assert.IsTrue(logger.Invocations.Any(call => call.Method.Name == "Log"
+            && call.Arguments[2]?.ToString()?.Contains("Replay candidate LegacyV2Timing") == true));
+        Assert.AreEqual(second.ComputeHash(), report.CanonicalHashes[second.ComputeHash()]);
+        await fixture.AssertIntact(2, 16);
+        await using var db = await fixture.Factory.CreateDbContextAsync();
+        Assert.AreEqual(0, await db.ReplayHashAliases.CountAsync());
+
+        var audit = new ReplayDuplicateAudit();
+        await audit.ReadAsync(db, current.Gametime.Date, current.Gametime.Date.AddDays(1), default);
+        Assert.AreEqual(1, audit.Counts["LegacyV2Timing"]);
+        Assert.AreEqual(2, audit.Counts["Entries"]);
+    }
+
+    [TestMethod]
+    public void CompetingMatchBeyondAuditBoundaryMakesLegacyTimingAmbiguous()
+    {
+        var current = CreateReplay("Direct Strike", 800, 100);
+        current.BaseBuild = 95841;
+        current.MiddleChanges = [1, 25, 45, 70];
+        current.Players[0].Refineries = [30, 180];
+        current.Players[1].TierUpgrades = [120, 300];
+        var a = ReplayEvidence.From(current);
+        var legacy = a with { Hash = "legacy", Build = null, End = a.End.AddSeconds(-5) };
+        var later = a with { Hash = "later", End = a.End.AddSeconds(5) };
+        var audit = new ReplayDuplicateAudit();
+        audit.Compare([legacy, a, later], until: later.End);
+        Assert.AreEqual(1, audit.Counts["Ambiguous"]);
+        Assert.IsFalse(audit.Counts.ContainsKey("LegacyV2Timing"));
+        Assert.IsFalse(audit.Counts.ContainsKey("Fallback"));
+    }
+
+    [TestMethod]
     public async Task LegacyAndModernCandidatesCannotBothClaimTheSameUpload()
     {
         await using var fixture = await Fixture.Create(options: new(MergeFallback: true));
@@ -379,8 +434,8 @@ public sealed class ImportServiceDuplicatesTests
     {
         public IDbContextFactory<DsstatsContext> Factory { get; } = services.GetRequiredService<IDbContextFactory<DsstatsContext>>();
         public IImportService Importer { get; } = services.GetRequiredService<IImportService>();
-        public ImportService WithOptions(ReplayMatchingOptions options)
-            => ActivatorUtilities.CreateInstance<ImportService>(services, options);
+        public ImportService WithOptions(ReplayMatchingOptions options, ILogger<ImportService>? logger = null)
+            => ActivatorUtilities.CreateInstance<ImportService>(services, options, logger ?? NullLogger<ImportService>.Instance);
 
         public static async Task<Fixture> Create(bool legacyLinks = false, ReplayMatchingOptions? options = null)
         {

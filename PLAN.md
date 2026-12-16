@@ -96,6 +96,31 @@ games receive preliminary ratings after commit. Older games wait for the full
 rating rebuild. Client-side import rules, upload payloads and receipts stay
 compatible. Completed raw uploads and server reads return the canonical hash.
 
+### Observation-only V2 timing rule
+
+When exactly one build is the V2 placeholder and the other is positive,
+recordings with different end times or durations can qualify as
+`LegacyV2Timing`. Keep the same identity and seed checks. Both recordings
+must last at least 90 seconds, both time differences must be at most 90 seconds,
+and the complete middle histories must match with a known initial team and at
+least three changes. Reject conflicting known winners, positions, teams or races.
+
+Load player timings in one additional query for qualifying stored recordings.
+Compare each player's refinery and tier-upgrade lists separately. A difference
+at a shared index vetoes the pair. A truncated list contributes no evidence.
+Identical lists must provide at least four distinct seconds across at least
+two players, from second 30 through the shorter duration inclusive.
+
+Count competing seed, fallback and timing candidates before reporting the
+pair. Report a competing timing pair as `Ambiguous`. Neither merge setting
+enables consolidation for this rule. Short histories and one-second
+middle-control discrepancies remain outside it.
+
+On the 16 December development import, 991 of the 1,583 previously unresolved
+pairs qualified, three were ambiguous and 589 remained inconclusive. The 991
+IDs matched the prior review pair for pair. This validates the implementation
+against the sample. It does not establish a false-positive rate.
+
 ## Verification
 
 Run from the repository root in PowerShell. Use a read-only MySQL account via
