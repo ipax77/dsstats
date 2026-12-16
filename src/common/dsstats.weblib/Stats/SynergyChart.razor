@@ -1,7 +1,9 @@
 @using dsstats.shared
 @using pax.BlazorChartJs
 
-<ChartComponent @ref="chartComponent" ChartJsConfig="chartJsConfig" OnEventTriggered="EventTriggered" />
+<ChartErrorBoundary ChartName="Synergy">
+    <ChartComponent ChartJsConfig="chartJsConfig" OnEventTriggered="EventTriggered" />
+</ChartErrorBoundary>
 
 @code {
     [Parameter, EditorRequired]
@@ -14,7 +16,6 @@
     public List<Commander> Commanders { get; set; } = [];
 
     ChartJsConfig chartJsConfig = null!;
-    ChartComponent? chartComponent;
     bool chartReady;
     IReadOnlyCollection<Commander> selectedCommanders = [];
 
