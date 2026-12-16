@@ -2,6 +2,10 @@
 
 **16 December 2026 · Implemented locally, pending deployment and validation**
 
+The [proposed next phase](src/docs/replay-start-and-sharing-PLAN.md) covers
+game start estimates, near-simultaneous uploads, historical enrichment and
+Mydsstats share links. It is separate from the implementation described here.
+
 Keep the first persisted public hash and database ID for a game. Resolve additional
 recordings at import time. A longer recording can improve the game without breaking
 links, votes, or InHouse sessions. Historical reconciliation is read-only.
