@@ -164,9 +164,9 @@ public partial class DecodeService
 
     private static async Task<List<RequestNames>> GetUploadRequestNames(IndexedDbService dbService)
     {
-        var trackedProfiles = await dbService.GetTrackedProfiles();
-        return trackedProfiles
-            .Where(profile => profile.ToonId.Id > 0)
+        var detection = await dbService.RefreshTrackedProfiles();
+        return detection.Profiles
+            .Where(profile => profile.Active && profile.ToonId.Id > 0)
             .Select(profile => new RequestNames
             {
                 Name = profile.Name,

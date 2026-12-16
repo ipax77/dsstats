@@ -4,6 +4,9 @@ public enum GameStartTimeSource { Unknown = 0, LegacyDuration = 1, ArcadeSummary
 
 public static class ReplayTiming
 {
+    // Estimated from one player's EU and NA recordings. Exit timing can vary by player.
+    private const int LegacyCorrectionSeconds = 4;
+
     // Only Faster Direct Strike recordings have been verified against the parser.
     public static int? HeaderMilliseconds(int loops, int speed, int build) =>
         speed == 4 && build > 0 && loops is > 0 and <= 967680
@@ -17,7 +20,16 @@ public static class ReplayTiming
         return new DateTime((ticks + 5000) / 10000 * 10000, DateTimeKind.Utc);
     }
 
-    public static DateTime? LegacyStart(DateTime end, int duration) =>
+    public static DateTime? LegacyStart(DateTime end, int duration, int winnerTeam = 0)
+    {
+        var start = StartFromDuration(end, duration);
+        return winnerTeam is 1 or 2 ? start?.AddSeconds(-LegacyCorrectionSeconds) : start;
+    }
+
+    public static DateTime? ArcadeStart(DateTime end, int durationSeconds) =>
+        StartFromDuration(end, durationSeconds);
+
+    private static DateTime? StartFromDuration(DateTime end, int duration) =>
         end.Year >= 2010 && duration is > 0 and <= 43200 ? ReplayEvidence.Utc(end).AddSeconds(-duration) : null;
 
     // Always reconstruct timing at the upload boundary. A claimed source is not evidence.

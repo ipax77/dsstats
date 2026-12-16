@@ -16,3 +16,16 @@ public sealed class ProfileCandidateDto
     public ToonIdDto ToonId { get; set; } = new();
     public int Count { get; set; }
 }
+
+public sealed class RegionalCandidatesDto
+{
+    public int Region { get; set; }
+    public int ReplayCount { get; set; }
+    public List<ProfileCandidateDto> Candidates { get; set; } = [];
+}
+
+public sealed class ProfileDetectionDto
+{
+    public List<TrackedProfileDto> Profiles { get; set; } = [];
+    public List<RegionalCandidatesDto> Regions { get; set; } = [];
+}

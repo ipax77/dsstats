@@ -37,7 +37,7 @@ public sealed partial class ReplayMetadataService
                 || arcade.Summary is not { EndedAt: { } end, DurationSeconds: > 0 and <= 43200 } summary
                 || !arcade.Players.Select(p => p.PlayerId).Order().SequenceEqual(replay.Players.Select(p => p.PlayerId).Order()))
                 continue;
-            var start = ReplayTiming.LegacyStart(end, summary.DurationSeconds.Value);
+            var start = ReplayTiming.ArcadeStart(end, summary.DurationSeconds.Value);
             if (start == null || start < arcade.CreatedAt || start > replay.Gametime
                 || replay.Gametime - start > ReplayDuplicateMatcher.Window) continue;
             var before = Values.Capture(replay, null);

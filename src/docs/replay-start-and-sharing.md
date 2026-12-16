@@ -30,7 +30,12 @@ The parser accepts Faster speed when both speed fields agree, with positive
 build and loop count. The current safety cap is 12 hours. The server allows
 one second for gameplay rounding and recomputes timing from the recording end.
 The selected recording owns its length. A separate start origin identifies
-the best evidence. Legacy estimates are derived on read.
+the best evidence. When no start is stored, the legacy estimate subtracts the
+gameplay duration from `Gametime` on read. Only games with a recorded winner
+(`WinnerTeam` 1 or 2) subtract four additional seconds.
+The adjustment reflects the median gap in one player's EU and NA replays.
+Players who leave sooner may have shorter delays. Header and Arcade summary
+starts use their own elapsed times without this adjustment.
 
 V1 accepts six distinct, complete ToonIds and a known unsigned 32-bit seed.
 The supported titles are Direct Strike and Direct Strike TE, case-insensitive.

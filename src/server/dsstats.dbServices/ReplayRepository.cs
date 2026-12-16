@@ -45,27 +45,7 @@ public partial class ReplayRepository(
         var replay = new ReplayDetails
         {
             ReplayHash = replayEntity.ReplayHash,
-            Replay = new ReplayDto
-            {
-                Title = replayEntity.Title,
-                FileName = replayEntity.FileName ?? string.Empty,
-                Version = replayEntity.Version,
-                GameMode = replayEntity.GameMode,
-                Gametime = replayEntity.Gametime,
-                RegionId = replayEntity.RegionId,
-                BaseBuild = replayEntity.BaseBuild,
-                RandomSeed = replayEntity.RandomSeed,
-                RecordingDurationMs = replayEntity.RecordingDurationMs,
-                GameStartTime = replayEntity.GameStartTime is { } start ? ReplayEvidence.Utc(start) : ReplayTiming.LegacyStart(replayEntity.Gametime, replayEntity.Duration),
-                GameStartTimeSource = replayEntity.GameStartTime.HasValue ? replayEntity.GameStartTimeSource
-                    : ReplayTiming.LegacyStart(replayEntity.Gametime, replayEntity.Duration).HasValue ? GameStartTimeSource.LegacyDuration : GameStartTimeSource.Unknown,
-                Duration = replayEntity.Duration,
-                Cannon = replayEntity.Cannon,
-                Bunker = replayEntity.Bunker,
-                WinnerTeam = replayEntity.WinnerTeam,
-                MiddleChanges = replayEntity.MiddleChanges.ToList(),
-                CompatHash = replayEntity.CompatHash,
-            }
+            Replay = replayEntity.ToDto()
         };
 
         var players = await context.ReplayPlayers

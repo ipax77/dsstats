@@ -225,10 +225,10 @@ public partial class IndexedDbService : IReplayRatingCache
         await module.InvokeVoidAsync("clearInHouseSession");
     }
 
-    public async Task<List<ProfileCandidateDto>> DetectTrackedProfileCandidates(int replayLimit = 10)
+    public async Task<ProfileDetectionDto> RefreshTrackedProfiles()
     {
         var module = await _moduleTask;
-        return await module.InvokeAsync<List<ProfileCandidateDto>>("detectTrackedProfileCandidates", replayLimit);
+        return await module.InvokeAsync<ProfileDetectionDto>("refreshTrackedProfiles");
     }
 
     public async Task<List<string>> GetRecentReplayHashes(int limit)

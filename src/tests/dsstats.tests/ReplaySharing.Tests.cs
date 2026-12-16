@@ -61,7 +61,7 @@ public sealed partial class SpawnPlaybackUploadServiceTests
         var ms = ReplayTiming.HeaderMilliseconds(14198, 4, 95841);
         Assert.AreEqual(633839, ms);
         Assert.AreEqual(new DateTime(2026, 12, 16, 15, 58, 49, 161, DateTimeKind.Utc), ReplayTiming.HeaderStart(end, 448, ms));
-        Assert.AreEqual(end.AddSeconds(-448), ReplayTiming.LegacyStart(end, 448));
+        Assert.AreEqual(end.AddSeconds(-452), ReplayTiming.LegacyStart(end, 448, winnerTeam: 2));
         Assert.IsNull(ReplayTiming.HeaderMilliseconds(14198, 3, 95841));
         Assert.IsNull(ReplayTiming.HeaderMilliseconds(-1, 4, 95841));
         Assert.IsNull(ReplayTiming.HeaderStart(end, 448, 12000));
@@ -69,6 +69,42 @@ public sealed partial class SpawnPlaybackUploadServiceTests
         var b = ReplayEvidence.From(Recording(1200, 15));
         Assert.IsTrue(ReplayDuplicateMatcher.CompareHeaders(a, b, new()).IsCandidate());
         Assert.IsFalse(ReplayDuplicateMatcher.CompareHeaders(a, ReplayEvidence.From(Recording(1200, 16)), new()).IsCandidate());
+    }
+
+    [TestMethod]
+    [DataRow(0, 0)]
+    [DataRow(1, 4)]
+    [DataRow(2, 4)]
+    public void LegacyStartCorrectsOnlyTheFallbackAndPreservesRecordingIdentity(int winnerTeam, int correction)
+    {
+        var dto = Recording(600);
+        dto.WinnerTeam = winnerTeam;
+        dto.Gametime = dto.Gametime.AddMilliseconds(125);
+        var header = ReplayEvidence.From(dto);
+        dto.RecordingDurationMs = null;
+        var legacy = ReplayEvidence.From(dto);
+
+        Assert.AreEqual(header.Hash, legacy.Hash);
+        Assert.AreEqual(header.End, legacy.End);
+        Assert.AreEqual(600, legacy.Duration);
+        Assert.AreEqual(GameStartTimeSource.LegacyDuration, legacy.StartSource);
+        Assert.AreEqual(dto.Gametime.AddSeconds(-600 - correction), legacy.Start);
+        Assert.AreEqual(GameStartTimeSource.ReplayHeader, header.StartSource);
+        Assert.AreEqual(dto.Gametime.AddSeconds(-600), header.Start);
+        Assert.AreEqual(-(double)correction, new ReplayTimingPolicy().Measure(legacy, header).Delta);
+    }
+
+    [TestMethod]
+    public void LegacyStartValidatesGameplayDurationBeforeApplyingCorrection()
+    {
+        var end = new DateTime(2026, 5, 24, 0, 0, 0, DateTimeKind.Unspecified);
+        Assert.IsNull(ReplayTiming.LegacyStart(end, -1, winnerTeam: 1));
+        Assert.IsNull(ReplayTiming.LegacyStart(end, 0, winnerTeam: 1));
+        Assert.IsNull(ReplayTiming.LegacyStart(end, 43201, winnerTeam: 1));
+        Assert.IsNull(ReplayTiming.LegacyStart(new DateTime(2009, 12, 31), 600, winnerTeam: 1));
+        var start = ReplayTiming.LegacyStart(end, 43200, winnerTeam: 1);
+        Assert.AreEqual(new DateTime(2026, 5, 23, 11, 59, 56, DateTimeKind.Utc), start);
+        Assert.AreEqual(DateTimeKind.Utc, start?.Kind);
     }
 
     [TestMethod]
@@ -373,7 +409,12 @@ public sealed partial class SpawnPlaybackUploadServiceTests
         dto.RecordingDurationMs = null;
         await services.GetRequiredService<IImportService>().ImportBatchAsync([new(dto, null)], "legacy", default);
         await using var db = await factory.CreateDbContextAsync();
-        var replay = await db.Replays.AsNoTracking().Include(r => r.Players).SingleAsync();
+        var replay = await db.Replays.AsNoTracking()
+            .Include(r => r.Players).ThenInclude(p => p.Player).SingleAsync();
+        Assert.IsNull(replay.GameStartTime);
+        var fallback = replay.ToDto();
+        Assert.AreEqual(GameStartTimeSource.LegacyDuration, fallback.GameStartTimeSource);
+        Assert.AreEqual(dto.Gametime.AddSeconds(-904), fallback.GameStartTime);
         var arcade = new ArcadeReplay
         {
             RegionId = dto.RegionId, GameMode = dto.GameMode, CreatedAt = dto.Gametime.AddMinutes(-20),
@@ -394,6 +435,7 @@ public sealed partial class SpawnPlaybackUploadServiceTests
         var enriched = await db.Replays.AsNoTracking().SingleAsync();
         Assert.AreEqual(GameStartTimeSource.ArcadeSummary, enriched.GameStartTimeSource);
         Assert.AreEqual(dto.Gametime.AddSeconds(-900), enriched.GameStartTime);
+        Assert.AreEqual(enriched.GameStartTime, enriched.ToDto().GameStartTime);
         Assert.AreEqual(replay.ReplayId, await service.RestoreAsync(run, 0, default));
         Assert.IsNull((await db.Replays.AsNoTracking().SingleAsync()).GameStartTime);
     }

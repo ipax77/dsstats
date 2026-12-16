@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { closeDB, DB_NAME, openDB } from '../db-core';
+import { afterEach, describe, expect, it } from 'vitest';
+import { closeDB, DB_NAME, openDB, STORES } from '../db-core';
 import {
-    detectTrackedProfileCandidates,
+    refreshTrackedProfiles,
     getRecentReplayHashes,
     getReplayHashesSince,
     getSessionWindowSettings,
@@ -13,11 +13,23 @@ import {
 import { SessionWindowSettingsDto, TrackedProfileDto } from '../dtos';
 import { getTestReplay, getTestReplayList, getTestReplayMeta } from './replays.test';
 
-describe('session progress helpers', () => {
-    beforeEach(async () => {
-        await openDB();
-    });
+async function saveGame(region: number, day: number, ids: number[]) {
+    const replay = getTestReplay(region * 100 + day);
+    replay.regionId = region;
+    replay.gametime = new Date(Date.UTC(2026, 0, day)).toISOString();
+    replay.players = ids.map((id, i) => ({
+        ...replay.players[0],
+        gamePos: i + 1,
+        player: {
+            ...replay.players[0].player,
+            name: 'Player' + id + '-' + day,
+            toonId: { region, realm: 1, id }
+        }
+    }));
+    await saveReplayFull(replay.compatHash, replay, getTestReplayList(replay), getTestReplayMeta(replay));
+}
 
+describe('session progress helpers', () => {
     afterEach(async () => {
         closeDB();
         await new Promise<void>((resolve, reject) => {
@@ -26,6 +38,34 @@ describe('session progress helpers', () => {
             deleteRequest.onerror = () => reject(deleteRequest.error);
             deleteRequest.onblocked = () => reject('Database deletion blocked');
         });
+    });
+
+    it('indexes already decoded games on upgrade from version 9 without changing existing profiles', async () => {
+        const saved = { name: 'EU', active: true, autoDetected: true, toonId: { region: 2, realm: 1, id: 8 } };
+        await new Promise<void>((resolve, reject) => {
+            const request = indexedDB.open(DB_NAME, 9);
+            request.onupgradeneeded = () => {
+                const db = request.result;
+                db.createObjectStore(STORES.config).put([saved], 'trackedProfiles');
+                const store = db.createObjectStore(STORES.replays, { keyPath: 'replayHash' });
+                store.createIndex('gametime', 'gametime');
+                for (let day = 1; day <= 5; day++) {
+                    const replay = getTestReplay(day);
+                    store.put({ ...replay, replayHash: replay.compatHash, players: replay.players.slice(0, 1) });
+                }
+            };
+            request.onsuccess = () => {
+                request.result.close();
+                resolve();
+            };
+            request.onerror = () => reject(request.error);
+        });
+
+        const { profiles } = await refreshTrackedProfiles();
+        expect(profiles).toEqual([
+            saved,
+            { name: 'PlayerOne', active: true, autoDetected: true, toonId: { region: 1, realm: 1, id: 1 } }
+        ]);
     });
 
     it('stores tracked profiles and session window settings', async () => {
@@ -82,7 +122,8 @@ describe('session progress helpers', () => {
             await saveReplayFull(replay.compatHash, replay, getTestReplayList(replay), getTestReplayMeta(replay));
         }
 
-        const candidates = await detectTrackedProfileCandidates(10);
+        const { profiles, regions: [{ candidates }] } = await refreshTrackedProfiles();
+        expect(profiles).toEqual([]);
         expect(candidates[0].name).toBe('MainPlayer');
         expect(candidates[0].toonId.id).toBe(7);
         expect(candidates[0].count).toBe(2);
@@ -92,5 +133,79 @@ describe('session progress helpers', () => {
 
         const timeWindowHashes = await getReplayHashesSince('2026-04-12T09:00:00.000Z');
         expect(timeWindowHashes).toEqual([replay1.compatHash, replay2.compatHash]);
+    });
+
+    it('uses the newest ten games per region even when all EU games are newer than NA', async () => {
+        for (let day = 12; day >= 1; day--) {
+            // Same numeric toon ID in both regions, different older leaders.
+            await saveGame(2, day + 12, [day > 2 ? 7 : 8]);
+            await saveGame(1, day, [day > 2 ? 7 : 9]);
+        }
+
+        const { profiles, regions } = await refreshTrackedProfiles();
+        expect(regions).toHaveLength(2);
+        for (const region of regions) {
+            expect(region.replayCount).toBe(10);
+            expect(region.candidates).toHaveLength(1);
+            expect(region.candidates[0].count).toBe(10);
+        }
+        expect(profiles).toHaveLength(2);
+        expect(profiles).toEqual(expect.arrayContaining([
+            { name: 'Player7-24', active: true, autoDetected: true, toonId: { region: 2, realm: 1, id: 7 } },
+            { name: 'Player7-12', active: true, autoDetected: true, toonId: { region: 1, realm: 1, id: 7 } }
+        ]));
+        expect(await getTrackedProfiles()).toEqual(profiles);
+    });
+
+    it.each([
+        [4, 4, 1, false],  // too few replays
+        [5, 4, 3, true],   // both thresholds exactly met
+        [10, 7, 1, false], // insufficient participation
+        [10, 8, 6, true],
+        [10, 9, 8, false], // frequent teammate
+        [10, 10, 10, false]
+    ] as const)('checks %i games with %i leader and %i runner-up appearances', async (games, leader, runnerUp, qualifies) => {
+        for (let day = 1; day <= games; day++) {
+            await saveGame(1, day, [day <= leader ? 7 : 100 + day, day <= runnerUp ? 8 : 200 + day]);
+        }
+        const { profiles, regions } = await refreshTrackedProfiles();
+        expect(regions[0].candidates.slice(0, 2).map(p => p.count)).toEqual([leader, runnerUp]);
+        expect(profiles.map(p => p.toonId.id)).toEqual(qualifies ? [7] : []);
+        expect(await getTrackedProfiles()).toEqual(profiles);
+    });
+
+    it('counts each toon once per game and keeps realms separate', async () => {
+        for (let day = 1; day <= 5; day++) {
+            const replay = getTestReplay(day);
+            replay.players[1].player.toonId = { region: 1, realm: day <= 3 ? 1 : 2, id: 1 };
+            await saveReplayFull(replay.compatHash, replay, getTestReplayList(replay), getTestReplayMeta(replay));
+        }
+        const { regions } = await refreshTrackedProfiles();
+        expect(regions[0].candidates.map(c => [c.toonId.realm, c.count])).toEqual([[1, 5], [2, 2]]);
+    });
+
+    it('keeps disabled and manual profiles while filling missing regions only once', async () => {
+        const manual = { name: 'Manual', active: false, autoDetected: false, toonId: { region: 2, realm: 1, id: 8 } };
+        await saveTrackedProfiles([manual]);
+        for (let day = 1; day <= 5; day++) {
+            await saveGame(2, day, [7]);
+            await saveGame(1, day, [9]);
+        }
+        await Promise.all([refreshTrackedProfiles(), refreshTrackedProfiles()]);
+        expect(await getTrackedProfiles()).toEqual([
+            manual,
+            { name: 'Player9-5', active: true, autoDetected: true, toonId: { region: 1, realm: 1, id: 9 } }
+        ]);
+    });
+
+    it('does not re-add a removed leader or promote the runner-up', async () => {
+        for (let day = 1; day <= 5; day++) await saveGame(1, day, day === 5 ? [7] : [7, 8]);
+        const { profiles } = await refreshTrackedProfiles();
+        expect(profiles[0].toonId.id).toBe(7);
+        await saveTrackedProfiles([]);
+        closeDB();
+        expect((await refreshTrackedProfiles()).profiles).toEqual([]);
+        await saveTrackedProfiles([{ ...profiles[0], autoDetected: false }]);
+        expect((await refreshTrackedProfiles()).profiles[0].autoDetected).toBe(false);
     });
 });

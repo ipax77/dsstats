@@ -14,7 +14,7 @@ public sealed record ReplayEvidence(
     public DateTime? GameStartTime { get; init; }
     public GameStartTimeSource Source { get; init; }
     public string? StartHash { get; init; }
-    public DateTime? Start => GameStartTime is { } time ? Utc(time) : ReplayTiming.LegacyStart(End, Duration);
+    public DateTime? Start => GameStartTime is { } time ? Utc(time) : ReplayTiming.LegacyStart(End, Duration, WinnerTeam);
     public GameStartTimeSource StartSource => GameStartTime.HasValue ? Source :
         Start.HasValue ? GameStartTimeSource.LegacyDuration : GameStartTimeSource.Unknown;
     public ReplaySlot[]? Slots { get; init; }

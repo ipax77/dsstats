@@ -158,6 +158,9 @@ public static class ReplayDtoMapper
     public static ReplayDto ToDto(this Replay replay)
     {
         bool hasLeaver = HasLeaver(replay);
+        var gameStart = replay.GameStartTime is { } start
+            ? ReplayEvidence.Utc(start)
+            : ReplayTiming.LegacyStart(replay.Gametime, replay.Duration, replay.WinnerTeam);
 
         return new ReplayDto
         {
@@ -171,9 +174,9 @@ public static class ReplayDtoMapper
             BaseBuild = replay.BaseBuild,
             RandomSeed = replay.RandomSeed,
             RecordingDurationMs = replay.RecordingDurationMs,
-            GameStartTime = replay.GameStartTime is { } start ? ReplayEvidence.Utc(start) : ReplayTiming.LegacyStart(replay.Gametime, replay.Duration),
+            GameStartTime = gameStart,
             GameStartTimeSource = replay.GameStartTime.HasValue ? replay.GameStartTimeSource
-                : ReplayTiming.LegacyStart(replay.Gametime, replay.Duration).HasValue ? GameStartTimeSource.LegacyDuration : GameStartTimeSource.Unknown,
+                : gameStart.HasValue ? GameStartTimeSource.LegacyDuration : GameStartTimeSource.Unknown,
             Duration = replay.Duration,
             Cannon = replay.Cannon,
             Bunker = replay.Bunker,

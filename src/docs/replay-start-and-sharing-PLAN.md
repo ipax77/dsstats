@@ -299,8 +299,9 @@ Test a crawler opening a V1 link immediately and a browser opening it later.
   verified associations. Check seed and roster. Avoid circular confirmation
   from a link established solely by the same timing estimate. See the
   [Arcade comparison](arcade-match-PLAN.md#local-comparison-15-december-2026).
-- **Database and compressed uploads** — Compute `Gametime - Duration` as a
-  labelled fallback on read first. Avoid rewriting the entire table for a
+- **Database and compressed uploads** — Compute `Gametime - Duration` on read
+  and subtract another four seconds only for games with a recorded winner.
+  Label this as a fallback. Avoid rewriting the entire table for a
   derivable estimate. Compare multiple independently identified recordings
   for outliers. Never infer header precision from playback or player duration.
 - **Client enrichment** — Start with the [Mydsstats settings pilot](#optional-backfill-in-mydsstats-settings).
