@@ -290,6 +290,58 @@ public sealed class ImportServiceDuplicatesTests
     }
 
     [TestMethod]
+    [DataRow(true, true)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    public async Task LegacyBuildFallbackPreservesStoredReplayAndRespectsSwitch(bool legacyFirst, bool merge)
+    {
+        await using var fixture = await Fixture.Create(options: new(MergeFallback: merge));
+        var legacy = CreateReplay("Direct Strike", 800, 100);
+        legacy.Version = "v2";
+        legacy.BaseBuild = 0;
+        var current = CreateReplay("Direct Strike", 800, 100);
+        current.BaseBuild = 95841;
+        current.Players[0].Race = Commander.Zerg;
+        legacy.MiddleChanges = current.MiddleChanges = [1, 25, 45, 70];
+        var (first, second) = legacyFirst ? (legacy, current) : (current, legacy);
+        Assert.AreNotEqual(first.ComputeHash(), second.ComputeHash());
+
+        await fixture.Importer.InsertReplays([first]);
+        var report = await fixture.Importer.ImportBatchAsync([new(second, null)], "test", default);
+        await using var db = await fixture.Factory.CreateDbContextAsync();
+        Assert.AreEqual(merge ? first.ComputeHash() : second.ComputeHash(), report.CanonicalHashes[second.ComputeHash()]);
+        Assert.AreEqual(merge ? 1 : 2, await db.Replays.CountAsync());
+        Assert.AreEqual(merge ? 1 : 0, await db.ReplayHashAliases.CountAsync());
+        var stored = await db.Replays.SingleAsync(r => r.ReplayHash == first.ComputeHash());
+        Assert.AreEqual(first.BaseBuild, stored.BaseBuild);
+        Assert.AreEqual(first.Version, stored.Version);
+        if (!merge)
+        {
+            var audit = new ReplayDuplicateAudit();
+            await audit.ReadAsync(db, first.Gametime.Date, first.Gametime.Date.AddDays(1), default);
+            Assert.AreEqual(1, audit.Counts["Fallback"]);
+        }
+    }
+
+    [TestMethod]
+    public async Task LegacyAndModernCandidatesCannotBothClaimTheSameUpload()
+    {
+        await using var fixture = await Fixture.Create(options: new(MergeFallback: true));
+        var legacy = CreateReplay("Direct Strike", 733, 100);
+        legacy.Version = "v2";
+        var modern = CreateReplay("Direct Strike", 733, 100);
+        var upload = CreateReplay("Direct Strike", 733, 100);
+        modern.BaseBuild = upload.BaseBuild = 92440;
+        modern.Gametime = upload.Gametime.AddSeconds(-40);
+        modern.Players[0].Race = upload.Players[0].Race = Commander.Zerg;
+        legacy.MiddleChanges = modern.MiddleChanges = upload.MiddleChanges = [1, 25, 45, 70];
+
+        await fixture.Importer.InsertReplays([legacy, modern]);
+        await fixture.Importer.InsertReplays([upload]);
+        await fixture.AssertIntact(3, 24);
+    }
+
+    [TestMethod]
     public async Task SeedlessRecordingCannotBridgeDistinctSeeds()
     {
         await using var fixture = await Fixture.Create(options: new(true, true));

@@ -77,7 +77,7 @@ public sealed class ReplayDuplicateAudit
     internal static IQueryable<StoredReplay> Project(IQueryable<Replay> query) =>
         query.AsNoTracking().Select(r => new StoredReplay(r.ReplayId, new ReplayEvidence(
             r.ReplayHash, r.CompatHash, r.RandomSeed, r.Gametime, r.Duration,
-            r.RegionId, r.GameMode, r.Title, r.BaseBuild,
+            r.RegionId, r.GameMode, r.Title, ReplayEvidence.BuildForMatching(r.Version, r.BaseBuild),
             r.Players.OrderBy(p => p.GamePos).ThenBy(p => p.Player!.ToonId.Id)
                 .ThenBy(p => p.Player!.ToonId.Region).ThenBy(p => p.Player!.ToonId.Realm)
                 .Select(p => new ToonIdDto

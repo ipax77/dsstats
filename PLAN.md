@@ -75,9 +75,13 @@ one representative per public hash reduces this to 40.
    matching region, game mode, TE status and complete ordered ToonIds including
    realms. Equal known seeds qualify when the ends **or** estimated starts are
    within 90 seconds. Estimate start as UTC end minus recorded duration.
-5. If either seed is missing, require equal candidate key, title and base build,
+5. If either seed is missing, require equal candidate key and title,
    both time differences within 90 seconds, and identical middle control through
    the shorter history, including the first team and at least three changes.
+   Require equal builds except when a legacy recording has `Version = "v2"`
+   and `BaseBuild = 0`. Treat that placeholder as unknown for matching only.
+   In that case require identical end times, durations and **complete** middle
+   histories. A shared prefix alone cannot compensate for a missing build.
    Longer end gaps with matching history and starts within 30 seconds are
    review-only. Realm discrepancies and insufficient evidence stay separate.
 6. Merge only mutually unambiguous pairs under the enabled rule. Never coalesce

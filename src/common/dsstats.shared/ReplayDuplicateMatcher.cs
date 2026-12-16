@@ -3,14 +3,19 @@ namespace dsstats.shared;
 // The public hash belongs to a recording. The server may already know it as an alias.
 public sealed record ReplayEvidence(
     string Hash, string Candidate, long? Seed, DateTime End, int Duration,
-    int Region, GameMode Mode, string Title, int Build, ToonIdDto[] Roster, int[] Middle)
+    int Region, GameMode Mode, string Title, int? Build, ToonIdDto[] Roster, int[] Middle)
 {
     public static ReplayEvidence From(ReplayDto dto, string? payloadHash = null) => new(
         payloadHash ?? dto.ComputeHash(), dto.ComputeCandidateHash(), dto.RandomSeed,
-        Utc(dto.Gametime), dto.Duration, dto.RegionId, dto.GameMode, dto.Title, dto.BaseBuild,
+        Utc(dto.Gametime), dto.Duration, dto.RegionId, dto.GameMode, dto.Title,
+        BuildForMatching(dto.Version, dto.BaseBuild),
         dto.Players.OrderBy(p => p.GamePos).ThenBy(p => p.Player.ToonId.Id)
             .ThenBy(p => p.Player.ToonId.Region).ThenBy(p => p.Player.ToonId.Realm)
             .Select(p => p.Player.ToonId).ToArray(), dto.MiddleChanges.ToArray());
+
+    // ReplayV2DtoMapper supplies zero because the legacy format has no build.
+    public static int? BuildForMatching(string version, int baseBuild) =>
+        baseBuild == 0 && version == "v2" ? null : baseBuild;
 
     public static DateTime Utc(DateTime time) => time.Kind == DateTimeKind.Local
         ? time.ToUniversalTime() : DateTime.SpecifyKind(time, DateTimeKind.Utc);
@@ -55,10 +60,16 @@ public static class ReplayDuplicateMatcher
             return ReplayMatchKind.Separate;
         if (!close && start > 30) return ReplayMatchKind.Separate;
         int length = Math.Min(a.Middle.Length, b.Middle.Length);
-        if (length < 4 || a.Title != b.Title || a.Build != b.Build
+        if (length < 4 || a.Title != b.Title
             || a.Middle[0] is not (1 or 2)
             || !a.Middle.AsSpan(0, length).SequenceEqual(b.Middle.AsSpan(0, length)))
             return ReplayMatchKind.InsufficientEvidence;
+
+        // Without a build, a matching prefix and nearby times are insufficient.
+        if (a.Build is null || b.Build is null)
+            return a.End == b.End && a.Duration == b.Duration && a.Middle.Length == b.Middle.Length
+                ? ReplayMatchKind.Fallback : ReplayMatchKind.InsufficientEvidence;
+        if (a.Build != b.Build) return ReplayMatchKind.InsufficientEvidence;
         if (!close) return ReplayMatchKind.EarlyLeaver;
         return start <= 90 ? ReplayMatchKind.Fallback : ReplayMatchKind.InsufficientEvidence;
     }

@@ -32,6 +32,39 @@ public sealed class ReplayDuplicateMatcherTests
     }
 
     [TestMethod]
+    [DataRow("v2", 0, ReplayMatchKind.Fallback)]
+    [DataRow("v2", 123, ReplayMatchKind.InsufficientEvidence)]
+    [DataRow("5.0.14", 0, ReplayMatchKind.InsufficientEvidence)]
+    [DataRow("", 0, ReplayMatchKind.InsufficientEvidence)]
+    public void OnlyLegacyV2ZeroCanSubstituteForAKnownBuild(string version, int build, ReplayMatchKind expected)
+    {
+        var current = Sample();
+        var dto = ReplayHashTests.GetTestReplay(current.End);
+        dto.Version = version;
+        dto.BaseBuild = build;
+        dto.MiddleChanges = [.. current.Middle];
+        var other = ReplayEvidence.From(dto, "other");
+
+        Assert.AreEqual(expected, ReplayDuplicateMatcher.Compare(other, current));
+        Assert.AreEqual(expected, ReplayDuplicateMatcher.Compare(current with { Seed = 0 }, other));
+    }
+
+    [TestMethod]
+    public void MissingV2BuildRequiresIdenticalTimesAndFullHistory()
+    {
+        var current = Sample();
+        var legacy = current with { Hash = "legacy", Build = null };
+        ReplayMatchKind Compare(ReplayEvidence other) => ReplayDuplicateMatcher.Compare(legacy, other);
+
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare(current with { End = current.End.AddSeconds(1) }));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare(current with { Duration = current.Duration + 1 }));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare(current with { Middle = [.. current.Middle, 200] }));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare(current with { Middle = [1, 25, 60, 121] }));
+        Assert.AreEqual(ReplayMatchKind.InsufficientEvidence, Compare(current with { Middle = [1, 25, 60] }));
+        Assert.AreEqual(ReplayMatchKind.Separate, ReplayDuplicateMatcher.Compare(legacy with { Seed = 0 }, current with { Seed = 1 }));
+    }
+
+    [TestMethod]
     public void SeedCannotOverrideRosterModeRegionOrTime()
     {
         var a = Sample() with { Seed = uint.MaxValue };
