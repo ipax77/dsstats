@@ -62,10 +62,9 @@ public partial class ImportService
             .Select(r => new
             {
                 r.ReplayHash, r.RandomSeed, r.RegionId, r.GameMode, r.TE, r.Duration, r.WinnerTeam,
-                r.GameStartTimeSource,
+                r.GameStartTimeSource, r.Gametime,
                 Shares = db.ReplayShares.Where(s => s.ReplayId == r.ReplayId && s.Version == 1).Select(s => s.Digest).ToArray(),
-                Recordings = db.ReplayRecordings.Where(s => s.ReplayId == r.ReplayId && s.Hash == r.ReplayHash)
-                    .Select(s => new { s.EndTicks, s.RecordingDurationMs }).ToArray(),
+                Recordings = db.ReplayRecordings.Where(s => s.ReplayId == r.ReplayId).ToArray(),
                 Slots = r.Players.OrderBy(p => p.GamePos).ThenBy(p => p.Player!.ToonId.Id)
                     .ThenBy(p => p.Player!.ToonId.Region).ThenBy(p => p.Player!.ToonId.Realm)
                     .Select(p => new ReplaySlot(p.GamePos, p.TeamId)).ToArray(),
@@ -75,6 +74,9 @@ public partial class ImportService
                 Uploaders = r.Players.Where(p => p.IsUploader).Select(p => p.PlayerId).ToArray()
             }).ToDictionaryAsync(r => r.ReplayHash, token);
         if (rows.Count != hashes.Length) return null;
+        // A retry can recover a missing selection even when the evidence is already stored.
+        if (rows.Values.Any(r => FindLegacyRecording(r.ReplayHash, r.Gametime, r.Duration, r.Recordings) != null))
+            return null;
         foreach (var input in inputs)
         {
             var e = input.Evidence;
@@ -87,7 +89,7 @@ public partial class ImportService
                 || (row.WinnerTeam == 0 && e.WinnerTeam != 0)
                 || e.Source > row.GameStartTimeSource
                 || ((e with { Seed = row.RandomSeed }).Digest is { } digest && !row.Shares.Contains(digest))
-                || !row.Recordings.Any(r => r.EndTicks == e.End.Ticks
+                || !row.Recordings.Any(r => r.Hash == e.Hash && r.EndTicks == e.End.Ticks
                     && (!e.RecordingDurationMs.HasValue || r.RecordingDurationMs == e.RecordingDurationMs))
                 || e.Duration > row.Duration || (input.Import.SpawnPlayback != null && !row.Playback))
                 return null;

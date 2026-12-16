@@ -247,6 +247,103 @@ public sealed class ImportServiceDuplicatesTests
     }
 
     [TestMethod]
+    [DataRow(-5_000_001, false)]
+    [DataRow(-5_000_000, true)]
+    [DataRow(-1, true)]
+    [DataRow(0, true)]
+    [DataRow(4_999_999, true)]
+    [DataRow(5_000_000, false)]
+    [DataRow(10_000_000, false)]
+    public async Task LegacyRecordingMatchesRoundedSecondWithoutLosingEndTicks(int offsetTicks, bool matches)
+    {
+        await using var fixture = await Fixture.Create(options: new());
+        var dto = CreateReplay("Direct Strike", 800, 100);
+        dto.Gametime = dto.Gametime.AddSeconds(30);
+        var storedTime = dto.Gametime;
+        await fixture.Importer.InsertReplays([dto]);
+        await using var db = await fixture.Factory.CreateDbContextAsync();
+        await db.ReplayRecordings.ExecuteDeleteAsync();
+
+        dto.Gametime = storedTime.AddTicks(offsetTicks);
+        dto.RecordingDurationMs = 804321;
+        await fixture.Importer.InsertReplays([dto]);
+        var replay = await db.Replays.SingleAsync();
+        var recording = await db.ReplayRecordings.SingleAsync();
+        Assert.AreEqual(storedTime, replay.Gametime);
+        Assert.AreEqual(dto.Gametime.Ticks, recording.EndTicks);
+        Assert.AreEqual(dto.RecordingDurationMs, recording.RecordingDurationMs);
+        Assert.AreEqual(matches, recording.Selected);
+        Assert.AreEqual(matches ? dto.RecordingDurationMs : null, replay.RecordingDurationMs);
+    }
+
+    [TestMethod]
+    [DataRow(0, 0, 799, false)]
+    [DataRow(100, 200, 800, false)]
+    [DataRow(100, 100, 800, true)]
+    [DataRow(0, 200, 800, true)]
+    public async Task LegacySelectionRespectsGameplayLengthAndStoredFractionsEvenWithoutHeader(
+        int storedMs, int incomingMs, int duration, bool matches)
+    {
+        await using var fixture = await Fixture.Create(options: new());
+        var original = CreateReplay("Direct Strike", 800, 100);
+        original.Gametime = original.Gametime.AddMilliseconds(storedMs);
+        await fixture.Importer.InsertReplays([original]);
+        await using var db = await fixture.Factory.CreateDbContextAsync();
+        await db.ReplayRecordings.ExecuteDeleteAsync();
+
+        var incoming = CreateReplay("Direct Strike", duration, 100);
+        incoming.Gametime = incoming.Gametime.AddMilliseconds(incomingMs);
+        await fixture.Importer.InsertReplays([incoming]);
+        Assert.AreEqual(matches, (await db.ReplayRecordings.SingleAsync()).Selected);
+        Assert.IsNull((await db.Replays.SingleAsync()).RecordingDurationMs);
+    }
+
+    [TestMethod]
+    public async Task RetryRepairsMissingSelectionAndKeepsItWhenAnotherRecordingArrives()
+    {
+        await using var fixture = await Fixture.Create(options: new());
+        var dto = CreateReplay("Direct Strike", 800, 100);
+        dto.Gametime = dto.Gametime.AddMilliseconds(120);
+        dto.RecordingDurationMs = 803000;
+        await fixture.Importer.InsertReplays([dto]);
+        await using var db = await fixture.Factory.CreateDbContextAsync();
+        var storedTime = dto.Gametime.AddMilliseconds(-120);
+        await db.Replays.ExecuteUpdateAsync(s => s.SetProperty(r => r.Gametime, storedTime)
+            .SetProperty(r => r.RecordingDurationMs, (int?)null));
+        await db.ReplayRecordings.ExecuteUpdateAsync(s => s.SetProperty(r => r.Selected, false));
+
+        await fixture.Importer.InsertReplays([dto]);
+        await fixture.Importer.InsertReplays([dto]);
+        Assert.AreEqual(dto.RecordingDurationMs, await db.Replays.Select(r => r.RecordingDurationMs).SingleAsync());
+        var originalTicks = dto.Gametime.Ticks;
+        dto.Gametime = storedTime.AddMilliseconds(230);
+        dto.RecordingDurationMs = 804000;
+        await fixture.Importer.InsertReplays([dto]);
+        Assert.AreEqual(2, await db.ReplayRecordings.CountAsync());
+        Assert.AreEqual(originalTicks, (await db.ReplayRecordings.SingleAsync(r => r.Selected)).EndTicks);
+        Assert.AreEqual(803000, (await db.Replays.SingleAsync()).RecordingDurationMs);
+    }
+
+    [TestMethod]
+    public async Task LegacySelectionRequiresOneMatchingRecordingAcrossHistoryAndBatch()
+    {
+        await using var fixture = await Fixture.Create(options: new());
+        var dto = CreateReplay("Direct Strike", 800, 100);
+        await fixture.Importer.InsertReplays([dto]);
+        await using var db = await fixture.Factory.CreateDbContextAsync();
+        await db.ReplayRecordings.ExecuteDeleteAsync();
+        var second = CreateReplay("Direct Strike", 800, 100);
+        second.Gametime = dto.Gametime.AddMilliseconds(300);
+        dto.RecordingDurationMs = 803000;
+        second.RecordingDurationMs = 804000;
+        await fixture.Importer.InsertReplays([dto, second]);
+        await fixture.Importer.InsertReplays([dto]);
+        Assert.AreEqual(2, await db.ReplayRecordings.CountAsync());
+        Assert.IsFalse(await db.ReplayRecordings.AnyAsync(r => r.Selected));
+        Assert.IsNull((await db.Replays.SingleAsync()).RecordingDurationMs);
+    }
+
+    [TestMethod]
     public async Task ServerUpgradeAcceptsDelayedReplacementForLegacyPlayback()
     {
         await using var fixture = await Fixture.Create(options: new());

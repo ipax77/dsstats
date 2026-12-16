@@ -20,6 +20,29 @@ public partial class ImportService
         return new(imports.Select(x => x.Replay.ComputeHash()).Distinct().ToDictionary(h => h), 0);
     }
 
+    // MySQL rounds DATETIME(0) half up. Only infer a match at that precision
+    // when the stored time is a whole second. Never round the recording key.
+    private static bool MatchesStoredEnd(DateTime gametime, long endTicks)
+    {
+        if (gametime.Ticks % TimeSpan.TicksPerSecond != 0) return gametime.Ticks == endTicks;
+        const long halfSecond = TimeSpan.TicksPerSecond / 2;
+        return endTicks >= gametime.Ticks - halfSecond && endTicks < gametime.Ticks + halfSecond;
+    }
+
+    private static ReplayRecording? FindLegacyRecording(string hash, DateTime gametime, int duration,
+        IEnumerable<ReplayRecording> recordings)
+    {
+        ReplayRecording? match = null;
+        foreach (var row in recordings)
+        {
+            if (row.Selected) return null;
+            if (row.Hash != hash || row.Duration != duration || !MatchesStoredEnd(gametime, row.EndTicks)) continue;
+            if (match != null) return null;
+            match = row;
+        }
+        return match;
+    }
+
     private async Task<ReplayImportReport> ImportServerBatch(List<ReplayImportDto> imports, string source,
         CancellationToken token, List<string>? payloadHashes = null)
     {
@@ -129,6 +152,7 @@ public partial class ImportService
         }
 
         var history = await db.ReplayRecordings.Where(r => ids.Contains(r.ReplayId)).ToListAsync(token);
+        var historyByReplay = history.ToLookup(r => r.ReplayId);
         var byRecording = history.ToDictionary(r => (r.Hash, r.EndTicks));
         var pending = await db.ReplayRatingQueue.Where(q => ids.Contains(q.ReplayId)).ToDictionaryAsync(q => q.ReplayId, token);
         List<(Replay Replay, Game Game)> accepted = [];
@@ -191,7 +215,7 @@ public partial class ImportService
             }
 
             // Keep the only available playback until a matching replacement arrives.
-            var priorPlayback = history.Find(r => r.ReplayId == game.Id && r.PlaybackSource);
+            var priorPlayback = historyByReplay[game.Id].FirstOrDefault(r => r.PlaybackSource);
             if (bestSidecar != null && bestSidecar.Evidence.Duration == replay.Duration
                 && (!sidecarIds.Contains(game.Id) || game.Upgrade != null || priorPlayback?.Duration != replay.Duration))
             {
@@ -205,8 +229,9 @@ public partial class ImportService
         await db.SaveChangesAsync(token);
         foreach (var (replay, game) in accepted)
         {
+            var recordings = historyByReplay[replay.ReplayId].ToList();
             if (game.Upgrade != null)
-                foreach (var previous in history.Where(r => r.ReplayId == replay.ReplayId)) previous.Selected = false;
+                foreach (var previous in recordings) previous.Selected = false;
             foreach (var input in game.Inputs)
             {
                 var e = input.Evidence;
@@ -215,15 +240,23 @@ public partial class ImportService
                     row = new() { Hash = e.Hash, EndTicks = e.End.Ticks, ReplayId = replay.ReplayId, Duration = e.Duration };
                     db.ReplayRecordings.Add(row);
                     byRecording.Add((row.Hash, row.EndTicks), row);
+                    recordings.Add(row);
                 }
                 if (input == game.Upgrade) row.Duration = e.Duration;
                 row.PlaybackSource |= playbackSources.Contains(input);
-                row.Selected |= input == game.Upgrade || (game.Upgrade == null && replay.Gametime == e.End
-                    && replay.Duration == e.Duration && replay.ReplayHash == e.Hash);
+                row.Selected |= input == game.Upgrade;
                 row.RecordingDurationMs ??= e.RecordingDurationMs;
                 if (row.Selected) replay.RecordingDurationMs ??= row.RecordingDurationMs;
             }
-            if (game.Upgrade == null) continue;
+            if (game.Upgrade == null)
+            {
+                if (FindLegacyRecording(replay.ReplayHash, replay.Gametime, replay.Duration, recordings) is { } match)
+                {
+                    match.Selected = true;
+                    replay.RecordingDurationMs ??= match.RecordingDurationMs;
+                }
+                continue;
+            }
             logger.LogInformation("Selected {Hash} for replay {ReplayId}, duration {Seconds}s, start from {Origin}",
                 game.Upgrade.Evidence.Hash, replay.ReplayId, replay.Duration, replay.GameStartHash);
             pending.TryGetValue(replay.ReplayId, out var work);

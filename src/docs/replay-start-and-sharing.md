@@ -57,6 +57,11 @@ reading identities. Do not mix old and new writers during cutover. The
 lock serializes identity decisions across instances. Inspect contention
 before increasing worker count. An accepted recording can share a bucket
 with another recording, so evidence uses hash and exact UTC ticks.
+For older games without a selected recording, the importer checks the
+canonical hash, gameplay duration and end time across the batch and stored
+history. It selects only a unique match. A whole-second game end uses
+MySQL's nearest-second rounding (half up). A stored fractional end requires
+exact ticks. This comparison never changes the recording key.
 A matching sidecar replaces an older one. An upgrade without a sidecar
 keeps the existing playback until a matching replacement arrives.
 Recent gameplay revisions queue preliminary ratings at commit. A recovery
