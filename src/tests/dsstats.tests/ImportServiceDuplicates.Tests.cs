@@ -182,6 +182,149 @@ public sealed class ImportServiceDuplicatesTests
     }
 
     [TestMethod]
+    [DataRow(800, true)]
+    [DataRow(300, false)]
+    public async Task ServerUpgradeRefreshesCombinedReplayWithoutAdvancingImportWatermark(int duration, bool alreadyRated)
+    {
+        await using var fixture = await Fixture.Create(options: new());
+        var original = CreateReplay("Direct Strike", duration, 100);
+        var longer = CreateReplay("Direct Strike", 900, 200);
+        longer.Gametime = original.Gametime.AddSeconds(30);
+        longer.WinnerTeam = 2;
+        foreach (var player in longer.Players)
+            player.Result = player.TeamId == 2 ? PlayerResult.Win : PlayerResult.Los;
+        await fixture.Importer.InsertReplays([original]);
+        await using var db = await fixture.Factory.CreateDbContextAsync();
+        var replay = await db.Replays.AsNoTracking().SingleAsync();
+        var watermark = replay.Imported.AddDays(-1);
+        db.CombinedReplays.Add(new() { ReplayId = replay.ReplayId + 1, Imported = watermark });
+        if (alreadyRated)
+            db.CombinedReplays.Add(new()
+            {
+                ReplayId = replay.ReplayId, Duration = duration, WinnerTeam = 1,
+                Gametime = original.Gametime, Imported = watermark
+            });
+        await db.SaveChangesAsync();
+
+        await fixture.Importer.InsertReplays([longer]);
+
+        var combined = await db.CombinedReplays.AsNoTracking().SingleAsync(c => c.ReplayId == replay.ReplayId);
+        Assert.AreEqual(longer.Duration, combined.Duration);
+        Assert.AreEqual(longer.Gametime, combined.Gametime);
+        Assert.AreEqual(longer.WinnerTeam, combined.WinnerTeam);
+        Assert.AreEqual(longer.GameMode, combined.GameMode);
+        Assert.AreEqual(longer.Players.Count, combined.PlayerCount);
+        Assert.AreEqual(watermark, await db.CombinedReplays.MaxAsync(c => c.Imported));
+        Assert.AreEqual(replay.Imported, await db.Replays.Select(r => r.Imported).SingleAsync());
+    }
+
+    [TestMethod]
+    public async Task ServerUpgradeDeletesPlayerRatingsWithoutDatabaseCascades()
+    {
+        await using var fixture = await Fixture.Create(options: new());
+        var original = CreateReplay("Direct Strike", 800, 100);
+        var other = CreateReplay("Direct Strike", 800, 100, dayOffset: 1);
+        await fixture.Importer.InsertReplays([original, other]);
+        await using var db = await fixture.Factory.CreateDbContextAsync();
+        var replays = await db.Replays.Include(r => r.Players).OrderBy(r => r.Gametime).ToListAsync();
+        foreach (var replay in replays)
+            replay.Ratings.Add(new()
+            {
+                RatingType = RatingType.All,
+                ReplayPlayerRatings = replay.Players.Select(p => new ReplayPlayerRating
+                {
+                    PlayerId = p.PlayerId, ReplayPlayerId = p.ReplayPlayerId, RatingType = RatingType.All
+                }).ToList()
+            });
+        await db.SaveChangesAsync();
+        // MySQL's CREATE TABLE LIKE staging tables have no foreign keys after publication.
+        await db.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF;");
+        await fixture.Importer.InsertReplays([CreateReplay("Direct Strike", 900, 200)]);
+
+        Assert.AreEqual(replays[1].ReplayId, await db.ReplayRatings.Select(r => r.ReplayId).SingleAsync());
+        CollectionAssert.AreEquivalent(replays[1].Players.Select(p => p.ReplayPlayerId).ToArray(),
+            await db.ReplayPlayerRatings.Select(r => r.ReplayPlayerId).ToArrayAsync());
+    }
+
+    [TestMethod]
+    public async Task ServerUpgradeAcceptsDelayedReplacementForLegacyPlayback()
+    {
+        await using var fixture = await Fixture.Create(options: new());
+        var original = CreateReplay("Direct Strike", 800, 100);
+        var longer = CreateReplay("Direct Strike", 900, 200);
+        longer.Gametime = original.Gametime.AddSeconds(30);
+        var oldPlayback = new SpawnPlaybackEncodedSidecar([1, 2], 2, 5, 1);
+        var replacement = new SpawnPlaybackEncodedSidecar([3, 4], 2, 5, 1);
+        await fixture.Importer.InsertReplayImports([new(original, oldPlayback)]);
+        await using var db = await fixture.Factory.CreateDbContextAsync();
+        // Existing playback predates the recording history table.
+        await db.ReplayRecordings.ExecuteDeleteAsync();
+        await fixture.Importer.InsertReplays([longer]);
+        async Task<byte[]> Playback() => await db.ReplaySpawnPlaybacks.Select(p => p.Payload).SingleAsync();
+        CollectionAssert.AreEqual(oldPlayback.Payload, await Playback());
+
+        await fixture.Importer.InsertReplayImports([new(longer, replacement)]);
+        CollectionAssert.AreEqual(replacement.Payload, await Playback());
+        Assert.AreEqual(longer.Duration, (await db.ReplayRecordings.SingleAsync(r => r.PlaybackSource)).Duration);
+        await fixture.Importer.InsertReplayImports([new(original, oldPlayback)]);
+        CollectionAssert.AreEqual(replacement.Payload, await Playback());
+    }
+
+    [TestMethod]
+    public async Task ServerRetryPreservesMetadataRollbackForUploaderAndAlias()
+    {
+        await using var fixture = await Fixture.Create(options: new(MergeSeeded: true));
+        var original = CreateReplay("Direct Strike", 800, 100);
+        var alias = CreateReplay("Direct Strike", 750, 100);
+        alias.Gametime = original.Gametime.AddSeconds(-1);
+        original.RandomSeed = alias.RandomSeed = 42;
+        await fixture.Importer.InsertReplays([original]);
+        await fixture.Importer.InsertReplays([alias]);
+        var service = new ReplayMetadataService(fixture.Factory, new(MetadataSync: true));
+        var run = Guid.NewGuid();
+        var update = new ReplayMetadataUpdate(original.ComputeHash(), original.Gametime, 42, 800000);
+        Assert.AreEqual("synced", (await service.ApplyAsync(run, [update], default)).Single().Status);
+
+        original.Players[0].IsUploader = true;
+        await fixture.Importer.InsertReplays([original]);
+        await fixture.Importer.InsertReplays([alias]);
+        await using var db = await fixture.Factory.CreateDbContextAsync();
+        Assert.IsFalse(await db.ReplayMetadataAudits.AnyAsync(a => a.Superseded));
+        var id = await db.Replays.Select(r => r.ReplayId).SingleAsync();
+        Assert.AreEqual(id, await service.RestoreAsync(run, 0, default));
+        var stored = await db.Replays.Include(r => r.Players).SingleAsync();
+        Assert.IsNull(stored.GameStartTime);
+        Assert.IsNull(stored.RecordingDurationMs);
+        Assert.IsTrue(stored.Players.Single(p => p.GamePos == 1).IsUploader);
+        Assert.AreEqual(id, await db.ReplayHashAliases.Select(a => a.ReplayId).SingleAsync());
+        Assert.IsFalse(await db.ReplayRecordings.AnyAsync(r => r.RecordingDurationMs != null));
+    }
+
+    [TestMethod]
+    public async Task ServerUpgradeProtectsReplacementRecordingFromMetadataRollback()
+    {
+        await using var fixture = await Fixture.Create(options: new());
+        var original = CreateReplay("Direct Strike", 800, 100);
+        await fixture.Importer.InsertReplays([original]);
+        var service = new ReplayMetadataService(fixture.Factory, new(MetadataSync: true));
+        var run = Guid.NewGuid();
+        var update = new ReplayMetadataUpdate(original.ComputeHash(), original.Gametime, null, 900000);
+        Assert.AreEqual("synced", (await service.ApplyAsync(run, [update], default)).Single().Status);
+
+        // A different recording can have the same header length as the backfilled one.
+        var longer = CreateReplay("Direct Strike", 900, 200);
+        longer.Gametime = original.Gametime.AddSeconds(5);
+        longer.RecordingDurationMs = 900000;
+        await fixture.Importer.InsertReplays([longer]);
+
+        await using var db = await fixture.Factory.CreateDbContextAsync();
+        Assert.IsTrue((await db.ReplayMetadataAudits.SingleAsync()).Superseded);
+        Assert.AreEqual(0, await service.RestoreAsync(run, 0, default));
+        Assert.AreEqual(900000, (await db.Replays.SingleAsync()).RecordingDurationMs);
+        Assert.AreEqual(longer.Gametime.Ticks, (await db.ReplayRecordings.SingleAsync(r => r.Selected)).EndTicks);
+    }
+
+    [TestMethod]
     public async Task ServerUpgradeRetainsReferencesAndResolvesAliasesEvenAfterDisablingMerges()
     {
         await using var fixture = await Fixture.Create(options: new(true));

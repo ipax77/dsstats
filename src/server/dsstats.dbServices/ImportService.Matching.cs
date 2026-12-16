@@ -69,8 +69,9 @@ public partial class ImportService
                 Slots = r.Players.OrderBy(p => p.GamePos).ThenBy(p => p.Player!.ToonId.Id)
                     .ThenBy(p => p.Player!.ToonId.Region).ThenBy(p => p.Player!.ToonId.Realm)
                     .Select(p => new ReplaySlot(p.GamePos, p.TeamId)).ToArray(),
-                Playback = r.SpawnPlayback != null && !db.ReplayRecordings.Any(x =>
-                    x.ReplayId == r.ReplayId && x.PlaybackSource && x.Duration < r.Duration),
+                // Legacy sidecars have no source row and may predate a gameplay upgrade.
+                Playback = r.SpawnPlayback != null && db.ReplayRecordings.Any(x =>
+                    x.ReplayId == r.ReplayId && x.PlaybackSource && x.Duration == r.Duration),
                 Uploaders = r.Players.Where(p => p.IsUploader).Select(p => p.PlayerId).ToArray()
             }).ToDictionaryAsync(r => r.ReplayHash, token);
         if (rows.Count != hashes.Length) return null;

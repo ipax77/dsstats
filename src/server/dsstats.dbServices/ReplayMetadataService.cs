@@ -117,6 +117,25 @@ public sealed partial class ReplayMetadataService(IDbContextFactory<DsstatsConte
         }
     }
 
+    // Imports only fill missing seeds and per-recording lengths. The selected length
+    // and best start can be replaced, but only invalidate audits that supplied them.
+    internal static async Task SupersedeReplacedEvidence(DsstatsContext db, HashSet<int> lengths,
+        HashSet<int> starts, CancellationToken token)
+    {
+        if (lengths.Count == 0 && starts.Count == 0) return;
+        var ids = lengths.Union(starts).ToArray();
+        var audits = await db.ReplayMetadataAudits.Where(a => ids.Contains(a.ReplayId)
+            && !a.Superseded && a.Status == "synced").ToListAsync(token);
+        foreach (var audit in audits)
+        {
+            var before = JsonSerializer.Deserialize<Values>(audit.Before)!;
+            var after = JsonSerializer.Deserialize<Values>(audit.After)!;
+            if ((lengths.Contains(audit.ReplayId) && before.Length != after.Length)
+                || (starts.Contains(audit.ReplayId) && before.Source != after.Source))
+                audit.Superseded = true;
+        }
+    }
+
     public async Task<int> RestoreAsync(Guid runId, int afterId, CancellationToken token)
     {
         await using var db = await factory.CreateDbContextAsync(token);

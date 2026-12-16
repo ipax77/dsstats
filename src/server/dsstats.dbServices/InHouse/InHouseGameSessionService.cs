@@ -160,16 +160,25 @@ public sealed class InHouseGameSessionService(
         var result = await importService.ImportBatchAsync([new(request.Replay, null)], $"inhouse/{sessionId}", token);
         if (result.Conflicts > 0) throw new InvalidOperationException("Replay identity conflict. Recording held for review.");
         var replayHash = result.CanonicalHashes.Values.Single();
-        var replay = await LoadReplayAsync(replayHash, token)
-            ?? throw new InvalidOperationException("The uploaded replay could not be imported.");
 
         await session.Gate.WaitAsync(token);
         try
         {
             session.State.ThrowIfClosed();
-            if (session.State.ReplayIds.Contains(replay.ReplayId))
+            var replay = await LoadReplayAsync(replayHash, token)
+                ?? throw new InvalidOperationException("The uploaded replay could not be imported.");
+            var index = session.State.ReplayIds.IndexOf(replay.ReplayId);
+            if (index >= 0)
             {
-                return new(session.State.ToDetailDto(userId), false);
+                var previous = session.State.Replays[index];
+                if (previous.Duration == replay.Duration && previous.WinnerTeam == replay.WinnerTeam
+                    && previous.Gametime == replay.Gametime)
+                    return new(session.State.ToDetailDto(userId), false);
+
+                var current = await LoadReplaysAsync(session.State.ReplayIds, token);
+                session.State.ReplaceReplay(index, current);
+                await PersistStateAsync(session.State, replayId: null, observerPlayerIds: null, token);
+                return new(session.State.ToDetailDto(userId), true);
             }
 
             var observerPlayers = await GetObserverPlayersAsync(request.Observers, token);
@@ -816,6 +825,16 @@ public sealed class InHouseGameSessionService(
 
             ReplayIds.Add(replay.ReplayId);
             Replays.Add(ReplayState.FromReplay(replay, participants, rating));
+            Touch();
+        }
+
+        public void ReplaceReplay(int index, IReadOnlyCollection<ReplayRuntimeState> current)
+        {
+            var replay = current.Single(r => r.ReplayId == ReplayIds[index]);
+            var participants = replay.Players.Select(p => ParticipantState.FromReplayPlayer(p, observer: false))
+                .Concat(Replays[index].Players.Where(p => p.Observer)).ToList();
+            Replays[index] = ReplayState.FromReplay(replay, participants, GetBestRating(replay));
+            RebuildDerivedState(current);
             Touch();
         }
 
