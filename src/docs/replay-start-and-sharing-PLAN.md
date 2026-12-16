@@ -1,6 +1,10 @@
 # Replay start time, live imports and Mydsstats sharing
 
-**16 December 2026 · Proposal for review · No implementation or migration applied**
+**16 December 2026 · Implemented locally · Production rollout pending**
+
+See [implementation and validation](replay-start-and-sharing.md) for the
+configuration switches, local checks and remaining release gates. The
+checklist below describes rollout acceptance, including field evidence.
 
 Extend the [replay identity plan](../../PLAN.md). Preserve existing IDs and
 published links. Handle multiple recordings as they arrive, even when the

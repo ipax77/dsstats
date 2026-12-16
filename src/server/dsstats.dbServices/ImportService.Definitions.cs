@@ -1,6 +1,7 @@
 using dsstats.db;
 using dsstats.shared;
 using dsstats.shared.Arcade;
+using Microsoft.EntityFrameworkCore;
 
 namespace dsstats.dbServices;
 
@@ -30,7 +31,17 @@ public partial class ImportService
         }
         if (pending.Players.Count + pending.Upgrades.Count + pending.Units.Count > 0)
         {
-            db.Players.AddRange(pending.Players.Values);
+            // The process cache can predate a competing worker's commit. Recheck
+            // misses under the identity lock before allocating player IDs.
+            foreach (var group in pending.Players.Keys.GroupBy(t => (t.Region, t.Realm)))
+            {
+                var ids = group.Select(t => t.Id).ToArray();
+                var found = await db.Players.AsNoTracking().Where(p => p.ToonId.Region == group.Key.Region
+                    && p.ToonId.Realm == group.Key.Realm && ids.Contains(p.ToonId.Id)).ToListAsync(token);
+                foreach (var player in found)
+                    pending.Players[new(player.ToonId.Region, player.ToonId.Realm, player.ToonId.Id)] = player;
+            }
+            db.Players.AddRange(pending.Players.Values.Where(p => p.PlayerId == 0));
             db.Upgrades.AddRange(pending.Upgrades.Values);
             db.Units.AddRange(pending.Units.Values);
             await db.SaveChangesAsync(token);

@@ -7,11 +7,14 @@ using System.Text;
 
 namespace dsstats.dbServices;
 
-public sealed record ReplayMatchingOptions(bool MergeSeeded = false, bool MergeFallback = false);
+public sealed record ReplayMatchingOptions(bool MergeSeeded = false, bool MergeFallback = false,
+    bool MergeHeaders = false, ReplayTimingPolicy? Timing = null, bool MetadataSync = false);
 public sealed record ReplayImportReport(Dictionary<string, string> CanonicalHashes, int Conflicts);
 
 public partial class ImportService
 {
+    private ReplayTimingPolicy Timing => matching?.Timing ?? new();
+
     private sealed record Recording(ReplayImportDto Import, ReplayEvidence Evidence);
 
     private sealed class Game(ReplayEvidence evidence, int id = 0)
@@ -23,16 +26,29 @@ public partial class ImportService
         public List<Recording> Inputs { get; } = [];
         public Recording? Upgrade { get; private set; }
 
+        public List<DateTime> PriorStarts { get; } = [];
+
+        public bool Fits(ReplayEvidence candidate, int seconds) =>
+            candidate.Source != GameStartTimeSource.ReplayHeader || PriorStarts.All(s =>
+                Math.Abs((candidate.Start!.Value - s).TotalSeconds) <= seconds);
+
         public void Add(Recording recording)
         {
             Inputs.Add(recording);
             var seed = Evidence.Seed ?? recording.Evidence.Seed;
-            if ((Id == 0 && Upgrade == null) || recording.Evidence.Duration > Evidence.Duration)
+            var prior = Evidence;
+            var next = recording.Evidence;
+            if (next.Source == GameStartTimeSource.ReplayHeader) PriorStarts.Add(next.Start!.Value);
+            if ((Id == 0 && Upgrade == null) || (next.Duration >= prior.Duration
+                && (next.WinnerTeam != 0 || prior.WinnerTeam == 0)
+                && (next.Duration > prior.Duration || (prior.WinnerTeam == 0 && next.WinnerTeam != 0))))
             {
                 Upgrade = recording;
                 Evidence = recording.Evidence with { Hash = Hash };
             }
-            Evidence = Evidence with { Seed = seed };
+            var timing = next.Source > prior.Source ? next : prior;
+            Evidence = Evidence with { Seed = seed, GameStartTime = timing.GameStartTime,
+                Source = timing.Source, StartHash = timing.StartHash };
         }
     }
 
@@ -42,11 +58,19 @@ public partial class ImportService
         List<Recording> inputs, CancellationToken token)
     {
         var hashes = inputs.Select(x => x.Evidence.Hash).Distinct().ToArray();
-        var rows = await db.Replays.AsNoTracking().Where(r => hashes.Contains(r.ReplayHash))
+        var rows = await db.Replays.AsNoTracking().AsSplitQuery().Where(r => hashes.Contains(r.ReplayHash))
             .Select(r => new
             {
-                r.ReplayHash, r.RandomSeed, r.RegionId, r.GameMode, r.TE, r.Duration,
-                Playback = r.SpawnPlayback != null,
+                r.ReplayHash, r.RandomSeed, r.RegionId, r.GameMode, r.TE, r.Duration, r.WinnerTeam,
+                r.GameStartTimeSource,
+                Shares = db.ReplayShares.Where(s => s.ReplayId == r.ReplayId && s.Version == 1).Select(s => s.Digest).ToArray(),
+                Recordings = db.ReplayRecordings.Where(s => s.ReplayId == r.ReplayId && s.Hash == r.ReplayHash)
+                    .Select(s => new { s.EndTicks, s.RecordingDurationMs }).ToArray(),
+                Slots = r.Players.OrderBy(p => p.GamePos).ThenBy(p => p.Player!.ToonId.Id)
+                    .ThenBy(p => p.Player!.ToonId.Region).ThenBy(p => p.Player!.ToonId.Realm)
+                    .Select(p => new ReplaySlot(p.GamePos, p.TeamId)).ToArray(),
+                Playback = r.SpawnPlayback != null && !db.ReplayRecordings.Any(x =>
+                    x.ReplayId == r.ReplayId && x.PlaybackSource && x.Duration < r.Duration),
                 Uploaders = r.Players.Where(p => p.IsUploader).Select(p => p.PlayerId).ToArray()
             }).ToDictionaryAsync(r => r.ReplayHash, token);
         if (rows.Count != hashes.Length) return null;
@@ -58,6 +82,12 @@ public partial class ImportService
                 || (e.Seed.HasValue && e.Seed != row.RandomSeed)
                 || e.Region != row.RegionId || e.Mode != row.GameMode
                 || e.Title.EndsWith("TE", StringComparison.OrdinalIgnoreCase) != row.TE
+                || !row.Slots.SequenceEqual(e.Slots!)
+                || (row.WinnerTeam == 0 && e.WinnerTeam != 0)
+                || e.Source > row.GameStartTimeSource
+                || ((e with { Seed = row.RandomSeed }).Digest is { } digest && !row.Shares.Contains(digest))
+                || !row.Recordings.Any(r => r.EndTicks == e.End.Ticks
+                    && (!e.RecordingDurationMs.HasValue || r.RecordingDurationMs == e.RecordingDurationMs))
                 || e.Duration > row.Duration || (input.Import.SpawnPlayback != null && !row.Playback))
                 return null;
             foreach (var p in input.Import.Replay.Players.Where(p => p.IsUploader))
@@ -101,6 +131,15 @@ public partial class ImportService
         var stored = await FindCandidates(db, inputs, aliases.Values.ToArray(), token);
         await ReplayDuplicateAudit.LoadTimingsAsync(db, stored, inputs.Select(x => x.Evidence), token);
         var existing = stored.ToDictionary(r => r.Id, r => new Game(r.Evidence, r.Id));
+        if (matching!.MergeHeaders && existing.Count > 0)
+        {
+            var ids = existing.Keys.ToArray();
+            var history = await db.ReplayRecordings.AsNoTracking().Where(r => ids.Contains(r.ReplayId)
+                && r.RecordingDurationMs != null).ToListAsync(token);
+            foreach (var row in history)
+                if (ReplayTiming.HeaderStart(new(row.EndTicks, DateTimeKind.Utc), row.Duration, row.RecordingDurationMs) is { } time)
+                    existing[row.ReplayId].PriorStarts.Add(time);
+        }
         var byHash = existing.Values.ToDictionary(g => g.Hash);
         foreach (var (alias, id) in aliases)
         {
@@ -116,6 +155,20 @@ public partial class ImportService
             var reason = game == null
                 ? (e.InvalidSeed ? ReplayMatchKind.InvalidSeed : ReplayMatchKind.Separate)
                 : ReplayDuplicateMatcher.Compare(e, game.Evidence, alias: true);
+            if (game != null && reason == ReplayMatchKind.Exact)
+            {
+                var proposed = ReplayDuplicateMatcher.CompareHeaders(e, game.Evidence, Timing, alias: true);
+                if (e.Source == GameStartTimeSource.ReplayHeader && game.Evidence.Source == e.Source
+                    && e.Start != game.Evidence.Start)
+                    logger.LogInformation("Different header estimates for {Hash} and {Origin}: {Measurement}",
+                        e.Hash, game.Evidence.StartHash, Timing.Measure(e, game.Evidence));
+                if (proposed != reason || !game.Fits(e, Timing.HeaderSeconds))
+                {
+                    logger.LogWarning("Conflicting starts for {Hash} and {Origin}: {Measurement}",
+                        e.Hash, game.Evidence.StartHash, Timing.Measure(e, game.Evidence));
+                    if (matching.MergeHeaders) reason = ReplayMatchKind.Conflict;
+                }
+            }
             if (reason is ReplayMatchKind.InvalidSeed or ReplayMatchKind.Conflict)
             {
                 var key = FormattableString.Invariant($"{source}|{e.Hash}|{e.Seed}|{e.End.Ticks}|{e.Mode}|{e.Duration}");
@@ -133,8 +186,9 @@ public partial class ImportService
             game.Add(input);
         }
 
-        if (conflicts.Count > 0)
+        async Task PersistConflicts()
         {
+            if (conflicts.Count == 0) return;
             var keys = conflicts.Select(c => c.Fingerprint).ToArray();
             var known = await db.ReplayImportConflicts.Where(c => keys.Contains(c.Fingerprint))
                 .Select(c => c.Fingerprint).ToHashSetAsync(token);
@@ -143,6 +197,7 @@ public partial class ImportService
         }
 
         var games = byHash.Values.Distinct().ToList();
+        int exact = games.Sum(g => g.Inputs.Count) - games.Count(g => g.Id == 0);
         var active = games.Where(g => g.Inputs.Count > 0).ToHashSet();
         // Compare all candidates before committing any cross-hash merge. A seedless
         // recording must never join two different seeds by transitive matching.
@@ -165,7 +220,14 @@ public partial class ImportService
             foreach (var other in Candidates(e))
             {
                 if (other.Id == 0 && string.CompareOrdinal(game.Hash, other.Hash) >= 0) continue;
-                var kind = ReplayDuplicateMatcher.Compare(e, other.Evidence);
+                var baseline = ReplayDuplicateMatcher.Compare(e, other.Evidence);
+                var proposed = ReplayDuplicateMatcher.CompareHeaders(e, other.Evidence, Timing);
+                if (!other.Fits(e, Timing.HeaderSeconds) || !game.Fits(other.Evidence, Timing.HeaderSeconds))
+                    proposed = ReplayMatchKind.InsufficientEvidence;
+                if (baseline != ReplayMatchKind.Separate)
+                    logger.LogInformation("Replay start {Hash} {Other} {Measurement} {Current} -> {Proposed}",
+                        e.Hash, other.Hash, Timing.Measure(e, other.Evidence), baseline, proposed);
+                var kind = matching.MergeHeaders ? proposed : baseline;
                 if (kind == ReplayMatchKind.Separate) continue;
                 if (kind == ReplayMatchKind.LegacyV2Timing) timingPairs.Add((game, other));
                 else Report(game, other, kind);
@@ -186,26 +248,65 @@ public partial class ImportService
             Report(game, other, ambiguous ? ReplayMatchKind.Ambiguous : ReplayMatchKind.LegacyV2Timing);
         }
 
-        foreach (var (game, choices) in edges)
+        // A connected component is safe only when it is a clique. Include disabled
+        // fallback edges in ambiguity detection, but never use them to link a group.
+        HashSet<Game> visited = [];
+        foreach (var root in edges.Keys)
         {
-            if (choices.Count != 1 || game.Id != 0) continue;
-            var (other, kind) = choices[0];
-            if (edges[other].Count != 1 || (other.Id == 0 && string.CompareOrdinal(game.Hash, other.Hash) < 0))
-                continue;
-            // V2 timing evidence is observation-only, even when fallback merging is enabled.
-            bool merge = kind switch
+            if (!visited.Add(root)) continue;
+            List<Game> group = [root];
+            for (int i = 0; i < group.Count; i++)
+                foreach (var edge in edges[group[i]])
+                    if (visited.Add(edge.Other)) group.Add(edge.Other);
+
+            bool enabled = group.All(g => edges[g].All(edge => edge.Kind switch
             {
-                ReplayMatchKind.Seed => matching!.MergeSeeded,
-                ReplayMatchKind.Fallback => matching!.MergeFallback,
+                ReplayMatchKind.Seed when g.Evidence.Source == GameStartTimeSource.ReplayHeader
+                    && edge.Other.Evidence.Source == GameStartTimeSource.ReplayHeader && matching.MergeHeaders => true,
+                ReplayMatchKind.Seed => matching.MergeSeeded,
+                ReplayMatchKind.Fallback => matching.MergeFallback && group.Count == 2,
                 _ => false
-            };
-            if (!merge) continue;
-            foreach (var recording in game.Inputs) other.Add(recording);
-            active.Remove(game);
-            active.Add(other);
+            }));
+            var starts = group.SelectMany(g => g.PriorStarts).ToArray();
+            if (group.Count(g => g.Id != 0) > 1 || group.Any(g => edges[g].Count != group.Count - 1)
+                || (group.Count > 2 && group.Any(g => edges[g].Any(e => e.Kind != ReplayMatchKind.Seed)))
+                || (matching.MergeHeaders && starts.Length > 1 && (starts.Max() - starts.Min()).TotalSeconds > Timing.HeaderSeconds))
+            {
+                var hashesForReview = string.Join(",", group.Select(g => g.Hash).Order(StringComparer.Ordinal));
+                logger.LogWarning("Ambiguous replay group held separately {Hashes}", hashesForReview);
+                var storedChoices = group.Where(g => g.Id != 0).ToList();
+                // Hold competing seeded claims. Seedless and V2 candidates retain
+                // the existing policy of importing independently without aliases.
+                if (storedChoices.Count > 1 && group.All(g => g.Evidence.Seed.HasValue))
+                {
+                    foreach (var claim in group.Where(g => g.Id == 0))
+                    {
+                        active.Remove(claim);
+                        foreach (var candidate in storedChoices)
+                            conflicts.Add(new()
+                            {
+                                Fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+                                    $"{source}|{claim.Hash}|{candidate.Hash}|ambiguous"))),
+                                ReplayHash = claim.Hash, CanonicalHash = candidate.Hash, Source = source,
+                                IncomingSeed = claim.Evidence.Seed, StoredSeed = candidate.Evidence.Seed,
+                                Gametime = claim.Evidence.End, DetectedAt = DateTime.UtcNow, Reason = "Ambiguous"
+                            });
+                    }
+                }
+                continue;
+            }
+            if (!enabled) continue;
+            var target = group.OrderByDescending(g => g.Id).ThenBy(g => g.Hash, StringComparer.Ordinal).First();
+            foreach (var other in group.Where(g => g != target).OrderBy(g => g.Hash, StringComparer.Ordinal))
+            {
+                foreach (var input in other.Inputs) target.Add(input);
+                active.Remove(other);
+            }
+            active.Add(target);
         }
+        await PersistConflicts();
         logger.LogInformation("Replay matching {Source}: inputs {Inputs}, exact {Exact}, candidates {Counts}, ambiguous {Ambiguous}, accepted groups {Groups}",
-            source, inputs.Count, inputs.Count - conflicts.Count - games.Count(g => g.Id == 0),
+            source, inputs.Count, exact,
             string.Join(", ", counts), edges.Count(x => x.Value.Count > 1), active.Count);
         return (active.ToList(), conflicts.Count);
     }

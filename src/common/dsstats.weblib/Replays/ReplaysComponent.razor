@@ -131,7 +131,7 @@
 	</div>
 </div>
 
-<ReplayModal @ref="replayModal" IsCloseable="true" IsScrollable="true" OnScrollRequest="e => LoadNextReplay(!e)" OnPlayerRequest="e => playerModal?.Show(e)" OnPlayerProfileRequest="e => playerModal!.ShowProfile(e)" OnClose="CloseReplay" />
+<ReplayModal ShareActions="ShareActions" @ref="replayModal" IsCloseable="true" IsScrollable="true" OnScrollRequest="e => LoadNextReplay(!e)" OnPlayerRequest="e => playerModal?.Show(e)" OnPlayerProfileRequest="e => playerModal!.ShowProfile(e)" OnClose="CloseReplay" />
 <PlayerModal @ref="playerModal" OnClose="e => replayModal?.Show(ReplayDetails!)" />
 
 @code {
@@ -142,7 +142,10 @@
 	public EventCallback<ReplaysRequest> OnRequestChanged { get; set; }
 
 	[Parameter]
-	public Func<ReplayDetails, Task>? LoadRatings { get; set; }
+	public RenderFragment<ReplayDetails>? ShareActions { get; set; }
+
+    [Parameter]
+    public Func<ReplayDetails, Task>? LoadRatings { get; set; }
 
 	int replaysCount;
 

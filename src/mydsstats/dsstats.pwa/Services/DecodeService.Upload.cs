@@ -11,6 +11,8 @@ public partial class DecodeService
     private const int SpawnPlaybackUploadBatchSize = 50;
     private const int ReplayOnlyUploadBatchSize = 250;
 
+    public event Action<List<string>>? UploadAccepted;
+
     public async Task Upload10(IndexedDbService dbService)
     {
         var config = await pwaConfigService.GetConfig();
@@ -59,6 +61,7 @@ public partial class DecodeService
                 }
 
                 await dbService.MarkReplaysAsUploaded(uploadedHashes);
+                UploadAccepted?.Invoke(uploadedHashes);
 
                 var nextBatchSize = exportResult.Sidecars.Count > 0
                     ? SpawnPlaybackUploadBatchSize
@@ -142,7 +145,7 @@ public partial class DecodeService
             stream,
             JsonSerializerOptions.Web);
 
-        return result?.ReplayHashes.Count > 0 ? result.ReplayHashes : [];
+        return result?.Success == true ? result.ReplayHashes.Intersect(exportResult.Hashes, StringComparer.Ordinal).ToList() : [];
     }
 
     private static async Task EnsureUploadSuccess(HttpResponseMessage response)

@@ -6,8 +6,9 @@ namespace dsstats.dbServices;
 
 public sealed record StoredReplay(int Id, ReplayEvidence Evidence);
 
-public sealed class ReplayDuplicateAudit
+public sealed class ReplayDuplicateAudit(ReplayTimingPolicy? timing = null)
 {
+    private readonly ReplayTimingPolicy policy = timing ?? new();
     public Dictionary<string, int> Counts { get; } = [];
     public List<string> Examples { get; } = [];
 
@@ -35,10 +36,18 @@ public sealed class ReplayDuplicateAudit
                 var kind = ReplayDuplicateMatcher.Compare(keeper, item);
                 Count(kind.ToString(), keeper, item);
                 if (kind != ReplayMatchKind.Exact) continue;
-                keeper = (item.Duration > keeper.Duration ? item : keeper) with { Seed = keeper.Seed ?? item.Seed };
+                if (ReplayDuplicateMatcher.CompareHeaders(keeper, item, policy) == ReplayMatchKind.Conflict)
+                    Count("ExactTimingConflict", keeper, item);
+                var timing = item.Source > keeper.Source ? item : keeper;
+                keeper = (item.Duration > keeper.Duration ? item : keeper) with
+                {
+                    Seed = keeper.Seed ?? item.Seed, Source = timing.Source,
+                    GameStartTime = timing.GameStartTime, StartHash = timing.StartHash
+                };
             }
             games.Add(keeper);
             Count("Hashes");
+            Count($"Start.{keeper.StartSource}");
             if (keeper.Seed.HasValue) Count("SeededHashes");
         }
 
@@ -69,6 +78,25 @@ public sealed class ReplayDuplicateAudit
                     }
                     // Out-of-range competitors affect uniqueness but are reported in their own window.
                     if (!inRange) continue;
+                    var (rule, threshold, difference) = policy.Measure(a, b);
+                    var header = ReplayDuplicateMatcher.CompareHeaders(a, b, policy);
+                    Count(header.IsCandidate() == proposed ? "TimingAgreement" :
+                        header.IsCandidate() ? "TimingJoin" : "TimingSeparate", a, b);
+                    if (a.Seed.HasValue && a.Seed == b.Seed)
+                    {
+                        Count($"Timing.{rule}.{(difference < -threshold ? "Early" : difference > threshold ? "Late" : "Within")}");
+                        if (Examples.Count < 100)
+                            Examples.Add($"{rule} threshold={threshold}s delta={difference:F3}s {a.StartHash ?? a.Hash} {b.StartHash ?? b.Hash} {kind}->{header}");
+                    }
+                    if ((a.Seed == null || b.Seed == null) && a.Duration != b.Duration && a.Candidate == b.Candidate)
+                    {
+                        var shared = Math.Min(a.Middle.Length, b.Middle.Length);
+                        Count(a.Middle.AsSpan(0, shared).SequenceEqual(b.Middle.AsSpan(0, shared)) && shared > 0
+                            ? "Truncated.MiddlePrefix" : "Truncated.MiddleUnknownOrDifferent");
+                        Count(a.Build == b.Build && a.Build != null ? "Truncated.SameBuild" : "Truncated.BuildUnknownOrDifferent");
+                        if (a.Timings != null && b.Timings != null)
+                            Count(ReplayDuplicateMatcher.TimingsAgree(a, b) ? "Truncated.TimingAgreement" : "Truncated.TimingInsufficient");
+                    }
                     bool near = delta.TotalSeconds <= 90;
                     bool old = near && a.Candidate.Length > 0 && a.Candidate == b.Candidate;
                     if (near && !a.Roster.SequenceEqual(b.Roster)) Count("RealmReview", a, b);
@@ -98,15 +126,24 @@ public sealed class ReplayDuplicateAudit
                 .Select(p => new ToonIdDto
                 {
                     Region = p.Player!.ToonId.Region, Realm = p.Player.ToonId.Realm, Id = p.Player.ToonId.Id
-                }).ToArray(), r.MiddleChanges, r.WinnerTeam)));
+                }).ToArray(), r.MiddleChanges, r.WinnerTeam)
+        {
+            RecordingDurationMs = r.RecordingDurationMs, GameStartTime = r.GameStartTime,
+            Source = r.GameStartTimeSource, StartHash = r.GameStartHash,
+            Slots = r.Players.OrderBy(p => p.GamePos).ThenBy(p => p.Player!.ToonId.Id)
+                .ThenBy(p => p.Player!.ToonId.Region).ThenBy(p => p.Player!.ToonId.Realm)
+                .Select(p => new ReplaySlot(p.GamePos, p.TeamId)).ToArray()
+        }));
 
     internal static async Task LoadTimingsAsync(DsstatsContext db, List<StoredReplay> rows,
-        IEnumerable<ReplayEvidence> incoming, CancellationToken token)
+        IEnumerable<ReplayEvidence> incoming, CancellationToken token, bool auditTruncation = false)
     {
         if (rows.Count == 0) return;
         var candidates = rows.Select(r => r.Evidence).Concat(incoming).ToLookup(e => e.Candidate);
         var ids = rows.Where(r => candidates[r.Evidence.Candidate].Any(other =>
-            ReplayDuplicateMatcher.NeedsTimings(r.Evidence, other))).Select(r => r.Id).ToArray();
+            ReplayDuplicateMatcher.NeedsTimings(r.Evidence, other)
+                || (auditTruncation && (r.Evidence.Seed == null || other.Seed == null) && other.Duration != r.Evidence.Duration
+                    && Math.Abs((other.End - r.Evidence.End).TotalHours) <= 12))).Select(r => r.Id).ToArray();
         if (ids.Length == 0) return;
 
         var timings = await db.ReplayPlayers.AsNoTracking().Where(p => ids.Contains(p.ReplayId))
@@ -134,16 +171,17 @@ public sealed class ReplayDuplicateAudit
             var upper = end + ReplayDuplicateMatcher.Window;
             var query = db.Replays.Where(r => r.Gametime >= lower && r.Gametime < upper);
             var rows = await Project(query).ToListAsync(token);
-            await LoadTimingsAsync(db, rows, [], token);
-            var window = new ReplayDuplicateAudit();
+            await LoadTimingsAsync(db, rows, [], token, auditTruncation: true);
+            var window = new ReplayDuplicateAudit(policy);
             window.Compare(rows.Select(r => r.Evidence), start, end);
             foreach (var (key, value) in window.Counts)
-                if (key is not ("Entries" or "Hashes" or "SeededEntries" or "SeededHashes" or "InvalidSeeds"))
+                if (!key.StartsWith("Start.", StringComparison.Ordinal) && key is not ("Entries" or "Hashes" or "SeededEntries" or "SeededHashes" or "InvalidSeeds"))
                     Counts[key] = Counts.GetValueOrDefault(key) + value;
             Examples.AddRange(window.Examples.Take(Math.Max(0, 30 - Examples.Count)));
             foreach (var row in rows.Where(r => r.Evidence.End >= start && r.Evidence.End < end))
             {
                 Count("Entries");
+                Count($"Start.{row.Evidence.StartSource}");
                 if (row.Evidence.Seed.HasValue) Count("SeededEntries");
                 if (row.Evidence.InvalidSeed) Count("InvalidSeeds");
             }

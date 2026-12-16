@@ -13,6 +13,24 @@ public partial class ReplayRepository(
     IMemoryCache memoryCache,
     ILogger<ReplayRepository> logger) : IReplayRepository
 {
+    public async Task<ReplayDetails?> GetSharedReplay(int version, string digest, CancellationToken token = default)
+    {
+        if (version != MatchHashV1.Version || !MatchHashV1.IsValid(digest)) return null;
+        await using var db = await contextFactory.CreateDbContextAsync(token);
+        var target = await (from s in db.ReplayShares
+                            join r in db.Replays on s.ReplayId equals r.ReplayId
+                            where s.Version == version && s.Digest == digest && !s.Ambiguous
+                            select new { r.ReplayId, r.ReplayHash }).SingleOrDefaultAsync(token);
+        if (target == null) return null;
+        var privateSessions = await db.InHouseGameSessions.Where(s => s.ClosedAt == null)
+            .Select(s => s.ReplayIds).ToListAsync(token);
+        if (privateSessions.Any(ids => ids.Contains(target.ReplayId))) return null;
+        var details = await GetReplayDetails(target.ReplayHash);
+        if (details == null || MatchHashV1.Compute(details.Replay) != digest) return null;
+        details.Replay.FileName = string.Empty;
+        return details;
+    }
+
     public async Task<ReplayDetails?> GetReplayDetails(string replayHash)
     {
         await using var context = await contextFactory.CreateDbContextAsync();
@@ -37,6 +55,10 @@ public partial class ReplayRepository(
                 RegionId = replayEntity.RegionId,
                 BaseBuild = replayEntity.BaseBuild,
                 RandomSeed = replayEntity.RandomSeed,
+                RecordingDurationMs = replayEntity.RecordingDurationMs,
+                GameStartTime = replayEntity.GameStartTime is { } start ? ReplayEvidence.Utc(start) : ReplayTiming.LegacyStart(replayEntity.Gametime, replayEntity.Duration),
+                GameStartTimeSource = replayEntity.GameStartTime.HasValue ? replayEntity.GameStartTimeSource
+                    : ReplayTiming.LegacyStart(replayEntity.Gametime, replayEntity.Duration).HasValue ? GameStartTimeSource.LegacyDuration : GameStartTimeSource.Unknown,
                 Duration = replayEntity.Duration,
                 Cannon = replayEntity.Cannon,
                 Bunker = replayEntity.Bunker,
@@ -308,7 +330,9 @@ public partial class ReplayRepository(
 
     private async Task<List<ReplayListDto>> GetTopReplays(ReplaysRequest request, CancellationToken token)
     {
-        var memKey = GetTopReplaysMemKey(request);
+        await using var db = await contextFactory.CreateDbContextAsync(token);
+        var revision = await db.Set<ReplayIdentityLock>().Select(l => l.Revision).SingleAsync(token);
+        var memKey = $"{GetTopReplaysMemKey(request)}_{revision}";
         if (memoryCache.TryGetValue(memKey, out var value)
             && value is List<ReplayListDto> items)
         {

@@ -19,7 +19,7 @@ using System.Threading.Channels;
 namespace dsstats.tests;
 
 [TestClass]
-public sealed class SpawnPlaybackUploadServiceTests
+public sealed partial class SpawnPlaybackUploadServiceTests
 {
     private static readonly JsonSerializerOptions UploadJsonOptions = new(JsonSerializerDefaults.Web);
 

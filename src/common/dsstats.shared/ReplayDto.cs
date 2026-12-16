@@ -16,6 +16,12 @@ public class ReplayDto
     public int BaseBuild { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? RandomSeed { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? RecordingDurationMs { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? GameStartTime { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public GameStartTimeSource GameStartTimeSource { get; set; }
     public int Duration { get; set; }
     public int Cannon { get; set; }
     public int Bunker { get; set; }

@@ -1,0 +1,211 @@
+@using dsstats.indexedDb.Services
+@using dsstats.shared
+@using dsstats.parser
+@using dsstats.pwa.Services
+@inject IndexedDbService Database
+@inject DecodeService Decoder
+@inject IConfiguration Settings
+@inject IHttpClientFactory Http
+@implements IDisposable
+
+@if (Settings.GetValue<bool>("ReplaySharing:Backfill"))
+{
+    <section class="border-top mt-4 pt-3">
+        <h3 class="h5">Database maintenance</h3>
+        <h4 class="h6">Backfill replay metadata</h4>
+        <p>Recover missing random seeds and recording lengths from your original replay files.
+            This can improve duplicate detection and enable sharing for older games. Your replay files stay on this device.</p>
+        <button type="button" class="btn btn-outline-light" disabled="@busy" @onclick="Check">Check eligibility</button>
+        @if (inventory != null)
+        {
+            <p class="mt-2">@inventory.Eligible.Length eligible, @inventory.Uploaded already uploaded.
+                @inventory.Pending.Length waiting to sync.</p>
+            @foreach (var root in inventory.Roots)
+            {
+                <button type="button" class="btn btn-link" disabled="@busy" @onclick="() => Database.SelectMetadataFolder(root)">
+                    Reselect folder @root
+                </button>
+            }
+            @if (Settings.GetValue<bool>("ReplaySharing:MetadataSync"))
+            {
+                <label class="d-block mb-2">
+                    <input type="checkbox" @bind="send" disabled="@(!Config.UploadCredential || busy)" />
+                    Send metadata for previously uploaded replays
+                </label>
+                @if (!Config.UploadCredential) { <small>Uploads are disabled. Changes stay on this device.</small> }
+            }
+            <div class="d-flex flex-wrap gap-2 my-2">
+                @if (busy)
+                {
+                    <button class="btn btn-outline-light" type="button" @onclick="() => pause = true">Pause</button>
+                }
+                else
+                {
+                    <button class="btn btn-primary" type="button" disabled="@(inventory.Eligible.Length == 0 && !paused)"
+                            @onclick="() => Run(false)">@(paused ? "Resume" : "Start backfill")</button>
+                    @if (CanSend && inventory.Pending.Length > 0 && !paused)
+                    {
+                        <button class="btn btn-outline-info" type="button" @onclick="() => Run(true)">Sync pending metadata</button>
+                    }
+                }
+                @if (busy || paused)
+                {
+                    <button class="btn btn-outline-warning" type="button" @onclick="Cancel">Cancel</button>
+                }
+            </div>
+            <div role="status">
+                <strong>@message</strong>
+                <div>Scanned @progress.Scanned, enriched locally @progress.Enriched, synced @progress.Synced,
+                    unchanged @progress.Unchanged, skipped @progress.Skipped, conflicting @progress.Conflicts, failed @progress.Failed.</div>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public PwaConfig Config { get; set; } = null!;
+    private MetadataInventory? inventory;
+    private MetadataProgress progress = new();
+    private bool send, busy, paused, pause, cancel, disposed;
+    private string? message;
+    private bool CanSend => send && Config.UploadCredential && Settings.GetValue<bool>("ReplaySharing:MetadataSync");
+    private bool Stop => pause || cancel || disposed;
+
+    private async Task Check()
+    {
+        busy = true;
+        try
+        {
+            inventory = await Database.MetadataInventoryAsync(Config.IgnoreReplays);
+            paused = inventory.Progress != null;
+            progress = inventory.Progress ?? new();
+            message = paused ? "Paused. Resume when ready." : "";
+        }
+        finally { busy = false; }
+    }
+
+    private async Task Run(bool syncOnly)
+    {
+        if (busy || inventory == null) return;
+        busy = true;
+        pause = cancel = false;
+        if (!paused) progress = new();
+        paused = false;
+        message = "Reading metadata";
+        try
+        {
+            await Database.Checkpoint(progress);
+            if (!syncOnly)
+            {
+                foreach (var hash in inventory.Eligible)
+                {
+                    if (string.CompareOrdinal(hash, progress.LastHash) <= 0) continue;
+                    while (Decoder.Decoding && !Stop) await Task.Delay(150);
+                    if (Stop) break;
+                    await ProcessFile(hash);
+                    progress.Scanned++;
+                    progress.LastHash = hash;
+                    if (progress.Scanned % 5 == 0)
+                    {
+                        await Database.Checkpoint(progress);
+                        StateHasChanged();
+                    }
+                    await Task.Delay(1);
+                }
+            }
+            if (!Stop && CanSend)
+            {
+                message = "Sending metadata";
+                inventory = await Database.MetadataInventoryAsync(Config.IgnoreReplays);
+                foreach (var hashes in inventory.Pending.Chunk(50))
+                {
+                    if (Stop || !CanSend) break;
+                    var batch = await Database.PendingMetadata(hashes);
+                    if (batch.Count == 0 || !CanSend || Stop) break;
+                    await Sync(batch);
+                    await Database.Checkpoint(progress);
+                    StateHasChanged();
+                    if (hashes[^1] != inventory.Pending[^1])
+                        for (var i = 0; i < 32 && !Stop; i++) await Task.Delay(100);
+                }
+            }
+            paused = !cancel && (pause || disposed);
+            message = paused ? "Paused" : cancel ? "Cancelled. Completed updates were kept." : "Finished";
+        }
+        catch (Exception)
+        {
+            paused = true;
+            progress.Failed++;
+            message = "Interrupted. Resume to retry unconfirmed items.";
+        }
+        finally
+        {
+            await Database.Checkpoint(paused ? progress : null);
+            if (!disposed) inventory = await Database.MetadataInventoryAsync(Config.IgnoreReplays);
+            busy = false;
+        }
+    }
+
+    private async Task ProcessFile(string hash)
+    {
+        try
+        {
+            var replay = await Database.GetReplayByHashAsync(hash);
+            if (replay == null || Config.IgnoreReplays.Contains(replay.FileName)) { progress.Skipped++; return; }
+            await using var file = await Database.MetadataFile(hash);
+            if (file == null) { progress.Skipped++; return; }
+            await using var stream = await file.OpenReadStreamAsync(DecodeService.MaxReplayFileSize);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            buffer.Position = 0;
+            switch (await ReplayMetadataReader.EnrichAsync(buffer, replay, CancellationToken.None))
+            {
+                case "enriched":
+                    if (await Database.SaveMetadata(hash, replay)) progress.Enriched++;
+                    else progress.Conflicts++;
+                    break;
+                case "conflict": progress.Conflicts++; break;
+                case "unchanged": progress.Unchanged++; break;
+                default: progress.Skipped++; break;
+            }
+        }
+        catch (JSException) { progress.Skipped++; }
+        catch (Exception) { progress.Failed++; }
+    }
+
+    private async Task Sync(List<ReplayMetadataUpdate> batch)
+    {
+        using var response = await Http.CreateClient("api").PostAsJsonAsync($"api10/upload/metadata/{progress.RunId}", batch);
+        response.EnsureSuccessStatusCode();
+        var results = await response.Content.ReadFromJsonAsync<List<ReplayMetadataResult>>() ?? [];
+        var confirmed = new List<ReplayMetadataUpdate>();
+        HashSet<string> unavailable = [];
+        foreach (var item in batch)
+        {
+            switch (results.SingleOrDefault(r => r.Hash == item.Hash)?.Status)
+            {
+                case "synced": case "unchanged": confirmed.Add(item); progress.Synced++; break;
+                case "skipped": case "conflict":
+                    // A terminal server response is not a transient sync failure.
+                    confirmed.Add(item);
+                    unavailable.Add(item.Hash);
+                    if (results.Single(r => r.Hash == item.Hash).Status == "skipped") progress.Skipped++;
+                    else progress.Conflicts++;
+                    break;
+                default: progress.Failed++; break;
+            }
+        }
+        await Database.ConfirmMetadata(confirmed, unavailable);
+    }
+
+    private async Task Cancel()
+    {
+        cancel = true;
+        if (busy) return;
+        paused = false;
+        await Database.Checkpoint(null);
+        message = "Cancelled. Completed updates were kept.";
+    }
+
+    public void Dispose() => disposed = true;
+}

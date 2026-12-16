@@ -61,7 +61,7 @@ public class ReplayProcessingService(
 
     private async Task ProcessJob(ReplayUploadJob job, CancellationToken token)
     {
-        logger.LogInformation("Processing upload job {JobId}", job.ReplayUploadJobId);
+        logger.LogInformation("Processing upload job {JobId} at {Utc}", job.ReplayUploadJobId, DateTime.UtcNow);
 
         await using var context = await contextFactory.CreateDbContextAsync(token);
 

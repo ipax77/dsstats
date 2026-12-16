@@ -7,7 +7,9 @@
 
 <PageTitle>mydsstats - replays</PageTitle>
 
-<dsstats.weblib.Replays.ReplaysComponent LoadRatings="replay => DecoderRatings.LoadAsync(replay)" ReplaysRequest="Request" OnRequestChanged="RequestChanged" />
+<dsstats.weblib.Replays.ReplaysComponent LoadRatings="replay => DecoderRatings.LoadAsync(replay)" ReplaysRequest="Request" OnRequestChanged="RequestChanged">
+    <ShareActions Context="details"><ReplayShareActions Hash="@details.ReplayHash" /></ShareActions>
+</dsstats.weblib.Replays.ReplaysComponent>
 
 @code {
 	[SupplyParameterFromQuery]

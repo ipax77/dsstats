@@ -1,0 +1,61 @@
+@using dsstats.shared
+@inject dsstats.indexedDb.Services.IndexedDbService Database
+@inject dsstats.pwa.Services.DecodeService Decoder
+@inject IConfiguration Configuration
+@implements IDisposable
+
+@if (url != null)
+{
+    <div class="d-flex flex-wrap gap-2 mt-2 align-items-center">
+        <a class="btn btn-sm btn-outline-info" href="@url" target="_blank" rel="noopener noreferrer">Open online</a>
+        <button type="button" class="btn btn-sm btn-outline-light" @onclick="() => Act(true)">Copy link</button>
+        <button type="button" class="btn btn-sm btn-outline-light" @onclick="() => Act(false)">Share</button>
+        <details>
+            <summary>More options</summary>
+            <div class="d-flex gap-3 mt-2">
+                <a target="_blank" rel="noopener noreferrer" href="@($"https://wa.me/?text={Uri.EscapeDataString(url)}")">WhatsApp</a>
+                <a target="_blank" rel="noopener noreferrer" href="@($"https://www.facebook.com/sharer/sharer.php?u={Uri.EscapeDataString(url)}")">Facebook</a>
+            </div>
+        </details>
+        @if (result == "manual")
+        {
+            <input class="form-control form-control-sm" readonly aria-label="Replay link" value="@url" />
+        }
+    </div>
+    <small role="status" class="text-body-secondary">
+        @(result == "copied" ? "Link copied." : result == "manual" ? "Select and copy the link above." :
+            "Upload accepted. Processing may take a few seconds.")
+    </small>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Hash { get; set; } = "";
+    private string? loadedHash, url, result;
+
+    protected override void OnInitialized() => Decoder.UploadAccepted += Accepted;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedHash == Hash || !Configuration.GetValue<bool>("ReplaySharing:Enabled")) return;
+        loadedHash = Hash;
+        url = result = null;
+        await Refresh(Hash);
+    }
+
+    private async Task Refresh(string hash)
+    {
+        if (!Configuration.GetValue<bool>("ReplaySharing:Enabled")) return;
+        var digest = await Database.AcceptedDigest(hash);
+        if (Hash == hash && MatchHashV1.IsValid(digest))
+            url = MatchHashV1.Url(Configuration["ReplaySharing:WebOrigin"]!, digest!);
+    }
+
+    private void Accepted(List<string> hashes)
+    {
+        if (hashes.Contains(Hash))
+            _ = InvokeAsync(async () => { await Refresh(Hash); StateHasChanged(); });
+    }
+
+    private async Task Act(bool copy) => result = await Database.ShareLink(url!, copy);
+    public void Dispose() => Decoder.UploadAccepted -= Accepted;
+}

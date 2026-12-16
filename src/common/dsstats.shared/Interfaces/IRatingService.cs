@@ -6,6 +6,7 @@ public interface IRatingService
     Task ContinueRatings();
     Task PreRatings(List<int> replayIds);
     Task PreRatings(List<ReplayCalcDto> replays);
+    Task ProcessPendingRatings(int[]? replayIds, CancellationToken token) => Task.CompletedTask;
     Task ContinueFindSc2ArcadeMatches(DateTime? lastCheckTime = null);
     Task FindSc2ArcadeMatches();
     // Desktop implementations do not import Arcade data.

@@ -231,7 +231,7 @@ public sealed class SpawnPositionHydrationService
             replayDetails.ReplayHash,
             replayDetails.Replay.SpawnPlayback.Compression,
             replayRepository,
-            CancellationToken.None).ConfigureAwait(false);
+            CancellationToken.None, replayDetails.Replay.Duration).ConfigureAwait(false);
 
         return sidecar is null
             ? null
@@ -252,7 +252,7 @@ public sealed class SpawnPositionHydrationService
             replayDetails.ReplayHash,
             replayDetails.Replay.SpawnPlayback.Compression,
             replayRepository,
-            CancellationToken.None).ConfigureAwait(false);
+            CancellationToken.None, replayDetails.Replay.Duration).ConfigureAwait(false);
 
         if (sidecar is null)
         {

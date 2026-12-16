@@ -26,6 +26,11 @@ public class StagingDsstatsContext : DsstatsContext
 public class DsstatsContext : DbContext
 {
     public DbSet<Replay> Replays { get; set; }
+    public DbSet<ReplayShare> ReplayShares { get; set; }
+    public DbSet<ReplayShareConflict> ReplayShareConflicts { get; set; }
+    public DbSet<ReplayRecording> ReplayRecordings { get; set; }
+    public DbSet<ReplayRatingWork> ReplayRatingQueue { get; set; }
+    public DbSet<ReplayMetadataAudit> ReplayMetadataAudits { get; set; }
     public DbSet<ReplayHashAlias> ReplayHashAliases { get; set; }
     public DbSet<ReplayImportConflict> ReplayImportConflicts { get; set; }
     public DbSet<ReplayPlayer> ReplayPlayers { get; set; }
@@ -82,6 +87,12 @@ public class DsstatsContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<ReplayIdentityLock>().HasData(new ReplayIdentityLock { Id = 1 });
+        modelBuilder.Entity<Replay>().Property(r => r.GameStartTimeSource).HasDefaultValue(GameStartTimeSource.Unknown);
+        modelBuilder.Entity<ReplayShare>().HasIndex(s => s.ReplayId);
+        modelBuilder.Entity<ReplayRecording>().HasOne<Replay>().WithMany().HasForeignKey(r => r.ReplayId);
+        modelBuilder.Entity<ReplayRatingWork>().HasOne<Replay>().WithMany().HasForeignKey(r => r.ReplayId);
+
         // No FK: this snapshot is replaced atomically with the rating tables, and may
         // temporarily contain players removed since its source snapshot was taken.
         modelBuilder.Entity<PlayerReplayCounts>().HasKey(x => x.PlayerId);

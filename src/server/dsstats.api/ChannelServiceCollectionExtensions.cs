@@ -23,6 +23,7 @@ public static class ChannelServiceCollectionExtensions
         });
         services.AddSingleton<Channel<ReplayUploadJob>>(replayChannel);
 
+        services.AddHostedService<ReplayRatingRecovery>();
         services.AddHostedService<UploadProcessingService>();
         services.AddHostedService<ReplayProcessingService>();
 

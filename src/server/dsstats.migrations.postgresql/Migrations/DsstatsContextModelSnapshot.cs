@@ -17,7 +17,7 @@ namespace dsstats.migrations.postgresql.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.16")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -571,6 +571,121 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.ToTable("MauiConfig");
                 });
 
+            modelBuilder.Entity("dsstats.db.MauiReplayFolder", b =>
+                {
+                    b.Property<int>("MauiReplayFolderId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("MauiReplayFolderId"));
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("DetectedAtUtc")
+                        .HasPrecision(0)
+                        .HasColumnType("timestamp(0) with time zone");
+
+                    b.Property<string>("DetectedName")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<int>("DetectedReplayCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("DetectedToonIdId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("DetectedToonIdRealm")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("DetectedToonIdRegion")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Folder")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("MauiConfigId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("MauiReplayFolderId");
+
+                    b.HasIndex("Folder");
+
+                    b.HasIndex("MauiConfigId");
+
+                    b.ToTable("ManualReplayFolders");
+                });
+
+            modelBuilder.Entity("dsstats.db.PatchNote", b =>
+                {
+                    b.Property<long>("PatchNoteId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("PatchNoteId"));
+
+                    b.Property<short>("Commander")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("PublishedAtUtc")
+                        .HasPrecision(6)
+                        .HasColumnType("timestamp(6) with time zone");
+
+                    b.Property<byte>("Source")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)");
+
+                    b.Property<string>("SourceMessageId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("SourceSequence")
+                        .HasColumnType("integer");
+
+                    b.HasKey("PatchNoteId");
+
+                    b.HasIndex("SourceKey")
+                        .IsUnique();
+
+                    b.HasIndex("PublishedAtUtc", "PatchNoteId")
+                        .IsDescending();
+
+                    b.HasIndex("Commander", "PublishedAtUtc", "PatchNoteId")
+                        .IsDescending(false, true, true);
+
+                    b.ToTable("PatchNotes");
+                });
+
+            modelBuilder.Entity("dsstats.db.PatchNoteSyncState", b =>
+                {
+                    b.Property<string>("PatchNoteSyncStateId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Cursor")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasPrecision(6)
+                        .HasColumnType("timestamp(6) with time zone");
+
+                    b.HasKey("PatchNoteSyncStateId");
+
+                    b.ToTable("PatchNoteSyncStates");
+                });
+
             modelBuilder.Entity("dsstats.db.Player", b =>
                 {
                     b.Property<int>("PlayerId")
@@ -659,32 +774,6 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.ToTable("PlayerRatings");
                 });
 
-            modelBuilder.Entity("dsstats.db.PlayerUpgrade", b =>
-                {
-                    b.Property<int>("PlayerUpgradeId")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("PlayerUpgradeId"));
-
-                    b.Property<int>("Gameloop")
-                        .HasColumnType("integer");
-
-                    b.Property<int?>("ReplayPlayerId")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("UpgradeId")
-                        .HasColumnType("integer");
-
-                    b.HasKey("PlayerUpgradeId");
-
-                    b.HasIndex("ReplayPlayerId");
-
-                    b.HasIndex("UpgradeId");
-
-                    b.ToTable("PlayerUpgrades");
-                });
-
             modelBuilder.Entity("dsstats.db.PlayerReplayCounts", b =>
                 {
                     b.Property<int>("PlayerId")
@@ -710,6 +799,32 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.HasKey("PlayerId");
 
                     b.ToTable("PlayerReplayCounts");
+                });
+
+            modelBuilder.Entity("dsstats.db.PlayerUpgrade", b =>
+                {
+                    b.Property<int>("PlayerUpgradeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("PlayerUpgradeId"));
+
+                    b.Property<int>("Gameloop")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ReplayPlayerId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("UpgradeId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("PlayerUpgradeId");
+
+                    b.HasIndex("ReplayPlayerId");
+
+                    b.HasIndex("UpgradeId");
+
+                    b.ToTable("PlayerUpgrades");
                 });
 
             modelBuilder.Entity("dsstats.db.Replay", b =>
@@ -744,6 +859,19 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.Property<int>("GameMode")
                         .HasColumnType("integer");
 
+                    b.Property<string>("GameStartHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("GameStartTime")
+                        .HasPrecision(3)
+                        .HasColumnType("timestamp(3) with time zone");
+
+                    b.Property<int>("GameStartTimeSource")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTime>("Gametime")
                         .HasPrecision(0)
                         .HasColumnType("timestamp(0) with time zone");
@@ -759,11 +887,14 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.Property<int>("PlayerCount")
                         .HasColumnType("integer");
 
-                    b.Property<int>("RegionId")
-                        .HasColumnType("integer");
-
                     b.Property<long?>("RandomSeed")
                         .HasColumnType("bigint");
+
+                    b.Property<int?>("RecordingDurationMs")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RegionId")
+                        .HasColumnType("integer");
 
                     b.Property<string>("ReplayHash")
                         .IsRequired()
@@ -840,6 +971,25 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.ToTable("ReplayArcadeMatches");
                 });
 
+            modelBuilder.Entity("dsstats.db.ReplayArcadeMatchExclusion", b =>
+                {
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("ExcludedAtUtc")
+                        .HasPrecision(0)
+                        .HasColumnType("timestamp(0) with time zone");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.HasKey("ReplayId");
+
+                    b.ToTable("ReplayArcadeMatchExclusions");
+                });
+
             modelBuilder.Entity("dsstats.db.ReplayBuildDetail", b =>
                 {
                     b.Property<int>("ReplayBuildDetailId")
@@ -879,19 +1029,6 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.ToTable("ReplayBuildDetails");
                 });
 
-            modelBuilder.Entity("dsstats.db.ReplayIdResult", b =>
-                {
-                    b.Property<string>("ReplayIdsCsv")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("SeqKey")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.ToTable("ReplayIdResult");
-                });
-
             modelBuilder.Entity("dsstats.db.ReplayHashAlias", b =>
                 {
                     b.Property<string>("Hash")
@@ -906,6 +1043,39 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.HasIndex("ReplayId");
 
                     b.ToTable("ReplayHashAliases");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayIdResult", b =>
+                {
+                    b.Property<string>("ReplayIdsCsv")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SeqKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.ToTable("ReplayIdResult");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayIdentityLock", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ReplayIdentityLock");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Revision = 0L
+                        });
                 });
 
             modelBuilder.Entity("dsstats.db.ReplayImportConflict", b =>
@@ -949,6 +1119,54 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.HasKey("Fingerprint");
 
                     b.ToTable("ReplayImportConflicts");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayMetadataAudit", b =>
+                {
+                    b.Property<long>("ReplayMetadataAuditId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("ReplayMetadataAuditId"));
+
+                    b.Property<string>("After")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Before")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("EndTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<bool>("Superseded")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("ReplayMetadataAuditId");
+
+                    b.HasIndex("RunId", "ReplayId");
+
+                    b.ToTable("ReplayMetadataAudits");
                 });
 
             modelBuilder.Entity("dsstats.db.ReplayObservers", b =>
@@ -1032,6 +1250,9 @@ namespace dsstats.migrations.postgresql.Migrations
                         .HasColumnType("integer");
 
                     b.Property<int>("Result")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ScanCount")
                         .HasColumnType("integer");
 
                     b.Property<int>("SelectedRace")
@@ -1207,6 +1428,95 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.ToTable("ReplayRatings");
                 });
 
+            modelBuilder.Entity("dsstats.db.ReplayRatingWork", b =>
+                {
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("QueuedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("Revision")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ReplayId");
+
+                    b.ToTable("ReplayRatingQueue");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayRecording", b =>
+                {
+                    b.Property<string>("Hash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("EndTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Duration")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("RecordingDurationMs")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("PlaybackSource")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Selected")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Hash", "EndTicks");
+
+                    b.HasIndex("ReplayId");
+
+                    b.ToTable("ReplayRecordings");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayShare", b =>
+                {
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Digest")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("Ambiguous")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Version", "Digest");
+
+                    b.HasIndex("ReplayId");
+
+                    b.ToTable("ReplayShares");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayShareConflict", b =>
+                {
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Digest")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("DetectedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Version", "Digest", "ReplayId");
+
+                    b.ToTable("ReplayShareConflicts");
+                });
+
             modelBuilder.Entity("dsstats.db.ReplaySpawnPlayback", b =>
                 {
                     b.Property<int>("ReplayId")
@@ -1292,6 +1602,13 @@ namespace dsstats.migrations.postgresql.Migrations
                         .HasPrecision(0)
                         .HasColumnType("timestamp(0) with time zone");
 
+                    b.Property<byte?>("DecoderSource")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("DecoderVersion")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
                     b.Property<string>("Error")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -1303,11 +1620,15 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.Property<Guid>("Guid")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Version")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.HasKey("ReplayUploadJobId");
 
-                    b.HasIndex("CreatedAt");
-
                     b.HasIndex("FinishedAt");
+
+                    b.HasIndex("CreatedAt", "DecoderSource", "DecoderVersion");
 
                     b.ToTable("ReplayUploadJobs");
                 });
@@ -1461,6 +1782,9 @@ namespace dsstats.migrations.postgresql.Migrations
                         .HasColumnType("integer[]");
 
                     b.Property<int>("SpawnId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Special")
                         .HasColumnType("integer");
 
                     b.Property<int>("UnitId")
@@ -1753,6 +2077,13 @@ namespace dsstats.migrations.postgresql.Migrations
                         .HasPrecision(0)
                         .HasColumnType("timestamp(0) with time zone");
 
+                    b.Property<byte?>("DecoderSource")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("DecoderVersion")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
                     b.Property<string>("Error")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -1766,14 +2097,14 @@ namespace dsstats.migrations.postgresql.Migrations
                         .HasColumnType("integer[]");
 
                     b.Property<string>("Version")
-                        .HasMaxLength(10)
-                        .HasColumnType("character varying(10)");
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.HasKey("UploadJobId");
 
-                    b.HasIndex("CreatedAt");
-
                     b.HasIndex("FinishedAt");
+
+                    b.HasIndex("CreatedAt", "DecoderSource", "DecoderVersion");
 
                     b.ToTable("UploadJobs");
                 });
@@ -1927,6 +2258,17 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("dsstats.db.MauiReplayFolder", b =>
+                {
+                    b.HasOne("dsstats.db.MauiConfig", "MauiConfig")
+                        .WithMany("ManualReplayFolders")
+                        .HasForeignKey("MauiConfigId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MauiConfig");
+                });
+
             modelBuilder.Entity("dsstats.db.Player", b =>
                 {
                     b.OwnsOne("dsstats.db.ToonId", "ToonId", b1 =>
@@ -1982,6 +2324,30 @@ namespace dsstats.migrations.postgresql.Migrations
                         .IsRequired();
 
                     b.Navigation("Upgrade");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayArcadeMatch", b =>
+                {
+                    b.HasOne("dsstats.db.ArcadeReplay", null)
+                        .WithOne()
+                        .HasForeignKey("dsstats.db.ReplayArcadeMatch", "ArcadeReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("dsstats.db.Replay", null)
+                        .WithOne()
+                        .HasForeignKey("dsstats.db.ReplayArcadeMatch", "ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayArcadeMatchExclusion", b =>
+                {
+                    b.HasOne("dsstats.db.Replay", null)
+                        .WithOne()
+                        .HasForeignKey("dsstats.db.ReplayArcadeMatchExclusion", "ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("dsstats.db.ReplayBuildDetail", b =>
@@ -2099,6 +2465,24 @@ namespace dsstats.migrations.postgresql.Migrations
                         .IsRequired();
 
                     b.Navigation("Replay");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayRatingWork", b =>
+                {
+                    b.HasOne("dsstats.db.Replay", null)
+                        .WithMany()
+                        .HasForeignKey("ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayRecording", b =>
+                {
+                    b.HasOne("dsstats.db.Replay", null)
+                        .WithMany()
+                        .HasForeignKey("ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("dsstats.db.ReplaySpawnPlayback", b =>
@@ -2283,6 +2667,8 @@ namespace dsstats.migrations.postgresql.Migrations
 
             modelBuilder.Entity("dsstats.db.MauiConfig", b =>
                 {
+                    b.Navigation("ManualReplayFolders");
+
                     b.Navigation("Sc2Profiles");
                 });
 
@@ -2338,33 +2724,6 @@ namespace dsstats.migrations.postgresql.Migrations
             modelBuilder.Entity("dsstats.db.UnitModels.DsWeapon", b =>
                 {
                     b.Navigation("BonusDamages");
-                });
-
-            modelBuilder.Entity("dsstats.db.ReplayArcadeMatch", b =>
-                {
-                    b.HasOne("dsstats.db.Replay", null)
-                        .WithOne()
-                        .HasForeignKey("dsstats.db.ReplayArcadeMatch", "ReplayId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("dsstats.db.ArcadeReplay", null)
-                        .WithOne()
-                        .HasForeignKey("dsstats.db.ReplayArcadeMatch", "ArcadeReplayId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("dsstats.db.ReplayArcadeMatchExclusion", b =>
-                {
-                    b.Property<int>("ReplayId").HasColumnType("integer");
-                    b.Property<string>("Reason").IsRequired().HasMaxLength(250).HasColumnType("character varying(250)");
-                    b.Property<DateTime>("ExcludedAtUtc").HasPrecision(0).HasColumnType("timestamp(0) with time zone");
-                    b.HasKey("ReplayId");
-                    b.ToTable("ReplayArcadeMatchExclusions");
-                    b.HasOne("dsstats.db.Replay", null).WithOne()
-                        .HasForeignKey("dsstats.db.ReplayArcadeMatchExclusion", "ReplayId")
-                        .OnDelete(DeleteBehavior.Cascade).IsRequired();
                 });
 #pragma warning restore 612, 618
         }

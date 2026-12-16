@@ -18,6 +18,8 @@ internal static class DuplicateInspection
     {
         using var cts = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+        if (args.FirstOrDefault() == "--maintenance")
+            return await ReplayMaintenance.RunAsync(args[1..], cts.Token);
         if (args is ["--benchmark", "legacy" or "server", var directory, var size]
             && int.TryParse(size, out int limit) && limit > 0)
             return await ImportBenchmark.RunAsync(directory, args[1] == "server", limit, cts.Token);

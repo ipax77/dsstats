@@ -1,5 +1,7 @@
 namespace dsstats.shared;
 
+public sealed record ReplaySlot(int Position, int TeamId);
+
 public sealed record ReplayPlayerTiming(int GamePos, int TeamId, Commander Race,
     IReadOnlyList<int> Refineries, IReadOnlyList<int> TierUpgrades);
 
@@ -8,6 +10,16 @@ public sealed record ReplayEvidence(
     string Hash, string Candidate, long? Seed, DateTime End, int Duration,
     int Region, GameMode Mode, string Title, int? Build, ToonIdDto[] Roster, int[] Middle, int WinnerTeam = 0)
 {
+    public int? RecordingDurationMs { get; init; }
+    public DateTime? GameStartTime { get; init; }
+    public GameStartTimeSource Source { get; init; }
+    public string? StartHash { get; init; }
+    public DateTime? Start => GameStartTime is { } time ? Utc(time) : ReplayTiming.LegacyStart(End, Duration);
+    public GameStartTimeSource StartSource => GameStartTime.HasValue ? Source :
+        Start.HasValue ? GameStartTimeSource.LegacyDuration : GameStartTimeSource.Unknown;
+    public ReplaySlot[]? Slots { get; init; }
+    public string? Digest => MatchHashV1.Compute(Region, Mode, Title, Seed, Roster);
+
     // Same order as Roster. Stored recordings load this only for plausible V2 pairs.
     public ReplayPlayerTiming[]? Timings { get; init; }
 
@@ -16,11 +28,18 @@ public sealed record ReplayEvidence(
         var players = dto.Players.OrderBy(p => p.GamePos).ThenBy(p => p.Player.ToonId.Id)
             .ThenBy(p => p.Player.ToonId.Region).ThenBy(p => p.Player.ToonId.Realm)
             .ToArray();
-        return new(payloadHash ?? dto.ComputeHash(), dto.ComputeCandidateHash(), dto.RandomSeed,
+        var start = ReplayTiming.HeaderStart(dto.Gametime, dto.Duration, dto.RecordingDurationMs);
+        var hash = payloadHash ?? dto.ComputeHash();
+        return new(hash, dto.ComputeCandidateHash(), dto.RandomSeed,
             Utc(dto.Gametime), dto.Duration, dto.RegionId, dto.GameMode, dto.Title,
             BuildForMatching(dto.Version, dto.BaseBuild), players.Select(p => p.Player.ToonId).ToArray(),
             dto.MiddleChanges.ToArray(), dto.WinnerTeam)
         {
+            RecordingDurationMs = start.HasValue ? dto.RecordingDurationMs : null,
+            GameStartTime = start,
+            Source = start.HasValue ? GameStartTimeSource.ReplayHeader : GameStartTimeSource.Unknown,
+            StartHash = start.HasValue ? hash : null,
+            Slots = players.Select(p => new ReplaySlot(p.GamePos, p.TeamId)).ToArray(),
             Timings = players.Select(p => new ReplayPlayerTiming(p.GamePos, p.TeamId, p.Race,
                 p.Refineries, p.TierUpgrades)).ToArray()
         };
@@ -60,6 +79,18 @@ public static class ReplayDuplicateMatcher
             ? ReplayMatchKind.InsufficientEvidence : kind;
     }
 
+    public static ReplayMatchKind CompareHeaders(ReplayEvidence a, ReplayEvidence b, ReplayTimingPolicy policy, bool alias = false)
+    {
+        var current = Compare(a, b, alias);
+        var (rule, limit, delta) = policy.Measure(a, b);
+        if (rule != "HeaderHeader" || current is ReplayMatchKind.InvalidSeed or ReplayMatchKind.Conflict
+            or ReplayMatchKind.Separate) return current;
+        if (Math.Abs(delta!.Value) > limit)
+            return current == ReplayMatchKind.Exact ? ReplayMatchKind.Conflict : ReplayMatchKind.InsufficientEvidence;
+        return current != ReplayMatchKind.Exact && a.Seed.HasValue && b.Seed == a.Seed
+            ? ReplayMatchKind.Seed : current;
+    }
+
     private static ReplayMatchKind Classify(ReplayEvidence a, ReplayEvidence b, bool alias)
     {
         if (a.InvalidSeed || b.InvalidSeed) return ReplayMatchKind.InvalidSeed;
@@ -68,7 +99,8 @@ public static class ReplayDuplicateMatcher
         bool seeded = a.Seed.HasValue && b.Seed.HasValue;
         if ((seeded && a.Seed != b.Seed) || a.Region != b.Region || a.Mode != b.Mode
             || a.Title.EndsWith("TE", StringComparison.OrdinalIgnoreCase) != b.Title.EndsWith("TE", StringComparison.OrdinalIgnoreCase)
-            || !a.Roster.SequenceEqual(b.Roster))
+            || !a.Roster.SequenceEqual(b.Roster)
+            || (a.Slots != null && b.Slots != null && !a.Slots.SequenceEqual(b.Slots)))
             return exact ? ReplayMatchKind.Conflict : ReplayMatchKind.Separate;
 
         if (exact) return ReplayMatchKind.Exact;
@@ -107,7 +139,7 @@ public static class ReplayDuplicateMatcher
         return start <= 90 ? ReplayMatchKind.Fallback : ReplayMatchKind.InsufficientEvidence;
     }
 
-    private static bool TimingsAgree(ReplayEvidence a, ReplayEvidence b)
+    public static bool TimingsAgree(ReplayEvidence a, ReplayEvidence b)
     {
         if (a.Timings is not { } left || b.Timings is not { } right
             || left.Length != a.Roster.Length || right.Length != left.Length) return false;

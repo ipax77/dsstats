@@ -859,6 +859,22 @@ namespace dsstats.migrations.mysql.Migrations
                     b.Property<int>("GameMode")
                         .HasColumnType("int");
 
+                    b.Property<string>("GameStartHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime?>("GameStartTime")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime(3)");
+
+                    b.Property<int>("GameStartTimeSource")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<int?>("RecordingDurationMs")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("Gametime")
                         .HasPrecision(0)
                         .HasColumnType("datetime(0)");
@@ -1021,6 +1037,163 @@ namespace dsstats.migrations.mysql.Migrations
                     b.HasIndex("ReplayId");
 
                     b.ToTable("ReplayHashAliases");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayIdentityLock", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ReplayIdentityLock");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Revision = 0L
+                        });
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayMetadataAudit", b =>
+                {
+                    b.Property<long>("ReplayMetadataAuditId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("ReplayMetadataAuditId"));
+
+                    b.Property<string>("After")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Before")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<long>("EndTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<bool>("Superseded")
+                        .HasColumnType("tinyint(1)");
+
+                    b.HasKey("ReplayMetadataAuditId");
+
+                    b.HasIndex("RunId", "ReplayId");
+
+                    b.ToTable("ReplayMetadataAudits");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayRatingWork", b =>
+                {
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("QueuedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("Revision")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("ReplayId");
+
+                    b.ToTable("ReplayRatingQueue");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayRecording", b =>
+                {
+                    b.Property<string>("Hash")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<long>("EndTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Duration")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("RecordingDurationMs")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("PlaybackSource")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("Selected")
+                        .HasColumnType("tinyint(1)");
+
+                    b.HasKey("Hash", "EndTicks");
+
+                    b.HasIndex("ReplayId");
+
+                    b.ToTable("ReplayRecordings");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayShare", b =>
+                {
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Digest")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<bool>("Ambiguous")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Version", "Digest");
+
+                    b.HasIndex("ReplayId");
+
+                    b.ToTable("ReplayShares");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayShareConflict", b =>
+                {
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Digest")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("DetectedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Version", "Digest", "ReplayId");
+
+                    b.ToTable("ReplayShareConflicts");
                 });
 
             modelBuilder.Entity("dsstats.db.ReplayImportConflict", b =>
@@ -2143,6 +2316,24 @@ namespace dsstats.migrations.mysql.Migrations
                         .IsRequired();
 
                     b.Navigation("Replay");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayRatingWork", b =>
+                {
+                    b.HasOne("dsstats.db.Replay", null)
+                        .WithMany()
+                        .HasForeignKey("ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayRecording", b =>
+                {
+                    b.HasOne("dsstats.db.Replay", null)
+                        .WithMany()
+                        .HasForeignKey("ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("dsstats.db.ReplayHashAlias", b =>

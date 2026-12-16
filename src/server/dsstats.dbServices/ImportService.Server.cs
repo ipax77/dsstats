@@ -1,5 +1,4 @@
 using dsstats.db;
-using dsstats.db.Extensions;
 using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -29,6 +28,7 @@ public partial class ImportService
         {
             var dto = imports[i].Replay;
             if (!dto.IsValid()) continue;
+            ReplayTiming.Validate(dto);
             NormalizeReplayPlayerCompatHashes(dto);
             AdjustReplayResult(dto);
             inputs.Add(new(imports[i], ReplayEvidence.From(dto, payloadHashes?[i])));
@@ -49,11 +49,12 @@ public partial class ImportService
                 try
                 {
                     await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
+                    await ReplayIdentityLock.AcquireAsync(db, token);
                     var unchanged = await TryUnchangedBatch(db, inputs, token);
                     if (unchanged != null)
                     {
                         await tx.CommitAsync(token);
-                        logger.LogInformation("Replay matching {Source}: {Count} unchanged recordings", source, inputs.Count);
+                        logger.LogInformation("Replay identity committed {Source} at {Utc}, {Count} unchanged recordings", source, DateTime.UtcNow, inputs.Count);
                         return unchanged;
                     }
                     var (games, conflicts) = await MatchBatch(db, inputs, source, token);
@@ -61,9 +62,10 @@ public partial class ImportService
                     foreach (var game in games)
                         foreach (var recording in game.Inputs)
                             report.CanonicalHashes[recording.Evidence.Hash] = game.Hash;
-                    var definitions = await PersistGames(db, games, changed, enriched, token);
+                    var definitions = await PersistGames(db, games, changed, enriched, source, token);
                     await tx.CommitAsync(token);
                     definitions.Publish();
+                    logger.LogInformation("Replay identity committed {Source} at {Utc} groups {Count}", source, DateTime.UtcNow, games.Count);
                 }
                 catch (Exception ex) when (attempt < 2 && IsImportRace(ex))
                 {
@@ -77,9 +79,8 @@ public partial class ImportService
 
                 // Rebuild derived data after commit. Older games receive their final
                 // ratings through the regular full rebuild.
-                var recent = changed.Where(r => r.Gametime > DateTime.UtcNow.AddHours(-3))
-                    .AsQueryable().ToReplayCalcDtos().ToList();
-                if (recent.Count > 0) await ratingService.PreRatings(recent);
+                if (changed.Count > 0)
+                    await ratingService.ProcessPendingRatings(changed.Select(r => r.ReplayId).ToArray(), token);
                 if (enriched.Count > 0)
                     await ratingService.MatchSeedUpdates(enriched.Concat(changed.Select(r => r.ReplayId)).Distinct().ToArray(), [], token);
                 return report;
@@ -91,12 +92,14 @@ public partial class ImportService
     private static bool IsImportRace(Exception ex) =>
         ex.GetBaseException() is DbException error &&
         (error.SqlState is "23505" or "40001" or "40P01"
+            || error.Message.Contains("Deadlock", StringComparison.OrdinalIgnoreCase)
+            || error.Message.Contains("Lock wait timeout", StringComparison.OrdinalIgnoreCase)
             || error.Message.Contains("Duplicate entry", StringComparison.OrdinalIgnoreCase)
             || error.Message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase)
             || error.Message.Contains("database is locked", StringComparison.OrdinalIgnoreCase));
 
     private async Task<BatchDefinitions> PersistGames(DsstatsContext db, List<Game> games, List<Replay> changed,
-        List<int> enriched, CancellationToken token)
+        List<int> enriched, string source, CancellationToken token)
     {
         var ids = games.Where(g => g.Id != 0).Select(g => g.Id).ToArray();
         Dictionary<int, Replay> existing = ids.Length == 0 ? [] : await db.Replays.Include(r => r.Players)
@@ -104,6 +107,11 @@ public partial class ImportService
         HashSet<int> sidecarIds = ids.Length == 0 || !games.Any(g => g.Inputs.Any(x => x.Import.SpawnPlayback != null))
             ? [] : await db.ReplaySpawnPlaybacks.Where(s => ids.Contains(s.ReplayId))
             .Select(s => s.ReplayId).ToHashSetAsync(token);
+        // A second API may have created these players after this instance initialized.
+        var existingPlayers = ids.Length == 0 ? [] : await db.ReplayPlayers.AsNoTracking().Where(p => ids.Contains(p.ReplayId))
+            .Select(p => new { p.PlayerId, p.Player!.ToonId }).ToListAsync(token);
+        var playerIdsByToon = existingPlayers.DistinctBy(p => p.PlayerId)
+            .ToDictionary(p => new ToonIdRec(p.ToonId.Region, p.ToonId.Realm, p.ToonId.Id), p => p.PlayerId);
         var upgraded = games.Where(g => g.Upgrade != null && g.Id != 0).Select(g => g.Id).ToArray();
         if (upgraded.Length > 0)
         {
@@ -118,8 +126,13 @@ public partial class ImportService
             await db.Spawns.Where(s => playerIds.Contains(s.ReplayPlayerId)).ExecuteDeleteAsync(token);
         }
 
+        var history = await db.ReplayRecordings.Where(r => ids.Contains(r.ReplayId)).ToListAsync(token);
+        var byRecording = history.ToDictionary(r => (r.Hash, r.EndTicks));
+        var pending = await db.ReplayRatingQueue.Where(q => ids.Contains(q.ReplayId)).ToDictionaryAsync(q => q.ReplayId, token);
+        List<(Replay Replay, Game Game)> accepted = [];
         var definitions = await PrepareDefinitions(db, games, token);
         List<SpawnPlaybackSidecarSave> sidecars = [];
+        HashSet<Recording> playbackSources = [];
         foreach (var game in games)
         {
             var bestSidecar = game.Inputs.Where(x => x.Import.SpawnPlayback is { UnitCount: > 0 }
@@ -145,11 +158,16 @@ public partial class ImportService
                 changed.Add(replay);
             }
             ArgumentNullException.ThrowIfNull(replay);
+            accepted.Add((replay, game));
             replay.RandomSeed = game.Evidence.Seed;
+            replay.GameStartTime = game.Evidence.GameStartTime;
+            replay.GameStartTimeSource = game.Evidence.Source;
+            replay.GameStartHash = game.Evidence.StartHash;
             if (suppliedSeed) enriched.Add(replay.ReplayId);
 
             var uploaders = game.Inputs.SelectMany(x => x.Import.Replay.Players).Where(p => p.IsUploader)
-                .Select(p => definitions.PlayerId(ToKey(p.Player.ToonId))).ToHashSet();
+                .Select(p => playerIdsByToon.TryGetValue(ToKey(p.Player.ToonId), out int id)
+                    ? id : definitions.PlayerId(ToKey(p.Player.ToonId))).ToHashSet();
             foreach (var player in replay.Players)
                 player.IsUploader |= uploaders.Contains(player.PlayerId);
 
@@ -160,10 +178,54 @@ public partial class ImportService
                     db.ReplayHashAliases.Add(new() { Hash = hash, Replay = replay });
             }
 
-            if (bestSidecar != null && (!sidecarIds.Contains(game.Id)
-                || (game.Upgrade != null && bestSidecar.Evidence.Duration == replay.Duration)))
+            // Keep the only available playback until a matching replacement arrives.
+            var priorPlayback = history.Find(r => r.ReplayId == game.Id && r.PlaybackSource);
+            if (bestSidecar != null && bestSidecar.Evidence.Duration == replay.Duration
+                && (!sidecarIds.Contains(game.Id) || game.Upgrade != null || priorPlayback?.Duration < replay.Duration))
+            {
+                if (priorPlayback != null) priorPlayback.PlaybackSource = false;
+                playbackSources.Add(bestSidecar);
                 sidecars.Add(new(replay, null, bestSidecar.Import.SpawnPlayback!, ReplaceExisting: true));
+            }
         }
+        await db.SaveChangesAsync(token);
+        foreach (var (replay, game) in accepted)
+        {
+            if (game.Upgrade != null)
+                foreach (var previous in history.Where(r => r.ReplayId == replay.ReplayId)) previous.Selected = false;
+            foreach (var input in game.Inputs)
+            {
+                var e = input.Evidence;
+                if (!byRecording.TryGetValue((e.Hash, e.End.Ticks), out var row))
+                {
+                    row = new() { Hash = e.Hash, EndTicks = e.End.Ticks, ReplayId = replay.ReplayId, Duration = e.Duration };
+                    db.ReplayRecordings.Add(row);
+                    byRecording.Add((row.Hash, row.EndTicks), row);
+                }
+                if (input == game.Upgrade) row.Duration = e.Duration;
+                row.PlaybackSource |= playbackSources.Contains(input);
+                row.Selected |= input == game.Upgrade || (game.Upgrade == null && replay.Gametime == e.End
+                    && replay.Duration == e.Duration && replay.ReplayHash == e.Hash);
+                row.RecordingDurationMs ??= e.RecordingDurationMs;
+                if (row.Selected) replay.RecordingDurationMs ??= row.RecordingDurationMs;
+            }
+            if (game.Upgrade == null) continue;
+            logger.LogInformation("Selected {Hash} for replay {ReplayId}, duration {Seconds}s, start from {Origin}",
+                game.Upgrade.Evidence.Hash, replay.ReplayId, replay.Duration, replay.GameStartHash);
+            pending.TryGetValue(replay.ReplayId, out var work);
+            if (replay.Gametime > DateTime.UtcNow.AddHours(-3))
+            {
+                if (work == null) db.ReplayRatingQueue.Add(work = new() { ReplayId = replay.ReplayId });
+                work.Revision = Guid.NewGuid();
+                work.QueuedAt = DateTime.UtcNow;
+            }
+            else if (work != null) db.ReplayRatingQueue.Remove(work);
+        }
+        if (ids.Length > 0)
+            await db.ReplayMetadataAudits.Where(a => ids.Contains(a.ReplayId) && !a.Superseded)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.Superseded, true), token);
+        if (!source.StartsWith("inhouse/", StringComparison.OrdinalIgnoreCase))
+            await ReplayShareStore.PublishAsync(db, accepted.Select(x => (x.Replay.ReplayId, x.Game.Evidence.Digest)), token);
         await db.SaveChangesAsync(token);
         if (sidecars.Count > 0) await SaveSpawnPlaybackSidecars(sidecars, db, token);
         return definitions;

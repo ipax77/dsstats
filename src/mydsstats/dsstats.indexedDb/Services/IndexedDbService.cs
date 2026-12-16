@@ -7,7 +7,7 @@ using System.Reflection;
 
 namespace dsstats.indexedDb.Services;
 
-public class IndexedDbService : IReplayRatingCache
+public partial class IndexedDbService : IReplayRatingCache
 {
     private static readonly string ModuleVersion =
         typeof(IndexedDbService).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0]
@@ -37,6 +37,8 @@ public class IndexedDbService : IReplayRatingCache
             new ReplayMeta()
             {
                 ReplayHash = replayHash,
+                MatchDigest = MatchHashV1.Compute(replay),
+                MatchVersion = MatchHashV1.Version,
                 FilePath = replay.FileName,
                 RegionId = replay.RegionId,
                 Size = size,
@@ -143,6 +145,12 @@ public class IndexedDbService : IReplayRatingCache
         var module = await _moduleTask;
         return await module.InvokeAsync<ExportResult>("exportUnuploadedReplays10", request, limit);
     }
+
+    public async Task<string?> AcceptedDigest(string hash) =>
+        await (await _moduleTask).InvokeAsync<string?>("acceptedDigest", hash);
+
+    public async Task<string> ShareLink(string url, bool copy) =>
+        await (await _moduleTask).InvokeAsync<string>("shareLink", url, copy);
 
     public async Task MarkReplaysAsUploaded(List<string> hashes)
     {
@@ -352,6 +360,8 @@ public class IndexedDbService : IReplayRatingCache
         public string FilePath { get; set; } = string.Empty;
         public int RegionId { get; set; }
         public int Uploaded { get; set; }
+        public string? MatchDigest { get; set; }
+        public int MatchVersion { get; set; }
         public bool Skip { get; set; }
         public long Size { get; set; }
         public long LastModified { get; set; }

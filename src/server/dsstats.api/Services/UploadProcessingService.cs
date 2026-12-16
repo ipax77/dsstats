@@ -51,7 +51,7 @@ public class UploadProcessingService(
 
     private async Task ProcessJob(UploadJob job, CancellationToken token)
     {
-        logger.LogInformation("Processing upload job {JobId}", job.UploadJobId);
+        logger.LogInformation("Processing upload job {JobId} at {Utc}", job.UploadJobId, DateTime.UtcNow);
 
         await using var context = await contextFactory.CreateDbContextAsync(token);
 
@@ -59,7 +59,7 @@ public class UploadProcessingService(
         {
             if (Directory.Exists(job.BlobFilePath))
             {
-                await ImportSpawnPlaybackPackage(job.BlobFilePath, token);
+                await ImportSpawnPlaybackPackage(job.BlobFilePath, job.UploadJobId, token);
             }
             else
             {
@@ -163,7 +163,7 @@ public class UploadProcessingService(
         return [];
     }
 
-    private async Task ImportSpawnPlaybackPackage(string packageDirectory, CancellationToken token)
+    private async Task ImportSpawnPlaybackPackage(string packageDirectory, int jobId, CancellationToken token)
     {
         var requestPath = Path.Combine(packageDirectory, SpawnPlaybackUploadPackage.RequestFileName);
         var manifestPath = Path.Combine(packageDirectory, SpawnPlaybackUploadPackage.ManifestFileName);
@@ -227,7 +227,7 @@ public class UploadProcessingService(
             request,
             manifestEntries,
             payloadsByPartName,
-            token, $"package/{Path.GetFileName(packageDirectory)}");
+            token, $"upload/{jobId}");
 
         if (!result.Success)
         {

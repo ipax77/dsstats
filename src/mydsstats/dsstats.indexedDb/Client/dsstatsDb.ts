@@ -1,4 +1,5 @@
 // dsstatsDb.ts v1.5
+export * from "./replay-backfill";
 import { openDB, STORES } from "./db-core";
 import { ExportedReplays, FileInfoRecord, PlayerDto, ProfileCandidateDto, PwaConfig, ReplayDto, ReplayFilter, ReplayListDto, ReplayMeta, TrackedProfileDto, UploadRequestDto, ExportResult, ReplayRatingDto, SessionWindowSettingsDto, TableOrder, RequestNames, SpawnPlaybackExportDto } from "./dtos";
 import { getReplaysFromFolder, readFileContentStream } from "./pick-replays";
@@ -124,8 +125,14 @@ export async function getReplayByHash(hash: string): Promise<ReplayDto | undefin
 
         request.onsuccess = () => {
             const result = request.result as ReplayDto | undefined;
+            // Preserve .NET's fractional UTC ticks for original-file verification.
             if (result) {
-                result.gametime = new Date(result.gametime).toISOString();
+                const time = new Date(result.gametime);
+                if (result.gametime == null || !Number.isFinite(time.getTime())) {
+                    resolve(undefined);
+                    return;
+                }
+                if (typeof result.gametime !== "string") result.gametime = time.toISOString();
             }
             resolve(result);
         };
@@ -489,13 +496,46 @@ function getPayloadType(value: unknown): string {
     return typeof value;
 }
 
+export async function acceptedDigest(hash: string): Promise<string | null> {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+        const get = db.transaction(STORES.meta).objectStore(STORES.meta).get(hash);
+        get.onsuccess = () => {
+            const meta = get.result as ReplayMeta | undefined;
+            resolve(meta?.uploaded === 1 && meta.matchVersion === 1 ? meta.matchDigest ?? null : null);
+        };
+        get.onerror = () => reject(get.error);
+    });
+}
+
+export async function shareLink(url: string, copy: boolean): Promise<string> {
+    try {
+        if (!copy && navigator.share) {
+            await navigator.share({ url });
+            return "shared";
+        }
+        if (copy && navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(url);
+            return "copied";
+        }
+    } catch (error) {
+        if ((error as Error).name === "AbortError") return "cancelled";
+    }
+    return "manual";
+}
+
 export async function markReplaysAsUploaded(hashes: string[]): Promise<void> {
     const database = await openDB();
     const tx = database.transaction(STORES.meta, "readwrite");
     const store = tx.objectStore(STORES.meta);
 
-    await Promise.all(
-        hashes.map(
+    const committed = new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+    });
+    await Promise.all([
+        committed,
+        ...hashes.map(
             (hash) =>
                 new Promise<void>((res, rej) => {
                     const getReq = store.get(hash);
@@ -513,7 +553,7 @@ export async function markReplaysAsUploaded(hashes: string[]): Promise<void> {
                     getReq.onerror = () => rej(getReq.error);
                 })
         )
-    );
+    ]);
 }
 
 export async function pickDirectoryInit(

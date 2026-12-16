@@ -8,6 +8,18 @@ public class ReplayRepository(IHttpClientFactory httpClientFactory) : IReplayRep
 {
     private readonly HttpClient _httpClient = httpClientFactory.CreateClient("api");
 
+    public async Task<ReplayDetails?> GetSharedReplay(int version, string digest, CancellationToken token = default)
+    {
+        if (version != MatchHashV1.Version || !MatchHashV1.IsValid(digest)) return null;
+        try
+        {
+            using var response = await _httpClient.GetAsync($"api10/Replays/match/v{version}/{digest}", token);
+            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<ReplayDetails>(token) : null;
+        }
+        catch (HttpRequestException) { return null; }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
+    }
+
     public async Task<ReplayDetails?> GetReplayDetails(string replayHash)
     {
         try

@@ -193,11 +193,17 @@ public partial class ImportService(
             };
 
             context.Players.Add(newPlayer);
-            context.SaveChanges();
+            try
+            {
+                context.SaveChanges();
+            }
+            catch (DbUpdateException ex) when (IsImportRace(ex))
+            {
+                context.ChangeTracker.Clear();
+                newPlayer = context.Players.Single(p => p.ToonId.Id == id && p.ToonId.Region == region && p.ToonId.Realm == realm);
+            }
 
-            toonIdPlayerIdDict[toonId] =
-                new(newPlayer.PlayerId, newPlayer.Name);
-
+            toonIdPlayerIdDict[toonId] = new(newPlayer.PlayerId, newPlayer.Name);
             return newPlayer.PlayerId;
         }
         finally

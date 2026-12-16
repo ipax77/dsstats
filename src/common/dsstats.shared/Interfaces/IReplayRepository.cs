@@ -2,6 +2,8 @@
 
 public interface IReplayRepository
 {
+    Task<ReplayDetails?> GetSharedReplay(int version, string digest, CancellationToken token = default)
+        => Task.FromResult<ReplayDetails?>(null);
     Task<ReplayDetails?> GetReplayDetails(string replayHash);
     Task<byte[]?> GetReplaySpawnPlayback(string replayHash, CancellationToken token = default);
     Task<ReplaySpawnPositionsDto?> GetReplaySpawnPositions(string replayHash, CancellationToken token = default);

@@ -456,7 +456,13 @@ public sealed class ImportServiceDuplicatesTests
             {
                 await context.GetService<IMigrator>().MigrateAsync("20261205212145_PlayerReplayCounts");
                 // Exercise legacy links with the current replay schema.
-                await context.Database.ExecuteSqlRawAsync("ALTER TABLE Replays ADD COLUMN RandomSeed INTEGER NULL");
+                await context.Database.ExecuteSqlRawAsync("""
+                    ALTER TABLE Replays ADD COLUMN RandomSeed INTEGER NULL;
+                    ALTER TABLE Replays ADD COLUMN RecordingDurationMs INTEGER NULL;
+                    ALTER TABLE Replays ADD COLUMN GameStartTime TEXT NULL;
+                    ALTER TABLE Replays ADD COLUMN GameStartTimeSource INTEGER NOT NULL DEFAULT 0;
+                    ALTER TABLE Replays ADD COLUMN GameStartHash TEXT NULL;
+                    """);
             }
             return fixture;
         }

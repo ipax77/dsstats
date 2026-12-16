@@ -192,7 +192,7 @@ async function getFileInfosFromDirectorySource(
     return out;
 }
 
-function toFallbackPath(file: File, pathRoot: string): string {
+export function toFallbackPath(file: File, pathRoot: string): string {
     const relativePath = file.webkitRelativePath || file.name;
     const parts = relativePath.split("/").filter(Boolean);
     const pathUnderRoot = parts.length > 1 ? parts.slice(1).join("/") : parts.join("/");

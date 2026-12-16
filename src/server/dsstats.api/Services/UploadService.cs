@@ -46,6 +46,7 @@ public partial class UploadService(
             context.UploadJobs.Add(uploadJob);
             await context.SaveChangesAsync();
 
+            logger.LogInformation("Accepted upload/{JobId} at {Utc}", uploadJob.UploadJobId, DateTime.UtcNow);
             await uploadChannel.Writer.WriteAsync(uploadJob);
             return true;
         }
@@ -81,6 +82,7 @@ public partial class UploadService(
             context.UploadJobs.Add(uploadJob);
             await context.SaveChangesAsync();
 
+            logger.LogInformation("Accepted upload/{JobId} at {Utc}", uploadJob.UploadJobId, DateTime.UtcNow);
             await uploadChannel.Writer.WriteAsync(uploadJob);
             return true;
         }
@@ -121,6 +123,7 @@ public partial class UploadService(
             context.ReplayUploadJobs.Add(uploadJob);
             await context.SaveChangesAsync();
 
+            logger.LogInformation("Accepted raw/{JobId} at {Utc}", uploadJob.ReplayUploadJobId, DateTime.UtcNow);
             await replaysChannel.Writer.WriteAsync(uploadJob);
             return new() { Success = true, QueuePosition = queueCount };
         }

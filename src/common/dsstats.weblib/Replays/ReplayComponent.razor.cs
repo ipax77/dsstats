@@ -33,6 +33,7 @@ public partial class ReplayComponent : ComponentBase, IAsyncDisposable
     [Parameter]
     public bool ModalPresentation { get; set; }
 
+    [Parameter] public RenderFragment<ReplayDetails>? ShareActions { get; set; }
     [Parameter] public RenderFragment HeaderLabel { get; set; } = builder => builder.AddContent(0, "Replay");
 
     [Parameter] public string? TitleId { get; set; }
