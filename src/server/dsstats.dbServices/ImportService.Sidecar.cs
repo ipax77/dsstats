@@ -15,7 +15,7 @@ public partial class ImportService
         UploadRequestDto request,
         IReadOnlyList<SpawnPlaybackUploadManifestEntryDto> manifestEntries,
         IReadOnlyDictionary<string, SpawnPlaybackUploadPayload> payloadsByPartName,
-        CancellationToken token = default)
+        CancellationToken token = default, string source = "sidecar")
     {
         var prepared = await PrepareReplayImportsWithSidecars(
             request,
@@ -32,7 +32,10 @@ public partial class ImportService
             };
         }
 
-        await InsertReplayImports(prepared.Imports);
+        if (matching is null)
+            await InsertReplayImports(prepared.Imports);
+        else
+            await ImportServerBatch(prepared.Imports, source, token, prepared.ReplayHashes);
         return new()
         {
             Success = true,
@@ -66,12 +69,20 @@ public partial class ImportService
         }
 
         List<ReplayImportDto> imports = new(request.Replays.Count);
-        List<string> replayHashes = new(request.Replays.Count);
-        foreach (var replay in request.Replays)
+        var replayHashes = request.Replays.Select(r => r.ComputeHash()).ToList();
+        // A manifest has only a hash to identify its recording. With conflicting
+        // seeds there is no safe way to assign the payload to either game.
+        if (matching != null)
         {
-            var replayHash = replay.ComputeHash();
-            replayHashes.Add(replayHash);
-
+            foreach (var group in request.Replays.Zip(replayHashes).GroupBy(x => x.Second))
+            {
+                if (group.Select(x => x.First.RandomSeed).OfType<long>().Distinct().Skip(1).Any()
+                    && entriesByReplayHash.Remove(group.Key, out var ambiguous))
+                    LogSkippedManifestEntry(ambiguous, null, "Conflicting replay seeds.");
+            }
+        }
+        foreach (var (replay, replayHash) in request.Replays.Zip(replayHashes))
+        {
             SpawnPlaybackEncodedSidecar? sidecar = null;
             if (entriesByReplayHash.Remove(replayHash, out var entry))
             {

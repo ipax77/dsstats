@@ -173,6 +173,9 @@ static async Task RunImportTeSidecars(string[] args)
                 }));
             services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<DsstatsContext>>().CreateDbContext());
             services.AddSingleton<IRatingService, NoOpRatingService>();
+            services.AddSingleton(new ReplayMatchingOptions(
+                ctx.Configuration.GetValue<bool>("dsstats:MergeSeededReplays"),
+                ctx.Configuration.GetValue<bool>("dsstats:MergeFallbackReplays")));
             services.AddSingleton<IImportService, ImportService>();
         })
         .Build();
@@ -443,9 +446,10 @@ static async Task PrintDbVerification(IServiceProvider services, IReadOnlyList<R
         .GetRequiredService<IDbContextFactory<DsstatsContext>>()
         .CreateDbContextAsync();
 
+    var aliases = context.ReplayHashAliases.Where(a => hashes.Contains(a.Hash)).Select(a => a.ReplayId);
     var rows = await context.ReplaySpawnPlaybacks
         .AsNoTracking()
-        .Where(x => x.Replay != null && hashes.Contains(x.Replay.ReplayHash))
+        .Where(x => x.Replay != null && (hashes.Contains(x.Replay.ReplayHash) || aliases.Contains(x.ReplayId)))
         .Select(x => new
         {
             x.Replay!.ReplayHash,

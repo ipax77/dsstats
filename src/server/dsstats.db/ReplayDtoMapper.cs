@@ -5,7 +5,7 @@ namespace dsstats.db;
 
 public static class ReplayDtoMapper
 {
-    public static Replay ToEntity(this ReplayDto dto, bool stripSpawnUnitPositions = false)
+    public static Replay ToEntity(this ReplayDto dto, bool stripSpawnUnitPositions = false, ReplayEvidence? evidence = null)
     {
         bool hasLeaver = HasLeaver(dto);
         var replay = new Replay
@@ -28,8 +28,8 @@ public static class ReplayDtoMapper
             Players = dto.Players.Select(p => ToEntity(p, dto, stripSpawnUnitPositions, hasLeaver)).ToList(),
             Imported = DateTime.UtcNow,
 
-            ReplayHash = dto.ComputeHash(),
-            CompatHash = dto.ComputeCandidateHash(),
+            ReplayHash = evidence?.Hash ?? dto.ComputeHash(),
+            CompatHash = evidence?.Candidate ?? dto.ComputeCandidateHash(),
         };
 
         // Set Replay reference on each player

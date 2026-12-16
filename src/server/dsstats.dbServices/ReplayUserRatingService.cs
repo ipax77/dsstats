@@ -80,9 +80,7 @@ public sealed class ReplayUserRatingService(
         CancellationToken token = default)
     {
         await using var context = await contextFactory.CreateDbContextAsync(token);
-        var replayId = await context.Replays
-            .AsNoTracking()
-            .Where(x => x.ReplayHash == replayHash)
+        var replayId = await context.ByReplayHash(replayHash).AsNoTracking()
             .Select(x => (int?)x.ReplayId)
             .FirstOrDefaultAsync(token);
 
@@ -106,9 +104,7 @@ public sealed class ReplayUserRatingService(
         }
 
         await using var context = await contextFactory.CreateDbContextAsync(token);
-        var replayId = await context.Replays
-            .AsNoTracking()
-            .Where(x => x.ReplayHash == replayHash)
+        var replayId = await context.ByReplayHash(replayHash).AsNoTracking()
             .Select(x => (int?)x.ReplayId)
             .FirstOrDefaultAsync(token);
 

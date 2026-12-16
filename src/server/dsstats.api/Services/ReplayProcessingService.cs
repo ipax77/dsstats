@@ -1,4 +1,4 @@
-﻿using dsstats.api.Hubs;
+using dsstats.api.Hubs;
 using dsstats.db;
 using dsstats.dbServices;
 using dsstats.parser;
@@ -72,10 +72,11 @@ public class ReplayProcessingService(
             ArgumentNullException.ThrowIfNull(sc2Replay, "decoding replay failed.");
 
             var replayImport = DsstatsParser.ParseReplayImport(sc2Replay, tolerateSpawnPlaybackErrors: false);
-            var replay = replayImport.Replay;
 
             // 2. Insert into DB
-            await importService.InsertReplayImports([replayImport]);
+            var result = await importService.ImportBatchAsync([replayImport], $"raw/{job.ReplayUploadJobId}", token);
+            if (result.Conflicts > 0) throw new InvalidDataException("Replay identity conflict. Recording held for review.");
+            if (result.CanonicalHashes.Count == 0) throw new InvalidDataException("The decoded replay is invalid.");
 
             // 3. Update job metadata
             var dbJob = await context.ReplayUploadJobs.FindAsync(job.ReplayUploadJobId, token);
@@ -88,7 +89,7 @@ public class ReplayProcessingService(
             await NotifyHub(new()
             {
                 Guid = job.Guid,
-                ReplayHash = replay.ComputeHash()
+                ReplayHash = result.CanonicalHashes.Values.Single()
             });
 
             logger.LogInformation("Job {JobId} completed successfully", job.ReplayUploadJobId);

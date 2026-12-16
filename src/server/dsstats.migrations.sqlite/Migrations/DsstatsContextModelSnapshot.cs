@@ -876,6 +876,8 @@ namespace dsstats.migrations.sqlite.Migrations
 
                     b.HasIndex("Gametime", "ReplayId");
 
+                    b.HasIndex("RegionId", "RandomSeed", "Gametime");
+
                     b.HasIndex("GameMode", "TE", "PlayerCount", "WinnerTeam", "Duration", "ReplayId");
 
                     b.HasIndex("Gametime", "Duration", "WinnerTeam", "PlayerCount", "GameMode", "TE");
@@ -960,6 +962,65 @@ namespace dsstats.migrations.sqlite.Migrations
                         .HasColumnType("TEXT");
 
                     b.ToTable("ReplayIdResult");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayHashAlias", b =>
+                {
+                    b.Property<string>("Hash")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Hash");
+
+                    b.HasIndex("ReplayId");
+
+                    b.ToTable("ReplayHashAliases");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayImportConflict", b =>
+                {
+                    b.Property<string>("Fingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CanonicalHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DetectedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("Gametime")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("IncomingSeed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReplayHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("StoredSeed")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Fingerprint");
+
+                    b.ToTable("ReplayImportConflicts");
                 });
 
             modelBuilder.Entity("dsstats.db.ReplayObservers", b =>
@@ -1991,6 +2052,17 @@ namespace dsstats.migrations.sqlite.Migrations
                 });
 
             modelBuilder.Entity("dsstats.db.ReplayBuildDetail", b =>
+                {
+                    b.HasOne("dsstats.db.Replay", "Replay")
+                        .WithMany()
+                        .HasForeignKey("ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Replay");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayHashAlias", b =>
                 {
                     b.HasOne("dsstats.db.Replay", "Replay")
                         .WithMany()

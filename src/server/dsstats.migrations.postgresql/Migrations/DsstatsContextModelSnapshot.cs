@@ -800,6 +800,8 @@ namespace dsstats.migrations.postgresql.Migrations
 
                     b.HasIndex("Gametime", "ReplayId");
 
+                    b.HasIndex("RegionId", "RandomSeed", "Gametime");
+
                     b.HasIndex("GameMode", "TE", "PlayerCount", "WinnerTeam", "Duration", "ReplayId");
 
                     b.HasIndex("Gametime", "Duration", "WinnerTeam", "PlayerCount", "GameMode", "TE");
@@ -888,6 +890,65 @@ namespace dsstats.migrations.postgresql.Migrations
                         .HasColumnType("text");
 
                     b.ToTable("ReplayIdResult");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayHashAlias", b =>
+                {
+                    b.Property<string>("Hash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Hash");
+
+                    b.HasIndex("ReplayId");
+
+                    b.ToTable("ReplayHashAliases");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayImportConflict", b =>
+                {
+                    b.Property<string>("Fingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("CanonicalHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("DetectedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("Gametime")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("IncomingSeed")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ReplayHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<long?>("StoredSeed")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Fingerprint");
+
+                    b.ToTable("ReplayImportConflicts");
                 });
 
             modelBuilder.Entity("dsstats.db.ReplayObservers", b =>
@@ -1924,6 +1985,17 @@ namespace dsstats.migrations.postgresql.Migrations
                 });
 
             modelBuilder.Entity("dsstats.db.ReplayBuildDetail", b =>
+                {
+                    b.HasOne("dsstats.db.Replay", "Replay")
+                        .WithMany()
+                        .HasForeignKey("ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Replay");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayHashAlias", b =>
                 {
                     b.HasOne("dsstats.db.Replay", "Replay")
                         .WithMany()

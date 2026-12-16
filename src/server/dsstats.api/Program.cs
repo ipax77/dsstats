@@ -179,6 +179,9 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddSingleton<AuthenticationFilterAttribute>();
 builder.Services.AddSingleton<UploadService>();
 builder.Services.AddSingleton<ArcadeJobService>();
+builder.Services.AddSingleton(new ReplayMatchingOptions(
+    builder.Configuration.GetValue<bool>("dsstats:MergeSeededReplays"),
+    builder.Configuration.GetValue<bool>("dsstats:MergeFallbackReplays")));
 builder.Services.AddSingleton<IImportService, ImportService>();
 builder.Services.AddSingleton<IRatingService, RatingService>();
 builder.Services.AddSingleton<IPickBanService, PickBanService>();

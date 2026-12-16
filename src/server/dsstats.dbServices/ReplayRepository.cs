@@ -1,4 +1,4 @@
-﻿using dsstats.db;
+using dsstats.db;
 using dsstats.shared;
 using dsstats.shared.Interfaces;
 using LinqKit;
@@ -16,9 +16,7 @@ public partial class ReplayRepository(
     public async Task<ReplayDetails?> GetReplayDetails(string replayHash)
     {
         await using var context = await contextFactory.CreateDbContextAsync();
-        var replayEntity = await context.Replays
-            .AsNoTracking()
-            .Where(f => f.ReplayHash == replayHash)
+        var replayEntity = await context.ByReplayHash(replayHash).AsNoTracking()
             .FirstOrDefaultAsync();
 
         if (replayEntity is null)
@@ -187,9 +185,10 @@ public partial class ReplayRepository(
     public async Task<byte[]?> GetReplaySpawnPlayback(string replayHash, CancellationToken token = default)
     {
         await using var context = await contextFactory.CreateDbContextAsync(token);
+        var ids = context.ReplayIdsForHash(replayHash);
         return await context.ReplaySpawnPlaybacks
             .AsNoTracking()
-            .Where(x => x.Replay!.ReplayHash == replayHash)
+            .Where(x => ids.Contains(x.ReplayId))
             .Select(x => x.Payload)
             .FirstOrDefaultAsync(token);
     }
@@ -198,12 +197,11 @@ public partial class ReplayRepository(
     {
         await using var context = await contextFactory.CreateDbContextAsync(token);
         var rows = await (
-            from replay in context.Replays.AsNoTracking()
+            from replay in context.ByReplayHash(replayHash).AsNoTracking()
             from player in replay.Players
             from spawn in player.Spawns
             from unit in spawn.Units
-            where replay.ReplayHash == replayHash
-                && unit.Positions != null
+            where unit.Positions != null
             select new SpawnPositionRow(
                 player.GamePos,
                 spawn.Breakpoint,
@@ -248,8 +246,7 @@ public partial class ReplayRepository(
     public async Task<ReplayDetails?> GetNextReplay(bool after, string replayHash)
     {
         await using var context = await contextFactory.CreateDbContextAsync();
-        var replayTime = await context.Replays
-            .Where(w => w.ReplayHash == replayHash)
+        var replayTime = await context.ByReplayHash(replayHash)
             .Select(s => s.Gametime)
             .FirstOrDefaultAsync();
         if (replayTime == default)

@@ -24,6 +24,9 @@ internal static class Program
 
     private static async Task<int> Main(string[] args)
     {
+        if (args.FirstOrDefault() == "--duplicates")
+            return await DuplicateInspection.RunAsync(args[1..]);
+
         var options = InspectOptions.Parse(args);
         if (options.ShowHelp)
         {
@@ -83,6 +86,10 @@ internal static class Program
     {
         Console.WriteLine("""
         Usage:
+          dsstats.inspect --duplicates <replayblobRoot>
+          dsstats.inspect --duplicates --benchmark <legacy|server> <replayblobRoot> <sample-size>
+          dsstats.inspect --duplicates --mysql <from-UTC> <until-UTC>  (DSS_AUDIT_CONNECTION_STRING)
+          dsstats.inspect --duplicates --sqlite <database> <from-UTC> <until-UTC>
           dsstats.inspect [replayblobRoot] [importStartUtc] [importEndUtc] [offset]
           dsstats.inspect --extract-package <packageId> [--output <directory>] [replayblobRoot]
           dsstats.inspect --score-package <packageId> [--score-package <packageId>] [replayblobRoot]

@@ -1,4 +1,4 @@
-﻿using dsstats.db;
+using dsstats.db;
 using dsstats.dbServices;
 using dsstats.shared;
 using dsstats.shared.Upload;
@@ -67,7 +67,8 @@ public class UploadProcessingService(
                 var replays = await LoadReplays(job.BlobFilePath);
 
                 // 2. Insert into DB
-                await importService.InsertReplays(replays);
+                await importService.ImportBatchAsync(replays.Select(r => new ReplayImportDto(r, null)).ToList(),
+                    $"upload/{job.UploadJobId}", token);
             }
 
             // 3. Update job metadata
@@ -226,7 +227,7 @@ public class UploadProcessingService(
             request,
             manifestEntries,
             payloadsByPartName,
-            token);
+            token, $"package/{Path.GetFileName(packageDirectory)}");
 
         if (!result.Success)
         {

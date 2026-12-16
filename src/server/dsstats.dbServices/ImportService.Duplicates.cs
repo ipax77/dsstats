@@ -160,7 +160,7 @@ public partial class ImportService
             .FirstOrDefaultAsync();
     }
 
-    private static async Task SaveSpawnPlaybackSidecars(List<SpawnPlaybackSidecarSave> sidecars, DsstatsContext context)
+    private static async Task SaveSpawnPlaybackSidecars(List<SpawnPlaybackSidecarSave> sidecars, DsstatsContext context, CancellationToken token = default)
     {
         var replayIds = sidecars
             .Select(sidecar => sidecar.Replay?.ReplayId ?? sidecar.ReplayId.GetValueOrDefault())
@@ -174,7 +174,7 @@ public partial class ImportService
 
         var existingByReplayId = await context.ReplaySpawnPlaybacks
             .Where(x => replayIds.Contains(x.ReplayId))
-            .ToDictionaryAsync(k => k.ReplayId);
+            .ToDictionaryAsync(k => k.ReplayId, token);
 
         bool changed = false;
         foreach (var sidecar in sidecars)
@@ -211,7 +211,7 @@ public partial class ImportService
 
         if (changed)
         {
-            await context.SaveChangesAsync();
+            await context.SaveChangesAsync(token);
         }
     }
 

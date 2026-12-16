@@ -26,6 +26,8 @@ public class StagingDsstatsContext : DsstatsContext
 public class DsstatsContext : DbContext
 {
     public DbSet<Replay> Replays { get; set; }
+    public DbSet<ReplayHashAlias> ReplayHashAliases { get; set; }
+    public DbSet<ReplayImportConflict> ReplayImportConflicts { get; set; }
     public DbSet<ReplayPlayer> ReplayPlayers { get; set; }
     public DbSet<Player> Players { get; set; }
     public DbSet<Spawn> Spawns { get; set; }
@@ -104,6 +106,7 @@ public class DsstatsContext : DbContext
         {
             entity.HasIndex(i => i.ReplayHash).IsUnique();
             entity.HasIndex(i => i.CompatHash);
+            entity.HasIndex(i => new { i.RegionId, i.RandomSeed, i.Gametime });
             entity.HasIndex(i => i.Gametime);
             entity.HasIndex(i => new { i.Gametime, i.ReplayId });
             entity.HasIndex(i => new { i.Gametime, i.Duration, i.WinnerTeam, i.PlayerCount, i.GameMode, i.TE });

@@ -17,6 +17,26 @@ namespace dsstats.tests;
 public sealed class InHouseGameSessionServiceTests
 {
     [TestMethod]
+    public async Task RepeatedRosterCanPlayAgainAndAliasCanRemoveTheOriginal()
+    {
+        await using var fixture = await InHouseGameSessionFixture.CreateAsync();
+        var creator = await fixture.AddUserAsync(1);
+        var session = await fixture.Service.CreateSessionAsync(creator.InHouseUserId, new(), default);
+        var original = CreateReplay();
+        var duplicate = CreateReplay(original.Gametime.AddSeconds(-1));
+        var rematch = CreateReplay(original.Gametime.AddMinutes(25));
+        original.RandomSeed = duplicate.RandomSeed = 123;
+        rematch.RandomSeed = 124;
+        async Task<InHouseGameSessionMutationResult> Upload(ReplayDto replay) =>
+            await fixture.Service.UploadReplayAsync(session.SessionId, creator.InHouseUserId, new() { Replay = replay }, default);
+        Assert.IsTrue((await Upload(original)).Changed);
+        Assert.IsFalse((await Upload(duplicate)).Changed);
+        Assert.HasCount(2, (await Upload(rematch)).State.Replays);
+        var result = await fixture.Service.RemoveReplayAsync(session.SessionId, duplicate.ComputeHash(), CreatePrincipal(creator), default);
+        Assert.AreEqual(rematch.ComputeHash(), result.Replays.Single().ReplayHash);
+    }
+
+    [TestMethod]
     public async Task CreateSessionAsync_PersistsSimplifiedSessionAndSnapshot()
     {
         await using var fixture = await InHouseGameSessionFixture.CreateAsync();
@@ -908,7 +928,7 @@ public sealed class InHouseGameSessionServiceTests
                 serviceProvider.GetRequiredService<IDbContextFactory<DsstatsContext>>(),
                 serviceProvider.GetRequiredService<IServiceScopeFactory>(),
                 serviceProvider.GetRequiredService<IRatingService>(),
-                NullLogger<ImportService>.Instance);
+                NullLogger<ImportService>.Instance, new ReplayMatchingOptions(true));
             return new InHouseGameSessionService(
                 serviceProvider.GetRequiredService<IDbContextFactory<DsstatsContext>>(),
                 importService);

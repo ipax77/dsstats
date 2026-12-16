@@ -14,6 +14,7 @@ public sealed class SqliteReplayRatingCache(IDbContextFactory<DsstatsContext> fa
         var complete = ratings.Count > 0 && await db.Database.SqlQuery<int>($"""
             SELECT c.ReplayId AS Value FROM DecoderRatingCollections c
             JOIN Replays r ON r.ReplayId = c.ReplayId WHERE r.ReplayHash = {replayHash}
+                OR r.ReplayId = (SELECT ReplayId FROM ReplayHashAliases WHERE Hash = {replayHash})
             """).AnyAsync(token);
         return new(ratings, complete);
     }
@@ -22,7 +23,7 @@ public sealed class SqliteReplayRatingCache(IDbContextFactory<DsstatsContext> fa
     {
         await using var db = await factory.CreateDbContextAsync(token);
         await using var transaction = await db.Database.BeginTransactionAsync(token);
-        var replay = await db.Replays.AsNoTracking().Where(r => r.ReplayHash == replayHash)
+        var replay = await db.ByReplayHash(replayHash).AsNoTracking()
             .Select(r => new
             {
                 r.ReplayId,
