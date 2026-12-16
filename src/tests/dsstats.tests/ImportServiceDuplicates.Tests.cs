@@ -160,6 +160,29 @@ public sealed class ImportServiceDuplicatesTests
     }
 
     [TestMethod]
+    public async Task ServerLogsOneWarningSummaryPerCommittedUploadIncludingRetries()
+    {
+        await using var fixture = await Fixture.Create();
+        var logger = new Mock<ILogger<ImportService>>();
+        var importer = fixture.WithOptions(new(), logger.Object);
+        var first = CreateReplay("Direct Strike", 800, 100);
+        var second = CreateReplay("Direct Strike", 900, 200, dayOffset: 1);
+        var longer = CreateReplay("Direct Strike", 900, 200);
+
+        await importer.ImportBatchAsync([new(first, null), new(second, null)], "upload/1", default);
+        await importer.ImportBatchAsync([new(first, null), new(second, null)], "upload/2", default);
+        await importer.ImportBatchAsync([new(longer, null)], "raw/3", default);
+
+        var warnings = logger.Invocations
+            .Where(call => call.Method.Name == "Log" && Equals(call.Arguments[0], LogLevel.Warning))
+            .Select(call => call.Arguments[2].ToString()!).ToArray();
+        Assert.AreEqual(3, warnings.Length);
+        StringAssert.Contains(warnings[0], "upload/1 processed (recordings 2, new games 2, upgrades 0");
+        StringAssert.Contains(warnings[1], "upload/2 unchanged (recordings 2)");
+        StringAssert.Contains(warnings[2], "raw/3 processed (recordings 1, new games 0, upgrades 1");
+    }
+
+    [TestMethod]
     public async Task FailedServerUpgradeRollsBackChildrenAndAlias()
     {
         await using var fixture = await Fixture.Create(options: new(true));

@@ -77,7 +77,7 @@ public partial class ImportService
                     if (unchanged != null)
                     {
                         await tx.CommitAsync(token);
-                        logger.LogInformation("Replay identity committed {Source} at {Utc}, {Count} unchanged recordings", source, DateTime.UtcNow, inputs.Count);
+                        logger.LogWarning("Replay {Source} unchanged (recordings {Count})", source, inputs.Count);
                         return unchanged;
                     }
                     var (games, conflicts) = await MatchBatch(db, inputs, source, token);
@@ -88,7 +88,9 @@ public partial class ImportService
                     var definitions = await PersistGames(db, games, changed, enriched, source, token);
                     await tx.CommitAsync(token);
                     definitions.Publish();
-                    logger.LogInformation("Replay identity committed {Source} at {Utc} groups {Count}", source, DateTime.UtcNow, games.Count);
+                    var newGames = games.Count(g => g.Id == 0);
+                    logger.LogWarning("Replay {Source} processed (recordings {Count}, new games {NewGames}, upgrades {Upgrades}, conflicts {Conflicts})",
+                        source, inputs.Count, newGames, changed.Count - newGames, conflicts);
                 }
                 catch (Exception ex) when (attempt < 2 && IsImportRace(ex))
                 {
