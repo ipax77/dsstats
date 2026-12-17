@@ -9,6 +9,14 @@ public class BuildsService(IHttpClientFactory httpClientFactory) : IBuildsServic
 {
     private readonly HttpClient _httpClient = httpClientFactory.CreateClient("api");
 
+    public async Task<UpgradeBreakpointResponse> GetUpgradeBreakpoints(UpgradeBreakpointRequest request, CancellationToken token = default)
+    {
+        using var response = await _httpClient.PostAsJsonAsync("api10/Builds/upgrade-breakpoints", request, token);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<UpgradeBreakpointResponse>(cancellationToken: token)
+            ?? throw new InvalidDataException("Missing upgrade breakpoint response.");
+    }
+
     public async Task<BuildsResponse> GetBuildResponse(BuildsRequest request, CancellationToken token = default)
     {
         try

@@ -9,11 +9,18 @@ public class BuildsRequest
     public Commander Interest { get; set; }
     public Commander Versus { get; set; }
     public int FromRating { get; set; }
-    public int ToRating { get; set; }
+    public int ToRating { get; set; } = Data.MaxBuildRating;
     public Breakpoint Breakpoint { get; set; }
     public bool WithLeavers { get; set; }
     public bool WithSpawnInfo { get; set; } = true;
     public List<PlayerDto> Players { get; set; } = [];
+
+    public BuildsRequest Snapshot()
+    {
+        var copy = (BuildsRequest)MemberwiseClone();
+        copy.Players = [.. Players];
+        return copy;
+    }
 }
 
 public class BuildsResponse
@@ -37,6 +44,15 @@ public class BuildStats
 
 public class BuildUnit
 {
+    public string RawName { get; set; } = string.Empty;
+    public string Form => RawName switch
+    {
+        "HornerDeimosVikingFighter" => "Fighter",
+        "HornerDeimosVikingAssault" => "Assault",
+        "HornerAssaultGalleonUpgraded" => "Upgraded",
+        "HornerAssaultGalleon" => "Base",
+        _ => ""
+    };
     public string Name { get; set; } = string.Empty;
     public double Count { get; set; }
     public double Cost { get; set; }
@@ -63,8 +79,8 @@ public static class BuildRequestExtensions
 {
     public static string GetMemKey(this BuildsRequest request)
     {
-        var playersKey = string.Join("_", request.Players.Select(p => $"{p.PlayerId}"));
-        return $"build_{request.RatingType}_{request.TimePeriod}_{request.Interest}_{request.Versus}_{request.FromRating}_{request.ToRating}_{request.Breakpoint}_{request.WithLeavers}_{playersKey}";
+        var playersKey = string.Join("_", request.Players.Select(p => p.PlayerId).Distinct().Order());
+        return $"build_{Data.GetTimePeriodInfo(Data.NormalizeBasicTimePeriod(request.TimePeriod)).Start.Ticks}_{request.RatingType}_{request.TimePeriod}_{request.Interest}_{request.Versus}_{request.FromRating}_{request.ToRating}_{request.Breakpoint}_{request.WithLeavers}_{playersKey}";
     }
 
     public static string GetReplayLink(this BuildsRequest request)

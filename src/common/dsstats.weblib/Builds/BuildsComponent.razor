@@ -126,7 +126,21 @@
 										var costPercentage = (int)(totalCost > 0 ? (unit.Cost / totalCost * 100) : 0);
 
 										<tr>
-											<td class="ps-4 fw-semibold">@unit.Name</td>
+											<td class="ps-4 fw-semibold">
+												@if (SupportsBreakpoints)
+												{
+													<button type="button" class="btn btn-sm @(selectedUnit == unit ? "btn-info" : "btn-outline-info") text-start"
+															aria-pressed="@(selectedUnit == unit ? "true" : "false")"
+															disabled="@isLoading" title="Filter upgrade breakpoints"
+															@onclick="() => selectedUnit = selectedUnit == unit ? null : unit">
+														@unit.Name @unit.Form
+													</button>
+												}
+												else
+												{
+													@unit.Name
+												}
+											</td>
 											<td class="text-end">@unit.Count.ToString("F1")</td>
 											<td class="text-end">@unit.Cost.ToString("N0")</td>
 											<td class="text-end">@unit.Life.ToString("N0")</td>
@@ -158,6 +172,11 @@
 						</div>
 					</div>
 				</div>
+
+				@if (SupportsBreakpoints && !isLoading)
+				{
+					<UpgradeBreakpoints Request="loadedRequest" SelectedUnit="selectedUnit" ClearUnit="() => selectedUnit = null" />
+				}
 
 				<!-- Unit Cost Breakdown -->
 				<div class="row g-3 mt-3">
@@ -318,6 +337,9 @@
 	public EventCallback<BuildsRequest> OnRequestChanged { get; set; }
 
 	BuildsResponse response = new();
+	BuildsRequest loadedRequest = new();
+	BuildUnit? selectedUnit;
+	bool SupportsBreakpoints => UpgradeBreakpointRequest.Supports(Request.Interest, Request.Versus);
 	bool isLoading = false;
 	CancellationTokenSource cts = new();
 	CancellationTokenSource? loadCts;
@@ -359,6 +381,7 @@
 		var token = currentLoadCts.Token;
 
 		isLoading = true;
+		selectedUnit = null;
 		upgradeTimingModal?.Clear();
 		gasTimingModal?.Clear();
 		await InvokeAsync(StateHasChanged);
@@ -369,13 +392,15 @@
 				await Task.Delay(LoadDebounce, token);
 			}
 
-			var loadedResponse = await BuildsService.GetBuildResponse(Request, token);
+			var filters = Request.Snapshot();
+			var loadedResponse = await BuildsService.GetBuildResponse(filters, token);
 			token.ThrowIfCancellationRequested();
 			if (version != loadVersion)
 			{
 				return;
 			}
 
+			loadedRequest = filters;
 			response = loadedResponse;
 			replayHash = response.Replays.FirstOrDefault()?.ReplayHash ?? string.Empty;
 			if (showSpawns)

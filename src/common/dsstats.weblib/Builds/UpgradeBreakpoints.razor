@@ -1,0 +1,244 @@
+@using dsstats.shared
+@using dsstats.shared.Interfaces
+@inject IBuildsService Builds
+@implements IDisposable
+
+<section class="card bg-body-tertiary text-body border-0 mt-3 p-3" aria-label="Upgrade breakpoints">
+    <h5 class="fw-bold">Upgrade breakpoints</h5>
+    @if (!opened)
+    {
+        <p class="small">See which upgrades change the number of volleys needed for a kill. Select a unit above to narrow the results.</p>
+        <button type="button" class="btn btn-secondary align-self-start" @onclick="Load">Show breakpoints</button>
+    }
+    else
+    {
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+            <div class="btn-group" role="group" aria-label="Upgrade to buy">
+                @foreach (var value in Enum.GetValues<UpgradeDirection>())
+                {
+                    <button type="button" aria-pressed="@(direction == value ? "true" : "false")"
+                            class="btn btn-sm @(direction == value ? "btn-primary" : "btn-secondary")"
+                            @onclick="() => ChangeDirection(value)">@value</button>
+                }
+            </div>
+            <label class="d-flex align-items-center gap-2 small">
+                <span class="text-nowrap">Enemy @(Offense ? "armor" : "weapons")</span>
+                <select class="form-select form-select-sm" @bind="enemyLevel" @bind:after="Load">
+                    @for (int level = 0; level <= 3; level++)
+                    {
+                        <option value="@level">+@level</option>
+                    }
+                </select>
+            </label>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2 small mb-2">
+            <label><input type="checkbox" @bind="all" /> All matchups</label>
+            @if (SelectedUnit != null)
+            {
+                <button type="button" class="btn btn-sm btn-secondary" @onclick="ClearUnit">
+                    @SelectedUnit.Name @SelectedUnit.Form · Clear filter
+                </button>
+            }
+        </div>
+
+        @if (loading)
+        {
+            <p role="status">Matching opposing builds…</p>
+        }
+        else if (failed)
+        {
+            <div role="alert">Couldn’t load breakpoints. <button class="btn btn-sm btn-secondary" @onclick="Load">Retry</button></div>
+        }
+        else if (result?.Revision is { } revision)
+        {
+            <div class="small">
+                <strong>@revision.Balance · @(revision.ReviewReason == null ? "Reviewed" : "Needs review")</strong>
+                @revision.ReviewedOn.ToString("yyyy-MM-dd") · @revision.Rules · @revision.Review
+                @if (revision.ReviewReason != null)
+                {
+                    <div>@revision.ReviewReason Predictions only.</div>
+                }
+                <div>Replays · @result.ReplayPeriod · @SnapshotLabel · @result.EligiblePairs opposing builds in @result.DistinctReplays games</div>
+                @if (result.Historical)
+                {
+                    <strong>Current balance applied to historical builds</strong>
+                }
+                <p class="mt-2 mb-1">@(Offense ? "Fewer of your volleys to kill the enemy." : "More enemy volleys to kill your unit.")</p>
+                <div class="d-flex flex-wrap gap-1 mb-2" aria-label="Priority">
+                    @foreach (var priority in Legend)
+                    {
+                        <span class="badge @priority">@priority</span>
+                    }
+                </div>
+                <p>Priority uses how often units appear together and the change in volleys. Unranked rows have limited data, need review or show no change. These counts cannot tell us whether the units fought.</p>
+            </div>
+            var groups = Groups();
+            @if (groups.Count == 0)
+            {
+                <p role="status">@(result.EligiblePairs == 0 ? "No usable opposing snapshots."
+                    : all ? "No supported attacks for these units." : "No highlights for this selection. Try All matchups.")</p>
+            }
+            @foreach (var group in groups)
+            {
+                @if (all)
+                {
+                    <h6 class="mt-2 mb-1 fw-bold">@group[0].Pair.UpgradeLine +@group[0].Change.Level</h6>
+                }
+                @foreach (var row in group)
+                {
+                    var pair = row.Pair;
+                    var change = row.Change;
+                    var before = pair.Levels[change.Level - 1];
+                    var after = pair.Levels[change.Level];
+                    var evidence = pair.Evidence switch
+                    {
+                        BreakpointEvidence.NeedsReview => "Needs review",
+                        BreakpointEvidence.LimitedData => "Limited data",
+                        _ => "Verified profile"
+                    };
+                    <details @key="row" class="border-top py-2 small">
+                        <summary>
+                            <span class="badge @change.Priority">@change.Priority</span>
+                            <strong>@pair.UpgradeLine +@change.Level</strong>
+                            <span class="d-block">@pair.OwnName vs @pair.EnemyName · @pair.Weapon</span>
+                            <strong>@DirectionLabel @before.Volleys → @after.Volleys</strong>
+                            · @evidence
+                        </summary>
+                        <div class="mt-2">
+                            <p>@pair.Form · Enemy @pair.EnemyLine +@enemyLevel<br />
+                                @pair.PairCount / @result.EligiblePairs opposing builds (@pair.Exposure.ToString("P1")) in @pair.ReplayCount distinct games.
+                                @(change.Improvement == 0 ? "Unchanged" : $"{change.Improvement:P1} {(Offense ? "fewer" : "more")} volleys") compared with +@(change.Level - 1).
+                                @pair.EvidenceReason</p>
+                            @if (pair.Prerequisite != null)
+                            {
+                                <p>Requires @pair.Prerequisite@(pair.PrerequisiteCost is int cost ? $" ({cost} minerals separately)" : ""). Research recorded in @pair.ResearchedPairs of @pair.PairCount builds by this snapshot. Activation is assumed.</p>
+                            }
+                            @if (change.IncrementalCost != null)
+                            {
+                                <p>@change.IncrementalCost minerals this level · @change.CumulativeCost minerals total</p>
+                            }
+                            <div>@(Offense ? pair.EnemyName : pair.OwnName) · @pair.TargetLife HP · @pair.BaseArmor base armor · @pair.Hits @(pair.Hits == 1 ? "hit" : "hits") per volley</div>
+                            <table class="table table-sm mb-1 text-end">
+                                <caption class="caption-top">@pair.Weapon · @direction · @DirectionLabel</caption>
+                                <thead>
+                                    <tr><th scope="col">Level</th><th scope="col">Hit − armor</th><th scope="col">Net hit</th><th scope="col">Volleys</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var level in pair.Levels)
+                                    {
+                                        <tr class="@(level.Level == change.Level ? "fw-bold" : "")">
+                                            <th scope="row">+@level.Level</th>
+                                            <td>@level.Damage − @level.Armor</td><td>@level.DamagePerHit</td><td>@level.Volleys</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                            @if (change.Improvement > 0)
+                            {
+                                var count = Offense ? after.Volleys : before.Volleys;
+                                var remaining = pair.TargetLife - (long)count * pair.Hits * (Offense ? before : after).DamagePerHit;
+                                <div>At +@(Offense ? before.Level : after.Level), @count volleys leave @remaining HP.</div>
+                            }
+                            <div class="mt-1">@result.Assumptions</div>
+                        </div>
+                    </details>
+                }
+            }
+            <details class="mt-2 small">
+                <summary>Sources and exclusions (@result.Exclusions.Count)</summary>
+                <p>High requires @result.Thresholds.HighExposure.ToString("P0") exposure and @result.Thresholds.HighImprovement.ToString("P0") improvement.
+                    Medium requires @result.Thresholds.MediumExposure.ToString("P0") and @result.Thresholds.MediumImprovement.ToString("P0").
+                    Other verified gains are situational. Ranking requires @result.Thresholds.MinimumReplays games per pair.</p>
+                <p>@revision.Source. @result.Assumptions Only reviewed costs are shown.</p>
+                @if (revision.ValidatedFrom is { } from)
+                {
+                    <p>Game data checked for builds from @from.ToString("yyyy-MM-dd").</p>
+                }
+                <ul>
+                    @foreach (var reason in result.Exclusions)
+                    {
+                        <li>@reason</li>
+                    }
+                </ul>
+            </details>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public BuildsRequest Request { get; set; } = default!;
+    [Parameter] public BuildUnit? SelectedUnit { get; set; }
+    [Parameter] public EventCallback ClearUnit { get; set; }
+
+    private static readonly UpgradePriority[] Legend = [UpgradePriority.High, UpgradePriority.Medium,
+        UpgradePriority.Situational, UpgradePriority.Unranked];
+    private sealed record Row(UpgradeMatchup Pair, VolleyChange Change);
+    private UpgradeBreakpointResponse? result;
+    private UpgradeDirection direction;
+    private int enemyLevel;
+    private bool opened, loading, failed, all;
+    private CancellationTokenSource? active;
+    private string SnapshotLabel => Request.Breakpoint switch
+    {
+        Breakpoint.Min5 => "5 min",
+        Breakpoint.Min10 => "10 min",
+        Breakpoint.Min15 => "15 min",
+        _ => "Final spawn"
+    };
+    private bool Offense => direction == UpgradeDirection.Weapons;
+    private string DirectionLabel => Offense ? "Your volleys" : "Enemy volleys";
+
+    protected override Task OnParametersSetAsync() =>
+        !opened && SelectedUnit != null ? Load() : Task.CompletedTask;
+
+    private List<Row[]> Groups() => result!.Matchups
+        .Where(pair => SelectedUnit == null || SelectedUnit.RawName == pair.OwnRaw)
+        .SelectMany(pair => pair.Changes.Select(change => new Row(pair, change)))
+        .Where(row => all || row.Change.Improvement > 0)
+        .OrderByDescending(row => row.Change.Priority != UpgradePriority.Unranked)
+        .ThenByDescending(row => row.Change.Score)
+        .ThenByDescending(row => row.Pair.MineralShare)
+        .ThenBy(row => row.Pair.Weapon, StringComparer.Ordinal)
+        .GroupBy(row => (row.Pair.UpgradeLine, row.Change.Level))
+        .Select(group => all ? group.ToArray() : new[] { group.First() }).ToList();
+
+    private Task ChangeDirection(UpgradeDirection value)
+    {
+        direction = value;
+        enemyLevel = 0;
+        return Load();
+    }
+
+    private async Task Load()
+    {
+        active?.Cancel();
+        using var source = active = new CancellationTokenSource();
+        opened = loading = true;
+        failed = false;
+        result = null;
+        try
+        {
+            var response = await Builds.GetUpgradeBreakpoints(new(Request, direction, enemyLevel), source.Token);
+            if (!source.IsCancellationRequested)
+            {
+                result = response;
+                failed = response.Revision == null;
+            }
+        }
+        catch (OperationCanceledException) when (source.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            if (!source.IsCancellationRequested) failed = true;
+        }
+        finally
+        {
+            if (active == source)
+            {
+                active = null;
+                loading = false;
+            }
+        }
+    }
+
+    public void Dispose() => active?.Cancel();
+}

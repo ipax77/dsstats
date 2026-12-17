@@ -78,20 +78,18 @@
 					</div>
 				</div>
 			}
-			else
-			{
-				<div class="col-auto">
-					<label for="fromRating" class="form-label">From Rating: @Request.FromRating</label>
-					<input type="range" id="fromRating" @bind="Request.FromRating" @bind:event="oninput"
-						   class="form-range" min="@Data.MinBuildRating" max="@Data.MaxBuildRating" step="50" />
-				</div>
 
-				<div class="col-auto">
-					<label for="toRating" class="form-label">To Rating: @Request.ToRating @(Request.ToRating == Data.MaxBuildRating ? "+" : "")</label>
-					<input type="range" id="toRating" @bind="Request.ToRating" @bind:event="oninput"
-						   class="form-range" min="@Data.MinBuildRating" max="@Data.MaxBuildRating" step="50" />
-				</div>
-			}
+			<div class="col-auto">
+				<label for="fromRating" class="form-label">From Rating: @Request.FromRating</label>
+				<input type="range" id="fromRating" @bind="Request.FromRating" @bind:event="oninput"
+					   class="form-range" min="@Data.MinBuildRating" max="@Data.MaxBuildRating" step="50" />
+			</div>
+
+			<div class="col-auto">
+				<label for="toRating" class="form-label">To Rating: @Request.ToRating @(Request.ToRating == Data.MaxBuildRating ? "+" : "")</label>
+				<input type="range" id="toRating" @bind="Request.ToRating" @bind:event="oninput"
+					   class="form-range" min="@Data.MinBuildRating" max="@Data.MaxBuildRating" step="50" />
+			</div>
 
 			<div class="col-auto">
 				<button type="button" class="btn btn-sm btn-outline-warning"

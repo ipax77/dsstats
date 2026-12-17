@@ -19,6 +19,17 @@ public class BuildsController(
         return Ok(response);
     }
 
+    [HttpPost("upgrade-breakpoints")]
+    public async Task<ActionResult<UpgradeBreakpointResponse>> GetUpgradeBreakpoints(
+        [FromBody] UpgradeBreakpointRequest request, CancellationToken token = default)
+    {
+        if (request.EnemyLevel is < 0 or > 3 || !Enum.IsDefined(request.Direction)
+            || request.Builds.Breakpoint is < Breakpoint.Min5 or > Breakpoint.All)
+            return BadRequest("Invalid snapshot, direction or enemy level.");
+
+        return Ok(await buildsService.GetUpgradeBreakpoints(request, token));
+    }
+
     [HttpPost("upgrades/timing")]
     public async Task<ActionResult<List<BuildUpgradeTimingDto>>> GetUpgradeTimings(
         [FromBody] BuildsRequest request,

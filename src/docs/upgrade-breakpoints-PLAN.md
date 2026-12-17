@@ -1,6 +1,10 @@
 # Upgrade breakpoints in Builds
 
-**17 December 2026 · Proposal only · Horner vs Nova pilot**
+**17 December 2026 · Horner vs Nova pilot**
+
+See the [implementation review](upgrade-breakpoints-review.md) for checked
+upgrade prices, coverage dates and corrections to the two disputed attacks.
+The tables below preserve the original regression inputs.
 
 Help a player answer **“Which upgrade changes how many attacks it takes to
 kill this unit or keep mine alive?”** Show the change, the opposing upgrade
@@ -226,51 +230,53 @@ the second can invalidate the rules themselves.
 
 ### 1. Validate data and isolate the calculation
 
-- [ ] Reproduce the pilot tables with fixed inputs. Verify disputed weapon
-      profiles and upgrades against the game. Record unresolved cases.
-- [ ] Define shared request/result DTOs and a deterministic calculator
+- [x] Reproduce the pilot tables with fixed inputs. Check disputed weapon
+      profiles and upgrades against the game catalog. Record unresolved cases.
+      Keep Precision Strike and Assault Viking unranked pending controlled
+      combat tests, as described in the [review](upgrade-breakpoints-review.md).
+- [x] Define shared request/result DTOs and a deterministic calculator
       independent of EF and Blazor. Return per-level values, prerequisites,
       evidence status, assumptions, revision and reasons for exclusions.
-- [ ] Decide where to persist balance revisions and validation records.
+- [x] Decide where to persist balance revisions and validation records.
       If schema changes are needed, cover MySQL, PostgreSQL and SQLite.
 
 ### 2. Build the paired sample and API
 
-- [ ] Extend [IBuildsService](../common/dsstats.shared/Interfaces/IBuildsService.cs)
+- [x] Extend [IBuildsService](../common/dsstats.shared/Interfaces/IBuildsService.cs)
       and both implementations in `dsstats.dbServices` and `dsstats.apiServices`.
       Add a proposed `POST api10/Builds/upgrade-breakpoints` action in
       [BuildsController](../server/dsstats.api/Controllers/BuildsController.cs).
       Load results on demand, independently of average upgrade timings.
-- [ ] Reuse the Builds time, commander, player, rating, leaver and snapshot
+- [x] Reuse the Builds time, commander, player, rating, leaver and snapshot
       filters. Check rating boundaries and rating-type joins against the
       composition and timing queries before relying on their denominators.
       Apply player filters to the selected side. Pair by replay and opposing
       [game positions](../common/dsstats.shared/ReplayV2Dto.cs) (1↔4, 2↔5,
       3↔6), verify the opponent, and exclude missing or ambiguous snapshots.
-- [ ] Preserve raw IDs through aggregation. [Name normalization](../server/dsstats.dbServices/Builds/BuildsService.Units.cs)
+- [x] Preserve raw IDs through aggregation. [Name normalization](../server/dsstats.dbServices/Builds/BuildsService.Units.cs)
       currently maps different forms to the same display name. Resolve
       variant-specific weapons before grouping for display. Fetch both
       rosters and their profiles in batches with async queries and cancellation.
-- [ ] Cache the filtered composition separately from the small scenario
+- [x] Cache the filtered composition separately from the small scenario
       calculation. Key results by normalized filters, scenario and revisions.
       Confirm identical results through the DB service and HTTP proxy.
 
 ### 3. Add the Builds view and release checks
 
-- [ ] Add a shared Blazor component in
+- [x] Add a shared Blazor component in
       [BuildsComponent](../common/dsstats.weblib/Builds/BuildsComponent.razor).
       Include the color legend, accessible expansions, loading and empty
       states. Cancel obsolete requests when filters change.
-- [ ] Use MSTest for every pilot row, exact lethal damage, one HP remaining,
+- [x] Use MSTest for every pilot row, exact lethal damage, one HP remaining,
       per-hit armor, fixed weapons, invalid targets, alternate forms and
       upgrades that change damage without changing volleys.
-- [ ] Use SQLite in-memory tests for duplicate commanders, reversed sides,
+- [x] Use SQLite in-memory tests for duplicate commanders, reversed sides,
       multiple pairs in one replay, different snapshots, missing data,
       sample thresholds and variant identity. Test a balance change and a
       review flag with warm caches. Neither may return the old priority.
-- [ ] Check the UI at narrow widths, with keyboard navigation and without
+- [x] Check the UI at narrow widths, with keyboard navigation and without
       color. Confirm a player can explain the SBC +2 and conditional armor +1
       recommendations from the displayed evidence alone.
-- [ ] Pilot Horner vs Nova first. Expand to other matchups only as their
+- [x] Pilot Horner vs Nova first. Expand to other matchups only as their
       mechanics gain verified coverage. Keep the rest of Builds usable when
       no reliable recommendations exist.

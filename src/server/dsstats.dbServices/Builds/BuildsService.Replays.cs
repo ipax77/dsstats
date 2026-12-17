@@ -21,30 +21,11 @@ public partial class BuildsService
             _ => 0
         };
         var noDuration = minDuration == 0;
-        var noMinRating = request.FromRating <= Data.MinBuildRating;
-        var noMaxRating = request.ToRating >= Data.MaxBuildRating;
-        var playerIds = request.Players.Select(s => s.PlayerId).ToHashSet();
-        var noPlayers = playerIds.Count == 0;
-
-        var replays = from r in context.Replays.AsNoTracking()
-                      where r.Gametime >= timeInfo.Start
-                        && (!timeInfo.HasEnd || r.Gametime < timeInfo.End)
-                        && (noDuration || r.Duration > minDuration)
-                        // Check that at least one player matches our interest criteria
-                        && r.Players.Any(p => p.Race == request.Interest
-                            && (noOpp || p.OppRace == request.Versus))
-                      // Join to ratings once
-                      join rr in context.Set<ReplayRating>().AsNoTracking() on r.ReplayId equals rr.ReplayId
-                      where rr.RatingType == request.RatingType
-                        && rr.LeaverType == LeaverType.None
-                        // Rating filter: only apply if we have specific players OR rating bounds
-                        && (noPlayers && noMinRating && noMaxRating
-                            || rr.ReplayPlayerRatings.Any(rpr =>
-                                rpr.ReplayPlayer!.Race == request.Interest
-                                && (noOpp || rpr.ReplayPlayer.OppRace == request.Versus)
-                                && (noPlayers || playerIds.Contains(rpr.PlayerId))
-                                && (noPlayers || noMinRating || rpr.RatingBefore >= request.FromRating)
-                                && (noPlayers || noMaxRating || rpr.RatingBefore <= request.ToRating)))
+        var matching = MatchingRatings(request, timeInfo, context);
+        var replays = from rr in context.ReplayRatings.AsNoTracking()
+                      let r = rr.Replay!
+                      where (noDuration || r.Duration > minDuration)
+                        && matching.Any(rating => rating.ReplayRatingId == rr.ReplayRatingId)
                       orderby r.Gametime descending
                       select new ReplayList()
                       {

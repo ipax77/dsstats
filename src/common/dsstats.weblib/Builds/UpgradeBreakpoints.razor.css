@@ -1,0 +1,12 @@
+.High { color: white; background: #b51d32; }
+.Medium { color: #241400; background: #ff922b; }
+.Situational { color: #241f00; background: #ffe066; }
+.Unranked { color: white; background: #565e64; }
+
+summary { cursor: pointer; }
+summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+section { overflow-wrap: anywhere; }
+table { table-layout: auto; }
+td { white-space: nowrap; }
+th, td { vertical-align: middle; padding-inline: .15rem; }
+th { overflow-wrap: normal; }

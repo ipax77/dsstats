@@ -214,6 +214,8 @@ builder.Services.AddScoped<TransitionService>();
 builder.Services.AddScoped<IInHouseAuthService, InHouseAuthService>();
 
 builder.Services.AddStats();
+builder.Services.AddSingleton(builder.Configuration.GetSection("UpgradeBreakpoints:Thresholds")
+    .Get<dsstats.shared.BreakpointThresholds>() ?? new dsstats.shared.BreakpointThresholds());
 builder.Services.AddScoped<IBuildsService, BuildsService>();
 builder.Services.AddScoped<IUnitLifeCostService, UnitLifeCostService>();
 builder.Services.AddScoped<IBuildDetailsService, BuildDetailsService>();

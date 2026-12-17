@@ -10,7 +10,7 @@ using Microsoft.Extensions.Caching.Memory;
 namespace dsstats.tests;
 
 [TestClass]
-public sealed class BuildsServiceTests
+public sealed partial class BuildsServiceTests
 {
     [TestMethod]
     public async Task GetBuildResponse_AndUpgradeTimings_ReturnUpgradeSpendAndAverageTiming()
@@ -654,7 +654,7 @@ public sealed class BuildsServiceTests
             return upgrade;
         }
 
-        private List<SpawnUnit> CreateSpawnUnits((string Unit, int Count)[] spawnUnits)
+        public List<SpawnUnit> CreateSpawnUnits((string Unit, int Count)[] spawnUnits)
         {
             return spawnUnits
                 .Select(unit => new SpawnUnit
