@@ -1,143 +1,145 @@
 ﻿@page "/config"
-@using dsstats.db
 @using dsstats.maui.Services
-@using dsstats.maui.Components.Pages
 @inherits CultureBaseComponent
 
-<PageTitle>dsstats - config</PageTitle>
+<PageTitle>dsstats - @Loc["Settings"]</PageTitle>
 
-<div class="container-fluid">
-	@if (isLoading)
-	{
-		<div class="text-muted">Loading configuration…</div>
-	}
-	else if (mauiConfig != null && editContext != null)
-	{
-		<div class="border rounded bgchart p-3">
-			<EditForm EditContext="editContext" OnValidSubmit="SaveConfig" class="container mt-3">
-				<DataAnnotationsValidator />
-				<ValidationSummary class="alert alert-danger" />
+<div class="settings mx-auto mb-4 bgchart border rounded">
+    @if (mauiConfig is null || editContext is null)
+    {
+        <div class="p-3 text-body-secondary" role="status">@Loc["Loading settings…"]</div>
+    }
+    else
+    {
+        <NavigationLock OnBeforeInternalNavigation="BeforeNavigation" />
+        <EditForm EditContext="editContext" OnValidSubmit="SaveConfig">
+            <DataAnnotationsValidator />
+            <header class="settings-header rounded-top border-bottom px-3 px-md-4 py-3">
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-1 column-gap-3">
+                        <h1 class="h4 mb-0">@Loc["Settings"]</h1>
+                        <span class="small text-warning" role="status">
+                            @if (hasChanges)
+                            {
+                                @Loc["Unsaved changes"]
+                            }
+                        </span>
+                    </div>
+                    <button type="submit" class="btn btn-primary px-3 flex-shrink-0" disabled="@isSaving">
+                        @if (isSaving)
+                        {
+                            <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                        }
+                        else
+                        {
+                            <i class="bi bi-floppy me-1" aria-hidden="true"></i>
+                        }
+                        @Loc["Save"]
+                    </button>
+                </div>
+                @if (saveFailed)
+                {
+                    <div class="text-danger-emphasis mt-2" role="alert">@Loc["Could not save settings. Please try again."]</div>
+                }
+                <ValidationSummary class="mb-0 text-danger-emphasis" />
+            </header>
 
-				<!-- General -->
-				<fieldset class="mb-4">
-					<legend class="h5">@Loc["General"]</legend>
+            <fieldset disabled="@isSaving" class="px-3 px-md-4" @oninput="MarkChanged">
+                <fieldset class="py-4">
+                    <legend class="h5 mb-3">@Loc["General"]</legend>
+                    <div class="d-flex flex-wrap align-items-center gap-3">
+                        <label for="cpu-cores" class="fw-semibold">@Loc["CPU Cores"]</label>
+                        <div class="cpu-cores">
+                            <InputNumber id="cpu-cores" class="form-control" aria-describedby="cpu-help"
+                                         DisplayName="@Loc["CPU Cores"]" ParsingErrorMessage="@Loc["Enter a whole number for {0}."]"
+                                         @bind-Value="mauiConfig.CPUCores" />
+                        </div>
+                    </div>
+                    <p class="form-text" id="cpu-help">
+                        @Loc["Decode core help", Environment.ProcessorCount, DsstatsService.DecodeCoreLimit]
+                    </p>
+                    <div class="form-check mb-2">
+                        <InputCheckbox id="auto-decode" class="form-check-input" @bind-Value="mauiConfig.AutoDecode" />
+                        <label class="form-check-label" for="auto-decode">
+                            @Loc["Auto decode - detect new replays and start decoding after each game"]
+                        </label>
+                    </div>
+                    <div class="form-check mb-3">
+                        <InputCheckbox id="upload-replays" class="form-check-input" @bind-Value="mauiConfig.UploadCredential" />
+                        <label class="form-check-label" for="upload-replays">
+                            @Loc["Upload Replays to {0}", "dsstats.pax77.org"]
+                        </label>
+                        <a href="https://dsstats.pax77.org" aria-label="dsstats.pax77.org"><i class="bi bi-box-arrow-up-right"></i></a>
+                    </div>
+                    <label class="form-label fw-semibold" for="replay-prefix">@Loc["Replay Start Name"]</label>
+                    <div class="replay-prefix">
+                        <InputText id="replay-prefix" class="form-control" aria-describedby="prefix-help"
+                                   @bind-Value="mauiConfig.ReplayStartName" />
+                    </div>
+                    <div class="form-text" id="prefix-help">@Loc["Replay Start Name desc"]</div>
+                </fieldset>
 
-					<div class="mb-3">
-						<label class="form-label">@Loc["CPU Cores - used for decoding new replays (available CPU-Cores: {0})", Environment.ProcessorCount]</label>
-						<InputNumber class="form-control"
-									 @bind-Value="mauiConfig.CPUCores" />
-					</div>
+                <fieldset class="border-top py-4">
+                    <legend class="h5 mb-1">@Loc["SC2 Profiles"]</legend>
+                    <p class="form-text">@Loc["Only active profiles are included when decoding and uploading replays."]</p>
+                    @foreach (var profile in mauiConfig.Sc2Profiles.OrderBy(o => o.Name).ThenBy(o => o.ToonId.Region))
+                    {
+                        <ProfileEditor @key="profile" Profile="profile" />
+                    }
+                    <button type="button" class="btn btn-outline-light btn-sm" @onclick="RescanProfilesFromDisk">
+                        <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>@Loc["Rescan SC2 Profiles from Disk"]
+                    </button>
+                </fieldset>
 
-					<div class="form-check mb-2">
-						<InputCheckbox class="form-check-input"
-									   @bind-Value="mauiConfig.AutoDecode" />
-						<label class="form-check-label">
-							@Loc["Auto decode - detect new replays and start decoding after each game"]
-						</label>
-					</div>
+                <fieldset class="border-top py-4">
+                    <legend class="h5 mb-3">@Loc["Manual Replay Folders"]</legend>
+                    @foreach (var folder in mauiConfig.ManualReplayFolders.OrderBy(o => o.Folder))
+                    {
+                        <ManualReplayFolderEditor @key="folder" Folder="folder" OnRemove="RemoveManualReplayFolder" />
+                    }
+                    <button type="button" class="btn btn-outline-light btn-sm" @onclick="AddManualReplayFolder">
+                        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@Loc["Add Folder"]
+                    </button>
+                </fieldset>
 
-					<div class="form-check mb-2">
-						<InputCheckbox class="form-check-input"
-									   @bind-Value="mauiConfig.UploadCredential" />
-						<label class="form-check-label">
-							@Loc["Upload Replays to {0}", "dsstats.pax77.org"] <a href="https://dsstats.pax77.org">Link</a>
-						</label>
-					</div>
+                <fieldset class="border-top py-4">
+                    <legend class="h5 mb-1">@Loc["Ignored Replays"]</legend>
+                    @if (mauiConfig.IgnoreReplays.Length != 0)
+                    {
+                        <p class="form-text">@Loc["These replays are skipped during decoding and uploading."]</p>
+                        <ul class="list-group">
+                            @foreach (var replay in mauiConfig.IgnoreReplays)
+                            {
+                                <li class="list-group-item d-flex justify-content-between align-items-center gap-3">
+                                    <span class="path">@replay</span>
+                                    <button type="button" class="btn btn-outline-danger btn-sm flex-shrink-0"
+                                            @onclick="() => RemoveIgnoredReplay(replay)">@Loc["Remove"]</button>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    else
+                    {
+                        <div class="form-text">@Loc["No replays are being ignored."]</div>
+                    }
+                </fieldset>
 
-					<div class="d-inline-block p-2 bgchart border rounded mt-2">
-						<label class="col-form-label">
-							@Loc["Replay Start Name"]
-							<InputText class="form-control" style="max-width: 400px;" @bind-Value="mauiConfig.ReplayStartName"></InputText>
-							<small>@Loc["Replay Start Name desc"]</small>
-						</label>
-					</div>
-				</fieldset>
-
-				<!-- SC2 Profiles -->
-				<fieldset class="mb-4">
-					<legend class="h5">
-						@Loc["SC2Profiles (deactivate the profiles that should not be decoded and uploaded)"]
-					</legend>
-
-					@foreach (var profile in mauiConfig.Sc2Profiles.OrderBy(o => o.Name).ThenBy(o => o.ToonId.Region))
-					{
-						<ProfileEditor @key="profile" Profile="profile" />
-					}
-
-					<button type="button"
-							class="btn btn-outline-secondary"
-							@onclick="RescanProfilesFromDisk">
-						@Loc["Rescan SC2 Profiles from Disk"]
-					</button>
-				</fieldset>
-
-				<!-- Manual Replay Folders -->
-				<fieldset class="mb-4">
-					<legend class="h5">
-						@Loc["Manual Replay Folders"]
-					</legend>
-
-					@foreach (var folder in mauiConfig.ManualReplayFolders.OrderBy(o => o.Folder))
-					{
-						<ManualReplayFolderEditor @key="folder" Folder="folder" OnRemove="RemoveManualReplayFolder" />
-					}
-
-					<button type="button"
-							class="btn btn-outline-primary"
-							@onclick="AddManualReplayFolder">
-						@Loc["Add Folder"]
-					</button>
-				</fieldset>
-
-				<!-- Ignored Replays -->
-				<fieldset class="mb-4">
-					<legend class="h5">
-						@Loc["Replays on Ignore list (skipped during decoding and uploading)"]
-					</legend>
-
-					@if (mauiConfig.IgnoreReplays.Length != 0)
-					{
-						<div class="list-group">
-							@foreach (var replay in mauiConfig.IgnoreReplays)
-							{
-								<div class="list-group-item d-flex justify-content-between align-items-center">
-									<span>@replay</span>
-									<button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => RemoveIgnoredReplay(replay)">
-										@Loc["Remove"]
-									</button>
-								</div>
-							}
-						</div>
-					}
-					else
-					{
-						<div class="text-muted">@Loc["No replays are being ignored."]</div>
-					}
-				</fieldset>
-
-				<!-- Database -->
-				<fieldset class="mb-4">
-					<legend class="h5">Database</legend>
-					<div class="d-flex gap-2">
-						<button type="button" class="btn btn-outline-secondary" @onclick="BackupDatabase">
-							@Loc["Backup"]
-						</button>
-						<button type="button" class="btn btn-outline-danger" @onclick="RestoreDatabase">
-							@Loc["Restore"]
-						</button>
-					</div>
-				</fieldset>
-
-				<!-- Actions -->
-				<div class="d-flex justify-content-end gap-2">
-					<button type="submit" class="btn btn-primary" disabled="@isLoading">
-						@Loc["Save"]
-					</button>
-				</div>
-			</EditForm>
-		</div>
-	}
-</div>
-<div>
-	<p>@FileSystem.Current.AppDataDirectory</p>
+                <fieldset class="border-top py-4">
+                    <legend class="h5 mb-3">@Loc["Database"]</legend>
+                    <div class="fw-semibold">@Loc["Data directory"]</div>
+                    <p class="form-text mb-2">@Loc["Data directory description"]</p>
+                    <div class="d-flex flex-column flex-sm-row align-items-sm-center gap-2 mb-3">
+                        <div class="path font-monospace small user-select-all border rounded bg-body p-2 flex-grow-1">@DataDirectory</div>
+                        <button type="button" class="btn btn-outline-light btn-sm flex-shrink-0" @onclick="CopyDataDirectory">
+                            <i class="bi bi-clipboard me-1" aria-hidden="true"></i>@Loc["Copy path"]
+                        </button>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-outline-light" @onclick="BackupDatabase">@Loc["Backup"]</button>
+                        <button type="button" class="btn btn-outline-danger" @onclick="RestoreDatabase">@Loc["Restore"]</button>
+                    </div>
+                </fieldset>
+            </fieldset>
+        </EditForm>
+    }
 </div>

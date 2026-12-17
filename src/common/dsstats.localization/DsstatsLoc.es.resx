@@ -200,7 +200,7 @@
     <value>Subir repeticiones a {0}</value>
   </data>
   <data name="Auto decode - detect new replays and start decoding after each game" xml:space="preserve">
-    <value>Decodificación automática: detectar nuevas repeticiones y comenzar la decodificación después de cada juego</value>
+    <value>Detectar y decodificar automáticamente las repeticiones nuevas después de cada partida</value>
   </data>
   <data name="Check for updates on App start" xml:space="preserve">
     <value>Verificar actualizaciones al iniciar la aplicación</value>
@@ -215,10 +215,10 @@
     <value>Carpetas personalizadas con repeticiones que deben descifrarse y subirse</value>
   </data>
   <data name="Replay Start Name" xml:space="preserve">
-    <value>Nombre de inicio de repetición</value>
+    <value>Prefijo del nombre de archivo de la repetición</value>
   </data>
   <data name="Replay Start Name desc" xml:space="preserve">
-    <value>El comienzo del nombre de archivo de las repeticiones de Direct Strike - El valor predeterminado es 'Direct Strike', pero puede ser diferente según tu idioma</value>
+    <value>Introduce el comienzo del nombre del archivo de repetición. El valor predeterminado «Direct Strike» puede variar según el idioma del juego.</value>
   </data>
   <data name="Replays on Ignore list (skipped during decoding and uploading)" xml:space="preserve">
     <value>Repeticiones en la lista de ignorados (omitidas durante la decodificación y subida)</value>
@@ -462,5 +462,71 @@
   </data>
   <data name="UploadAsk" xml:space="preserve">
     <value>¿Desea subir las repeticiones a dsstats.pax77.org? Puede cambiar esto más tarde en la configuración.</value>
+  </data>
+  <data name="Loading settings…" xml:space="preserve">
+    <value>Cargando ajustes…</value>
+  </data>
+  <data name="Unsaved changes" xml:space="preserve">
+    <value>Cambios sin guardar</value>
+  </data>
+  <data name="Could not save settings. Please try again." xml:space="preserve">
+    <value>No se pudieron guardar los ajustes. Inténtalo de nuevo.</value>
+  </data>
+  <data name="CPU Cores" xml:space="preserve">
+    <value>Núcleos de CPU</value>
+  </data>
+  <data name="Enter a whole number for {0}." xml:space="preserve">
+    <value>Introduce un número entero en «{0}».</value>
+  </data>
+  <data name="Decode core help" xml:space="preserve">
+    <value>Núcleos disponibles: {0}. Se usan hasta {1} para decodificar repeticiones.</value>
+  </data>
+  <data name="SC2 Profiles" xml:space="preserve">
+    <value>Perfiles de SC2</value>
+  </data>
+  <data name="Only active profiles are included when decoding and uploading replays." xml:space="preserve">
+    <value>Solo se decodifican y suben repeticiones de perfiles activos.</value>
+  </data>
+  <data name="Rescan SC2 Profiles from Disk" xml:space="preserve">
+    <value>Volver a buscar perfiles de SC2 en el disco</value>
+  </data>
+  <data name="Manual Replay Folders" xml:space="preserve">
+    <value>Carpetas de repeticiones añadidas manualmente</value>
+  </data>
+  <data name="Ignored Replays" xml:space="preserve">
+    <value>Repeticiones ignoradas</value>
+  </data>
+  <data name="These replays are skipped during decoding and uploading." xml:space="preserve">
+    <value>Estas repeticiones se omiten al decodificar y subir archivos.</value>
+  </data>
+  <data name="Remove" xml:space="preserve">
+    <value>Quitar</value>
+  </data>
+  <data name="Active" xml:space="preserve">
+    <value>Activo</value>
+  </data>
+  <data name="Folder" xml:space="preserve">
+    <value>Carpeta</value>
+  </data>
+  <data name="Database" xml:space="preserve">
+    <value>Base de datos</value>
+  </data>
+  <data name="Data directory" xml:space="preserve">
+    <value>Directorio de datos</value>
+  </data>
+  <data name="Data directory description" xml:space="preserve">
+    <value>Ubicación de la base de datos local que contiene los datos de tus repeticiones y tus ajustes.</value>
+  </data>
+  <data name="Copy path" xml:space="preserve">
+    <value>Copiar ruta</value>
+  </data>
+  <data name="Path copied." xml:space="preserve">
+    <value>Ruta copiada.</value>
+  </data>
+  <data name="Could not copy the path." xml:space="preserve">
+    <value>No se pudo copiar la ruta.</value>
+  </data>
+  <data name="Select a database backup to restore" xml:space="preserve">
+    <value>Selecciona una copia de seguridad de la base de datos para restaurarla</value>
   </data>
 </root>

@@ -197,10 +197,10 @@
     <value>Повідомити про проблеми чи запропонувати ідеї</value>
   </data>
   <data name="Upload Replays to {0}" xml:space="preserve">
-    <value>Завантажити повтори на {0}</value>
+    <value>Надсилати повтори на {0}</value>
   </data>
   <data name="Auto decode - detect new replays and start decoding after each game" xml:space="preserve">
-    <value>Автоматичне декодування - виявлення нових повторів та початок декодування після кожної гри</value>
+    <value>Автоматично виявляти й декодувати нові повтори після кожної гри</value>
   </data>
   <data name="Check for updates on App start" xml:space="preserve">
     <value>Перевіряти оновлення при запуску додатка</value>
@@ -215,10 +215,10 @@
     <value>Користувацькі папки з повторами для декодування та вивантаження</value>
   </data>
   <data name="Replay Start Name" xml:space="preserve">
-    <value>Ім'я початку повтору</value>
+    <value>Префікс імені файлу повтору</value>
   </data>
   <data name="Replay Start Name desc" xml:space="preserve">
-    <value>Початок імені файлу повторів Direct Strike - Значення за замовчуванням - 'Direct Strike', але може відрізнятися в залежності від вашої мови</value>
+    <value>Введіть початок імені файлу повтору. Типове значення «Direct Strike» може відрізнятися залежно від мови гри.</value>
   </data>
   <data name="Replays on Ignore list (skipped during decoding and uploading)" xml:space="preserve">
     <value>Повтори в списку ігнорування (пропущені під час декодування та вивантаження)</value>
@@ -462,5 +462,71 @@
   </data>
   <data name="UploadAsk" xml:space="preserve">
     <value>Бажаєте завантажити повтори на dsstats.pax77.org? Ви можете змінити це пізніше в налаштуваннях.</value>
+  </data>
+  <data name="Loading settings…" xml:space="preserve">
+    <value>Завантаження налаштувань…</value>
+  </data>
+  <data name="Unsaved changes" xml:space="preserve">
+    <value>Незбережені зміни</value>
+  </data>
+  <data name="Could not save settings. Please try again." xml:space="preserve">
+    <value>Не вдалося зберегти налаштування. Спробуйте ще раз.</value>
+  </data>
+  <data name="CPU Cores" xml:space="preserve">
+    <value>Ядра процесора</value>
+  </data>
+  <data name="Enter a whole number for {0}." xml:space="preserve">
+    <value>Введіть ціле число в поле «{0}».</value>
+  </data>
+  <data name="Decode core help" xml:space="preserve">
+    <value>Доступно ядер: {0}. Для декодування повторів використовується щонайбільше {1}.</value>
+  </data>
+  <data name="SC2 Profiles" xml:space="preserve">
+    <value>Профілі SC2</value>
+  </data>
+  <data name="Only active profiles are included when decoding and uploading replays." xml:space="preserve">
+    <value>Декодуються та надсилаються лише повтори активних профілів.</value>
+  </data>
+  <data name="Rescan SC2 Profiles from Disk" xml:space="preserve">
+    <value>Повторити пошук профілів SC2 на диску</value>
+  </data>
+  <data name="Manual Replay Folders" xml:space="preserve">
+    <value>Папки з повторами, додані вручну</value>
+  </data>
+  <data name="Ignored Replays" xml:space="preserve">
+    <value>Ігноровані повтори</value>
+  </data>
+  <data name="These replays are skipped during decoding and uploading." xml:space="preserve">
+    <value>Ці повтори пропускаються під час декодування та надсилання.</value>
+  </data>
+  <data name="Remove" xml:space="preserve">
+    <value>Вилучити</value>
+  </data>
+  <data name="Active" xml:space="preserve">
+    <value>Активно</value>
+  </data>
+  <data name="Folder" xml:space="preserve">
+    <value>Папка</value>
+  </data>
+  <data name="Database" xml:space="preserve">
+    <value>База даних</value>
+  </data>
+  <data name="Data directory" xml:space="preserve">
+    <value>Папка даних</value>
+  </data>
+  <data name="Data directory description" xml:space="preserve">
+    <value>Тут зберігається локальна база даних із відомостями про повтори та вашими налаштуваннями.</value>
+  </data>
+  <data name="Copy path" xml:space="preserve">
+    <value>Копіювати шлях</value>
+  </data>
+  <data name="Path copied." xml:space="preserve">
+    <value>Шлях скопійовано.</value>
+  </data>
+  <data name="Could not copy the path." xml:space="preserve">
+    <value>Не вдалося скопіювати шлях.</value>
+  </data>
+  <data name="Select a database backup to restore" xml:space="preserve">
+    <value>Виберіть резервну копію бази даних для відновлення</value>
   </data>
 </root>

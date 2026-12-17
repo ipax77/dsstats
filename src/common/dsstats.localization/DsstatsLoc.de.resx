@@ -197,10 +197,10 @@
     <value>Probleme oder Vorschläge melden</value>
   </data>
   <data name="Upload Replays to {0}" xml:space="preserve">
-    <value>Wiederholungen auf {0} hochladen</value>
+    <value>Replays auf {0} hochladen</value>
   </data>
   <data name="Auto decode - detect new replays and start decoding after each game" xml:space="preserve">
-    <value>Automatische Entschlüsselung - Erkennen neuer Wiederholungen und Starten der Entschlüsselung nach jedem Spiel</value>
+    <value>Neue Replays nach jedem Spiel automatisch erkennen und dekodieren</value>
   </data>
   <data name="Check for updates on App start" xml:space="preserve">
     <value>Beim Start der App überprüfen, ob es neue Updates gibt</value>
@@ -215,10 +215,10 @@
     <value>Benutzerdefinierte Ordner mit Wiederholungen, die entschlüsselt und hochgeladen werden sollen</value>
   </data>
   <data name="Replay Start Name" xml:space="preserve">
-    <value>Wiederholungsstartname</value>
+    <value>Präfix des Replay-Dateinamens</value>
   </data>
   <data name="Replay Start Name desc" xml:space="preserve">
-    <value>Der Anfang des Dateinamens der Direct Strike Wiederholungen - Der Standardwert ist 'Direct Strike', kann aber je nach Sprache unterschiedlich sein</value>
+    <value>Gib den Anfang des Replay-Dateinamens ein. Der Standardwert „Direct Strike“ kann je nach Spielsprache abweichen.</value>
   </data>
   <data name="Replays on Ignore list (skipped during decoding and uploading)" xml:space="preserve">
     <value>Ignorierte Wiederholungen (übersprungen während Entschlüsselung und Hochladen)</value>
@@ -462,5 +462,71 @@
   </data>
   <data name="UploadAsk" xml:space="preserve">
     <value>Möchten Sie Replays auf dsstats.pax77.org hochladen? Sie können dies später in der Konfiguration ändern.</value>
+  </data>
+  <data name="Loading settings…" xml:space="preserve">
+    <value>Einstellungen werden geladen…</value>
+  </data>
+  <data name="Unsaved changes" xml:space="preserve">
+    <value>Ungespeicherte Änderungen</value>
+  </data>
+  <data name="Could not save settings. Please try again." xml:space="preserve">
+    <value>Die Einstellungen konnten nicht gespeichert werden. Bitte erneut versuchen.</value>
+  </data>
+  <data name="CPU Cores" xml:space="preserve">
+    <value>CPU-Kerne</value>
+  </data>
+  <data name="Enter a whole number for {0}." xml:space="preserve">
+    <value>Bitte eine ganze Zahl für „{0}“ eingeben.</value>
+  </data>
+  <data name="Decode core help" xml:space="preserve">
+    <value>Verfügbare Kerne: {0}. Zum Dekodieren von Replays werden maximal {1} verwendet.</value>
+  </data>
+  <data name="SC2 Profiles" xml:space="preserve">
+    <value>SC2-Profile</value>
+  </data>
+  <data name="Only active profiles are included when decoding and uploading replays." xml:space="preserve">
+    <value>Nur Replays aktiver Profile werden dekodiert und hochgeladen.</value>
+  </data>
+  <data name="Rescan SC2 Profiles from Disk" xml:space="preserve">
+    <value>Erneut nach SC2-Profilen suchen</value>
+  </data>
+  <data name="Manual Replay Folders" xml:space="preserve">
+    <value>Manuell hinzugefügte Replay-Ordner</value>
+  </data>
+  <data name="Ignored Replays" xml:space="preserve">
+    <value>Ignorierte Replays</value>
+  </data>
+  <data name="These replays are skipped during decoding and uploading." xml:space="preserve">
+    <value>Diese Replays werden beim Dekodieren und Hochladen übersprungen.</value>
+  </data>
+  <data name="Remove" xml:space="preserve">
+    <value>Entfernen</value>
+  </data>
+  <data name="Active" xml:space="preserve">
+    <value>Aktiv</value>
+  </data>
+  <data name="Folder" xml:space="preserve">
+    <value>Ordner</value>
+  </data>
+  <data name="Database" xml:space="preserve">
+    <value>Datenbank</value>
+  </data>
+  <data name="Data directory" xml:space="preserve">
+    <value>Datenverzeichnis</value>
+  </data>
+  <data name="Data directory description" xml:space="preserve">
+    <value>Hier liegt die lokale Datenbank mit deinen Replay-Daten und Einstellungen.</value>
+  </data>
+  <data name="Copy path" xml:space="preserve">
+    <value>Pfad kopieren</value>
+  </data>
+  <data name="Path copied." xml:space="preserve">
+    <value>Pfad kopiert.</value>
+  </data>
+  <data name="Could not copy the path." xml:space="preserve">
+    <value>Der Pfad konnte nicht kopiert werden.</value>
+  </data>
+  <data name="Select a database backup to restore" xml:space="preserve">
+    <value>Datenbanksicherung zum Wiederherstellen auswählen</value>
   </data>
 </root>

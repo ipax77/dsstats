@@ -1,0 +1,27 @@
+.settings {
+    max-width: 66rem;
+    overflow-wrap: anywhere;
+}
+
+.settings-header {
+    position: sticky;
+    top: var(--navbar-height);
+    z-index: 1020;
+    background: var(--bs-body-bg);
+}
+
+.settings ::deep :is(input, button, a) {
+    scroll-margin-top: calc(var(--navbar-height) + 7rem);
+}
+
+.cpu-cores {
+    width: 6.25rem;
+}
+
+.replay-prefix {
+    max-width: 25rem;
+}
+
+.path {
+    min-width: 0;
+}
