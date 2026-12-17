@@ -14,14 +14,14 @@ and chronological ordering continue to use the previous contracts.
 | API | `dsstats:ReplayTiming:HeaderSeconds` | 15 | One limit for the full header range. |
 | API | `dsstats:ReplayTiming:ArcadeSeconds` | 60 | Audit independently verified Arcade estimates. |
 | API | `dsstats:ReplayTiming:LegacySeconds` | 90 | Audit signed differences. The existing matcher keeps its original windows. |
-| API | `dsstats:ReplayMetadataSync` | false | Accept authenticated metadata batches of up to 50. |
-| Web and PWA | `ReplaySharing:WebOrigin` | https://dsstats.pax77.org | Origin for V1 links. Development Mydsstats uses http://localhost:5261. |
+| API | `dsstats:ReplayMetadataSync` | false | Accept authenticated metadata batches of up to 50. Enabled in Development. |
+| Web and PWA | `ReplaySharing:WebOrigin` | https://dsstats.pax77.org | Origin for V1 links. Both use http://localhost:5261 in Development. |
 | PWA | `ReplaySharing:Enabled` | false | Show actions for eligible acknowledged recordings. |
 | PWA | `ReplaySharing:Backfill` | false | Show the manual Settings action. |
 | PWA | `ReplaySharing:MetadataSync` | false | Offer the separate metadata opt-in. |
 
-The PWA development settings turn on the three UI switches. The API switches
-remain independent. Keep cross-hash merging off during measurement. A
+The PWA development settings turn on the three UI switches.
+Keep cross-hash merging off during measurement. A
 repeated digest across separately accepted IDs becomes ambiguous, including
 during observation. Use a disposable database for trials. Disabling a rule
 does not split merged games or clear an ambiguity.
@@ -74,6 +74,35 @@ worker retries every 15 seconds. Historical corrections still need the
 regular full rebuild.
 
 ## Local review and maintenance
+
+### MAUI
+
+| Build | API | Website | Database | Optional filename override |
+|---|---|---|---|---|
+| Debug | http://localhost:5279 | http://localhost:5261 | `dsstats4.dev.db` | `DSSTATS_MAUI_DEBUG_DATABASE` |
+| Release | https://dsstats.pax77.org | https://dsstats.pax77.org | `dsstats4.db` | `DSSTATS_MAUI_RELEASE_DATABASE` |
+
+Set either environment variable before launching MAUI to select a different
+`.db` filename in the app data directory. The two filenames must differ.
+Settings shows the active file used for imports, backups and restores.
+Each file has its own replay library, settings, upload flags and metadata
+history. Debug starts empty on first use and leaves the existing Release file
+in place. Both use the same `DsstatsContext` and SQLite migrations.
+
+Under **Settings → Backfill replay metadata**, select **Check eligibility**
+and **Start backfill**. For moved files, choose a folder containing the
+original filenames. MAUI verifies each recording before filling missing
+metadata. Pausing or leaving Settings keeps completed work. Check eligibility
+again to resume. Cancel clears the checkpoint and keeps completed updates.
+
+For games without an upload acknowledgement, use **Upload Replays** after
+backfill. For previously uploaded games, enable the separate metadata option
+to send the recording hash, UTC end time, seed and recording length to the
+selected API. Use **Sync pending metadata** to retry without rereading files.
+The server must confirm the update before the app offers a newly recovered
+share link.
+
+### File audit
 
 The read-only file audit accepts a directory of original or compressed files.
 

@@ -1,0 +1,235 @@
+@using dsstats.maui.Services
+@using CommunityToolkit.Maui.Storage
+@using System.Text.Json
+@inject MauiReplayMetadata Metadata
+@inject MauiDatabase Database
+@inject DsstatsService Decoder
+@inject ImportState Import
+@implements IDisposable
+
+<section class="border-top p-3 p-md-4">
+    <h2 class="h5">Backfill replay metadata</h2>
+    <p class="form-text">Recover missing random seeds and recording lengths from your original replay files.
+        Your games, ratings and upload history stay intact. Backfill never uploads replay files.</p>
+    @if (Disabled)
+    {
+        <p class="form-text">Save your settings before running maintenance.</p>
+    }
+    <button class="btn btn-outline-light" type="button" disabled="@(Disabled || busy)" @onclick="Check">Check eligibility</button>
+    @if (inventory != null)
+    {
+        <p class="mt-2 mb-2">@inventory.Eligible.Length eligible, @inventory.Uploaded already uploaded to @(destination).
+            @inventory.Pending.Length waiting to sync.</p>
+        @if (inventory.Eligible.Length > 0)
+        {
+            <details class="mb-3">
+                <summary>Moved your replay files?</summary>
+                <p class="form-text">Choose a folder to check for missing files by name during this session.
+                    Saved paths and watched folders stay unchanged.</p>
+                <button type="button" class="btn btn-sm btn-outline-light" disabled="@busy" @onclick="PickFolder">Choose folder</button>
+                <span class="small user-select-all">@fallbackFolder</span>
+            </details>
+        }
+        <label class="form-check">
+            <input class="form-check-input" type="checkbox" @bind="send" disabled="@(!UploadEnabled || busy || Disabled)" />
+            Send metadata for previously uploaded replays to @destination
+        </label>
+        @if (!UploadEnabled)
+        {
+            <p class="form-text">Uploads are disabled. Changes stay on this device.</p>
+        }
+        <div class="d-flex flex-wrap gap-2 my-3">
+            @if (run != null)
+            {
+                <button type="button" class="btn btn-outline-light" @onclick="Pause">Pause</button>
+            }
+            else
+            {
+                <button type="button" class="btn btn-primary" disabled="@(busy || Disabled || (paused ? progress.SyncOnly && !CanSend : inventory.Eligible.Length == 0))"
+                        @onclick="() => Run(false)">@(paused ? "Resume" : "Start backfill")</button>
+                @if (CanSend && inventory.Pending.Length > 0 && !paused)
+                {
+                    <button type="button" disabled="@busy" class="btn btn-outline-info" @onclick="() => Run(true)">Sync pending metadata</button>
+                }
+            }
+            @if (run != null || paused)
+            {
+                <button type="button" class="btn btn-outline-warning" @onclick="Cancel">Cancel</button>
+            }
+        </div>
+    }
+    <div role="status">
+        <strong>@message</strong>
+        @if (inventory != null)
+        {
+            <div class="small">Scanned @progress.Scanned, enriched locally @progress.Enriched, synced @progress.Synced,
+                unchanged @progress.Unchanged, skipped @progress.Skipped, conflicts @progress.Conflicts, failed @progress.Failed.</div>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool UploadEnabled { get; set; }
+    [Parameter] public EventCallback<bool> BusyChanged { get; set; }
+    private static readonly string destination = new Uri(MauiProgram.ApiOrigin).Authority;
+    private string checkpoint => $"ReplayMetadata.{destination}.{Database.FileName}";
+    private MetadataInventory? inventory;
+    private MetadataProgress progress = new();
+    private CancellationTokenSource? run;
+    private bool busy, paused, cancelled, disposed, send;
+    private string? message, fallbackFolder;
+    private bool CanSend => send && UploadEnabled && !Disabled;
+
+    private async Task PickFolder()
+    {
+        try
+        {
+            var picked = await FolderPicker.Default.PickAsync(CancellationToken.None);
+            if (picked.IsSuccessful) fallbackFolder = picked.Folder.Path;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception) { message = "Could not open the folder picker."; }
+    }
+
+    private async Task Check()
+    {
+        busy = true;
+        try
+        {
+            inventory = await Task.Run(() => Metadata.InventoryAsync(default));
+            var saved = Preferences.Default.Get(checkpoint, "");
+            paused = saved.Length > 0;
+            progress = paused ? JsonSerializer.Deserialize<MetadataProgress>(saved) ?? new() : new();
+            message = !paused ? null : progress.SyncOnly ? "Paused. Enable metadata sync to resume." : "Paused. Resume when ready.";
+        }
+        catch (JsonException)
+        {
+            Preferences.Default.Remove(checkpoint);
+            paused = false;
+            progress = new();
+            message = "Could not restore progress. Completed updates were kept.";
+        }
+        catch (Exception) { message = "Could not check the replay database."; }
+        finally { busy = false; }
+    }
+
+    private void SaveProgress() => Preferences.Default.Set(checkpoint, JsonSerializer.Serialize(progress));
+
+    private async Task Run(bool syncOnly)
+    {
+        if (busy || Disabled || inventory == null) return;
+        busy = true;
+        cancelled = false;
+        if (!paused) progress = new() { SyncOnly = syncOnly };
+        paused = false;
+        run = new();
+        var token = run.Token;
+        await BusyChanged.InvokeAsync(true);
+        try
+        {
+            SaveProgress();
+            if (!progress.SyncOnly)
+            {
+                message = "Reading metadata…";
+                foreach (var id in inventory.Eligible)
+                {
+                    if (id <= progress.LastId) continue;
+                    while (Import.IsRunning) await Task.Delay(200, token);
+                    await ProcessFile(id, token);
+                    progress.Scanned++;
+                    progress.LastId = id;
+                    if (progress.Scanned % 10 == 0)
+                    {
+                        SaveProgress();
+                        StateHasChanged();
+                    }
+                }
+            }
+            if (CanSend)
+            {
+                progress.SyncOnly = true;
+                message = "Sending metadata…";
+                inventory = await Task.Run(() => Metadata.InventoryAsync(token), token);
+                using var client = Decoder.CreateUploadClient();
+                foreach (var ids in inventory.Pending.Chunk(50))
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (!CanSend) break;
+                    await Metadata.SyncAsync(client, ids, progress, token);
+                    SaveProgress();
+                    StateHasChanged();
+                    if (ids[^1] != inventory.Pending[^1]) await Task.Delay(3200, token);
+                }
+            }
+            token.ThrowIfCancellationRequested();
+            message = "Finished. Missing or mismatched files were skipped.";
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            paused = !cancelled;
+            message = paused ? "Paused" : "Cancelled. Completed updates were kept.";
+        }
+        catch (Exception ex)
+        {
+            paused = true;
+            progress.Failed++;
+            message = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound }
+                ? "Metadata sync is unavailable on this server. Local changes were kept."
+                : "Interrupted. Resume to retry unconfirmed items.";
+        }
+        finally
+        {
+            run.Dispose();
+            run = null;
+            if (paused) SaveProgress();
+            else Preferences.Default.Remove(checkpoint);
+            if (!disposed)
+            {
+                try { inventory = await Task.Run(() => Metadata.InventoryAsync(default)); }
+                catch (Exception) { message = "Could not refresh eligibility."; }
+                busy = false;
+                await BusyChanged.InvokeAsync(false);
+            }
+        }
+    }
+
+    private async Task ProcessFile(int id, CancellationToken token)
+    {
+        await Decoder.DbSemaphore.WaitAsync(token);
+        try
+        {
+            switch (await Task.Run(() => Metadata.EnrichAsync(id, token, fallbackFolder, progress.RunId), token))
+            {
+                case "enriched": progress.Enriched++; break;
+                case "conflict": progress.Conflicts++; break;
+                case "unchanged": progress.Unchanged++; break;
+                default: progress.Skipped++; break;
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (UnauthorizedAccessException) { progress.Skipped++; }
+        catch (IOException) { progress.Skipped++; }
+        catch (System.Data.Common.DbException) { throw; }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException) { throw; }
+        catch (Exception) { progress.Failed++; }
+        finally { Decoder.DbSemaphore.Release(); }
+    }
+
+    private void Pause() => run?.Cancel();
+
+    private void Cancel()
+    {
+        cancelled = true;
+        if (busy) { Pause(); return; }
+        paused = false;
+        Preferences.Default.Remove(checkpoint);
+        message = "Cancelled. Completed updates were kept.";
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        Pause();
+    }
+}

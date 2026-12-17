@@ -25,7 +25,7 @@
                             }
                         </span>
                     </div>
-                    <button type="submit" class="btn btn-primary px-3 flex-shrink-0" disabled="@isSaving">
+                    <button type="submit" class="btn btn-primary px-3 flex-shrink-0" disabled="@(isSaving || maintenanceBusy)">
                         @if (isSaving)
                         {
                             <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
@@ -44,7 +44,7 @@
                 <ValidationSummary class="mb-0 text-danger-emphasis" />
             </header>
 
-            <fieldset disabled="@isSaving" class="px-3 px-md-4" @oninput="MarkChanged">
+            <fieldset disabled="@(isSaving || maintenanceBusy)" class="px-3 px-md-4" @oninput="MarkChanged">
                 <fieldset class="py-4">
                     <legend class="h5 mb-3">@Loc["General"]</legend>
                     <div class="d-flex flex-wrap align-items-center gap-3">
@@ -67,9 +67,9 @@
                     <div class="form-check mb-3">
                         <InputCheckbox id="upload-replays" class="form-check-input" @bind-Value="mauiConfig.UploadCredential" />
                         <label class="form-check-label" for="upload-replays">
-                            @Loc["Upload Replays to {0}", "dsstats.pax77.org"]
+                            @Loc["Upload Replays to {0}", new Uri(MauiProgram.ApiOrigin).Authority]
                         </label>
-                        <a href="https://dsstats.pax77.org" aria-label="dsstats.pax77.org"><i class="bi bi-box-arrow-up-right"></i></a>
+                        <a href="@MauiProgram.WebOrigin" aria-label="@MauiProgram.WebOrigin"><i class="bi bi-box-arrow-up-right"></i></a>
                     </div>
                     <label class="form-label fw-semibold" for="replay-prefix">@Loc["Replay Start Name"]</label>
                     <div class="replay-prefix">
@@ -125,7 +125,7 @@
                 </fieldset>
 
                 <fieldset class="border-top py-4">
-                    <legend class="h5 mb-3">@Loc["Database"]</legend>
+                    <legend class="h5 mb-3">@Loc["Database"] <code>@DatabaseService.FileName</code></legend>
                     <div class="fw-semibold">@Loc["Data directory"]</div>
                     <p class="form-text mb-2">@Loc["Data directory description"]</p>
                     <div class="d-flex flex-column flex-sm-row align-items-sm-center gap-2 mb-3">
@@ -141,5 +141,7 @@
                 </fieldset>
             </fieldset>
         </EditForm>
+        <MetadataBackfill @key="mauiConfig" Disabled="@(hasChanges || isSaving)" UploadEnabled="mauiConfig.UploadCredential"
+                          BusyChanged="value => maintenanceBusy = value" />
     }
 </div>

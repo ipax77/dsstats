@@ -17,6 +17,13 @@ public partial class DsstatsService
     private static readonly JsonSerializerOptions UploadJsonOptions = new(JsonSerializerDefaults.Web);
     public event Action<IReadOnlySet<string>>? UploadAccepted;
 
+    internal HttpClient CreateUploadClient()
+    {
+        var client = httpClientFactory.CreateClient("api");
+        client.DefaultRequestHeaders.Authorization = new("DS8upload77");
+        return client;
+    }
+
     public async Task<UploadResult> Upload(ImportState importState, bool force = false, CancellationToken token = default)
     {
         var result = await StartUpload(importState, force, token).ConfigureAwait(false);
@@ -44,8 +51,7 @@ public partial class DsstatsService
 
         using var scope = scopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<DsstatsContext>();
-        var httpClient = httpClientFactory.CreateClient("api");
-        httpClient.DefaultRequestHeaders.Authorization = new("DS8upload77");
+        using var httpClient = CreateUploadClient();
         var requestNames = config.Sc2Profiles
             .Where(x => x.ToonId.Id > 0)
             .Select(s => new RequestNames
@@ -100,10 +106,7 @@ public partial class DsstatsService
                     }
                 }
 
-                await context.Replays
-                    .Where(x => uploadedReplayIds.Contains(x.ReplayId))
-                    .ExecuteUpdateAsync(e => e.SetProperty(p => p.Uploaded, true), token)
-                    .ConfigureAwait(false);
+                await metadata.AcceptAsync(replays, uploadedReplayIds, token).ConfigureAwait(false);
                 UploadAccepted?.Invoke(replays.Where(r => uploadedReplayIds.Contains(r.ReplayId))
                     .Select(r => r.ReplayHash).ToHashSet());
             }

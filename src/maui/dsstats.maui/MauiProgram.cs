@@ -18,6 +18,16 @@ namespace dsstats.maui
 {
     public static class MauiProgram
     {
+#if DEBUG
+        private const bool IsDebug = true;
+        public const string ApiOrigin = "http://localhost:5279";
+        public const string WebOrigin = "http://localhost:5261";
+#else
+        private const bool IsDebug = false;
+        public const string ApiOrigin = "https://dsstats.pax77.org";
+        public const string WebOrigin = ApiOrigin;
+#endif
+
         public static MauiApp CreateMauiApp()
         {
             var builder = MauiApp.CreateBuilder();
@@ -39,15 +49,19 @@ namespace dsstats.maui
             builder.Services.Configure<HostOptions>(options =>
             {
                 options.Kind = HostAppKind.MauiBlazor;
+                options.WebOrigin = WebOrigin;
             });
 
 #if DEBUG
             builder.Services.AddBlazorWebViewDeveloperTools();
             builder.Logging.AddDebug();
 #endif
-            var sqliteConnectionString = $"Data Source={Path.Combine(FileSystem.Current.AppDataDirectory, "dsstats4.db")}";
+            var database = new MauiDatabase(FileSystem.Current.AppDataDirectory, IsDebug,
+                Environment.GetEnvironmentVariable("DSSTATS_MAUI_DEBUG_DATABASE"),
+                Environment.GetEnvironmentVariable("DSSTATS_MAUI_RELEASE_DATABASE"));
+            builder.Services.AddSingleton(database);
             builder.Services.AddDbContextFactory<DsstatsContext>(options => options
-                .UseSqlite(sqliteConnectionString, sqlOptions =>
+                .UseSqlite(database.ConnectionString, sqlOptions =>
                 {
                     sqlOptions.MigrationsAssembly("dsstats.migrations.sqlite");
                     sqlOptions.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery);
@@ -57,11 +71,9 @@ namespace dsstats.maui
             );
             builder.Services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<DsstatsContext>>().CreateDbContext());
 
-            var apiUrl = "https://dsstats.pax77.org";
-            // var apiUrl = "http://localhost:5279";
             builder.Services.AddHttpClient("api", httpClient =>
             {
-                httpClient.BaseAddress = new Uri(apiUrl);
+                httpClient.BaseAddress = new Uri(ApiOrigin);
                 httpClient.DefaultRequestHeaders.Add("Accept", "application/json");
             }).ConfigurePrimaryHttpMessageHandler(() =>
                 new HttpClientHandler
@@ -83,6 +95,7 @@ namespace dsstats.maui
 
             builder.Services.AddSingleton<IImportService, ImportService>();
             builder.Services.AddSingleton<DsstatsService>();
+            builder.Services.AddSingleton<MauiReplayMetadata>();
             builder.Services.AddSingleton<DatabaseService>();
             builder.Services.AddSingleton<ImportState>();
             builder.Services.AddScoped<ISessionProgressStore, MauiSessionProgressStore>();

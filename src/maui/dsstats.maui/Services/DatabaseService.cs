@@ -3,9 +3,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace dsstats.maui.Services;
 
-public class DatabaseService(DsstatsService dsstatsService, DsstatsContext context)
+public class DatabaseService(DsstatsService dsstatsService, MauiDatabase database)
 {
-    private readonly string _dbPath = Path.Combine(FileSystem.Current.AppDataDirectory, "dsstats4.db");
+    private readonly string _dbPath = database.FilePath;
+    public string FileName => database.FileName;
 
     public async Task<string?> BackupDatabase()
     {
@@ -19,7 +20,7 @@ public class DatabaseService(DsstatsService dsstatsService, DsstatsContext conte
                 Directory.CreateDirectory(backupDir);
             }
 
-            var destinationPath = Path.Combine(backupDir, $"dsstats_backup_{DateTime.Now:yyyyMMdd_HHmmss}.db");
+            var destinationPath = Path.Combine(backupDir, $"{Path.GetFileNameWithoutExtension(FileName)}_backup_{DateTime.Now:yyyyMMdd_HHmmss}.db");
             File.Copy(_dbPath, destinationPath, true);
             return destinationPath;
         }
@@ -50,7 +51,8 @@ public class DatabaseService(DsstatsService dsstatsService, DsstatsContext conte
 
             // Migrate temp using fresh context
             var optionsBuilder = new DbContextOptionsBuilder<DsstatsContext>()
-                .UseSqlite($"Data Source={tempPath}");
+                .UseSqlite(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = tempPath }.ToString(),
+                    sqlite => sqlite.MigrationsAssembly("dsstats.migrations.sqlite"));
 
             using (var testContext = new DsstatsContext(optionsBuilder.Options))
             {

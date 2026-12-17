@@ -18,6 +18,7 @@ public partial class ConfigPage : IDisposable
     private bool isSaving;
     private bool saveFailed;
     private bool hasChanges;
+    private bool maintenanceBusy;
 
     private static string DataDirectory => FileSystem.Current.AppDataDirectory;
 
