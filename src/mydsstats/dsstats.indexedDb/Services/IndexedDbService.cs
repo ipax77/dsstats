@@ -149,9 +149,6 @@ public partial class IndexedDbService : IReplayRatingCache
     public async Task<string?> AcceptedDigest(string hash) =>
         await (await _moduleTask).InvokeAsync<string?>("acceptedDigest", hash);
 
-    public async Task<string> ShareLink(string url, bool copy) =>
-        await (await _moduleTask).InvokeAsync<string>("shareLink", url, copy);
-
     public async Task MarkReplaysAsUploaded(List<string> hashes)
     {
         var module = await _moduleTask;

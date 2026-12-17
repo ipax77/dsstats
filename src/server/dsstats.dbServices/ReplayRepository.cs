@@ -17,25 +17,41 @@ public partial class ReplayRepository(
     {
         if (version != MatchHashV1.Version || !MatchHashV1.IsValid(digest)) return null;
         await using var db = await contextFactory.CreateDbContextAsync(token);
+        var hash = await PublicReplayHash(db, digest, token);
+        if (hash == null) return null;
+        var details = await LoadReplayDetails(db, hash, token);
+        if (details == null || MatchHashV1.Compute(details.Replay) != digest) return null;
+        details.PublicMatchDigest = digest;
+        details.Replay.FileName = string.Empty;
+        return details;
+    }
+
+    private static async Task<string?> PublicReplayHash(DsstatsContext db, string digest, CancellationToken token)
+    {
         var target = await (from s in db.ReplayShares
                             join r in db.Replays on s.ReplayId equals r.ReplayId
-                            where s.Version == version && s.Digest == digest && !s.Ambiguous
+                            where s.Version == MatchHashV1.Version && s.Digest == digest && !s.Ambiguous
                             select new { r.ReplayId, r.ReplayHash }).SingleOrDefaultAsync(token);
         if (target == null) return null;
         var privateSessions = await db.InHouseGameSessions.Where(s => s.ClosedAt == null)
             .Select(s => s.ReplayIds).ToListAsync(token);
-        if (privateSessions.Any(ids => ids.Contains(target.ReplayId))) return null;
-        var details = await GetReplayDetails(target.ReplayHash);
-        if (details == null || MatchHashV1.Compute(details.Replay) != digest) return null;
-        details.Replay.FileName = string.Empty;
-        return details;
+        return privateSessions.Any(ids => ids.Contains(target.ReplayId)) ? null : target.ReplayHash;
     }
 
     public async Task<ReplayDetails?> GetReplayDetails(string replayHash)
     {
         await using var context = await contextFactory.CreateDbContextAsync();
+        var details = await LoadReplayDetails(context, replayHash, CancellationToken.None);
+        if (details != null && MatchHashV1.Compute(details.Replay) is { } digest
+            && await PublicReplayHash(context, digest, CancellationToken.None) == details.ReplayHash)
+            details.PublicMatchDigest = digest;
+        return details;
+    }
+
+    private static async Task<ReplayDetails?> LoadReplayDetails(DsstatsContext context, string replayHash, CancellationToken token)
+    {
         var replayEntity = await context.ByReplayHash(replayHash).AsNoTracking()
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(token);
 
         if (replayEntity is null)
         {
@@ -45,6 +61,7 @@ public partial class ReplayRepository(
         var replay = new ReplayDetails
         {
             ReplayHash = replayEntity.ReplayHash,
+            LocalUploadAccepted = replayEntity.Uploaded,
             Replay = replayEntity.ToDto()
         };
 
@@ -53,7 +70,7 @@ public partial class ReplayRepository(
             .Where(p => p.ReplayId == replayEntity.ReplayId)
             .Include(p => p.Player)
             .OrderBy(p => p.GamePos)
-            .ToListAsync();
+            .ToListAsync(token);
 
         var playerIds = players.Select(p => p.ReplayPlayerId).ToList();
         var spawns = await (
@@ -68,7 +85,7 @@ public partial class ReplayRepository(
                 spawn.ArmyValue,
                 spawn.KilledValue,
                 spawn.UpgradeSpent))
-            .ToListAsync();
+            .ToListAsync(token);
 
         var spawnIds = spawns.Select(s => s.SpawnId).ToList();
         var units = await (
@@ -79,7 +96,7 @@ public partial class ReplayRepository(
                 spawnUnit.Count,
                 spawnUnit.Special,
                 spawnUnit.Unit!.Name))
-            .ToListAsync();
+            .ToListAsync(token);
 
         var upgrades = await (
             from upgrade in context.PlayerUpgrades.AsNoTracking()
@@ -89,7 +106,7 @@ public partial class ReplayRepository(
                 replayPlayerId.Value,
                 upgrade.Gameloop,
                 upgrade.Upgrade!.Name))
-            .ToListAsync();
+            .ToListAsync(token);
 
         var spawnsByPlayerId = spawns.ToLookup(spawn => spawn.ReplayPlayerId);
         var unitsBySpawnId = units.ToLookup(unit => unit.SpawnId);
@@ -178,9 +195,9 @@ public partial class ReplayRepository(
                 UncompressedLength = x.UncompressedLength,
                 UnitCount = x.UnitCount
             })
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(token);
 
-        replay.ReplayRatings = await QueryRatings(context, replayHash).ToListAsync();
+        replay.ReplayRatings = await QueryRatings(context, replayHash).ToListAsync(token);
         return replay;
     }
 

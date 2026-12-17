@@ -15,6 +15,7 @@ public partial class DsstatsService
     private const int SpawnPlaybackUploadBatchSize = 50;
     private const int ReplayOnlyUploadBatchSize = 250;
     private static readonly JsonSerializerOptions UploadJsonOptions = new(JsonSerializerDefaults.Web);
+    public event Action<IReadOnlySet<string>>? UploadAccepted;
 
     public async Task<UploadResult> Upload(ImportState importState, bool force = false, CancellationToken token = default)
     {
@@ -83,6 +84,7 @@ public partial class DsstatsService
                     : await PostReplayBatch(httpClient, batch, token).ConfigureAwait(false);
                 await EnsureUploadSuccess(response, token).ConfigureAwait(false);
 
+                var uploadedReplayIds = batch.ReplayIds;
                 if (batch.Sidecars.Count > 0)
                 {
                     var uploadedHashes = await GetUploadedHashes(response, token).ConfigureAwait(false);
@@ -91,24 +93,19 @@ public partial class DsstatsService
                         throw new InvalidOperationException("Upload succeeded but did not confirm any replay hashes.");
                     }
 
-                    var uploadedReplayIds = GetUploadedReplayIds(batch, uploadedHashes);
+                    uploadedReplayIds = GetUploadedReplayIds(batch, uploadedHashes);
                     if (uploadedReplayIds.Count == 0)
                     {
                         throw new InvalidOperationException("Upload succeeded but did not match any local replay hashes.");
                     }
+                }
 
-                    await context.Replays
-                        .Where(x => uploadedReplayIds.Contains(x.ReplayId))
-                        .ExecuteUpdateAsync(e => e.SetProperty(p => p.Uploaded, true), token)
-                        .ConfigureAwait(false);
-                }
-                else
-                {
-                    await context.Replays
-                        .Where(x => batch.ReplayIds.Contains(x.ReplayId))
-                        .ExecuteUpdateAsync(e => e.SetProperty(p => p.Uploaded, true), token)
-                        .ConfigureAwait(false);
-                }
+                await context.Replays
+                    .Where(x => uploadedReplayIds.Contains(x.ReplayId))
+                    .ExecuteUpdateAsync(e => e.SetProperty(p => p.Uploaded, true), token)
+                    .ConfigureAwait(false);
+                UploadAccepted?.Invoke(replays.Where(r => uploadedReplayIds.Contains(r.ReplayId))
+                    .Select(r => r.ReplayHash).ToHashSet());
             }
 
             _uploadStatus = UploadStatus.Success;

@@ -509,22 +509,6 @@ export async function acceptedDigest(hash: string): Promise<string | null> {
     });
 }
 
-export async function shareLink(url: string, copy: boolean): Promise<string> {
-    try {
-        if (!copy && navigator.share) {
-            await navigator.share({ url });
-            return "shared";
-        }
-        if (copy && navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(url);
-            return "copied";
-        }
-    } catch (error) {
-        if ((error as Error).name === "AbortError") return "cancelled";
-    }
-    return "manual";
-}
-
 export async function markReplaysAsUploaded(hashes: string[]): Promise<void> {
     const database = await openDB();
     const tx = database.transaction(STORES.meta, "readwrite");

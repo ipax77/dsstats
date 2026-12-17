@@ -3,7 +3,9 @@
 @using dsstats.shared
 @using dsstats.weblib.Replays
 
-<ReplaysComponent LoadRatings="replay => DecoderRatings.LoadAsync(replay)" ReplaysRequest="request" />
+<ReplaysComponent LoadRatings="replay => DecoderRatings.LoadAsync(replay)" ReplaysRequest="request">
+    <ShareActions Context="details"><MauiReplayShareActions @key="details.ReplayHash" Details="details" /></ShareActions>
+</ReplaysComponent>
 
 @code {
 	ReplaysRequest request = new();

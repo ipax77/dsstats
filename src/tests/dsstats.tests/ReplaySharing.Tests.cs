@@ -180,7 +180,10 @@ public sealed partial class SpawnPlaybackUploadServiceTests
         var report = await importer.ImportBatchAsync(games.Select(g => new ReplayImportDto(g, null)).ToList(), "batch", default);
         var canonical = games.Select(r => r.ComputeHash()).Order(StringComparer.Ordinal).First();
         Assert.IsTrue(report.CanonicalHashes.Values.All(h => h == canonical));
-        Assert.AreEqual(canonical, (await repository.GetSharedReplay(1, digest))!.ReplayHash);
+        var shared = await repository.GetSharedReplay(1, digest);
+        Assert.AreEqual(canonical, shared!.ReplayHash);
+        Assert.AreEqual(digest, shared.PublicMatchDigest);
+        Assert.AreEqual(digest, (await repository.GetReplayDetails(games[0].ComputeHash()))!.PublicMatchDigest);
         var rejected = Recording(600);
         rejected.RandomSeed = 33;
         Assert.AreEqual(1, (await importer.ImportBatchAsync([new(rejected, null)], "rejected", default)).Conflicts);
@@ -191,7 +194,45 @@ public sealed partial class SpawnPlaybackUploadServiceTests
         Assert.AreEqual(2, await db.Replays.CountAsync());
         Assert.IsTrue((await db.ReplayShares.SingleAsync()).Ambiguous);
         Assert.AreEqual(1, await db.ReplayShareConflicts.CountAsync());
-        Assert.IsNotNull(await repository.GetReplayDetails(canonical));
+        Assert.IsNull((await repository.GetReplayDetails(canonical))!.PublicMatchDigest);
+    }
+
+    [TestMethod]
+    public async Task ReplayDetailsDistinguishLocalUploadFromPublicVisibility()
+    {
+        await using var services = BuildServiceProvider(out var connection, new(MergeHeaders: true));
+        await using var keepAlive = connection;
+        var factory = services.GetRequiredService<IDbContextFactory<DsstatsContext>>();
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var repository = new ReplayRepository(factory, cache, NullLogger<ReplayRepository>.Instance);
+        var game = Recording(900);
+        var digest = MatchHashV1.Compute(game)!;
+        await services.GetRequiredService<IImportService>().ImportBatchAsync([new(game, null)], "batch", default);
+        await using var db = await factory.CreateDbContextAsync();
+        var replay = await db.Replays.SingleAsync();
+        replay.Uploaded = false;
+        var session = new InHouseGameSessionSimplified
+        {
+            CreatedBy = new InHouseUser { DisplayName = "Host" },
+            ReplayIds = [replay.ReplayId]
+        };
+        db.InHouseGameSessions.Add(session);
+        await db.SaveChangesAsync();
+
+        var local = await repository.GetLatestReplay();
+        Assert.IsFalse(local!.LocalUploadAccepted);
+        Assert.IsNull(local.PublicMatchDigest);
+        Assert.IsNull(await repository.GetSharedReplay(1, digest));
+        replay.Uploaded = true;
+        await db.SaveChangesAsync();
+        local = await repository.GetLatestReplay();
+        Assert.IsTrue(local!.LocalUploadAccepted);
+        Assert.IsNull(local.PublicMatchDigest);
+        Assert.IsFalse(JsonSerializer.Deserialize<ReplayDetails>(JsonSerializer.Serialize(local))!.LocalUploadAccepted);
+
+        session.ClosedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        Assert.AreEqual(digest, (await repository.GetReplayDetails(replay.ReplayHash))!.PublicMatchDigest);
     }
 
     [TestMethod]

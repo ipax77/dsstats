@@ -21,7 +21,7 @@
 
 @if (details != null)
 {
-    <div class="ds-detail-view my-3">
+    <div class="ds-detail-view my-3" style="background-color: var(--detail-surface);">
         <ReplayComponent @key="details" ReplayDetails="details" ModalPresentation="true" IsCloseable="false"
                          OnPlayerRequest="e => players?.Show(e)" OnPlayerProfileRequest="e => players?.ShowProfile(e)" />
     </div>

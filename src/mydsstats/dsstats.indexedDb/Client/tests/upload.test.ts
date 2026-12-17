@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeDB, DB_NAME, openDB, STORES } from '../db-core';
-import { acceptedDigest, confirmMetadata, metadataBatch, metadataCheckpoint, metadataInventory, saveConfig, saveMetadata, shareLink, exportUnuploadedReplays, exportUnuploadedReplays10, getReplayByHash, getReplaySpawnPlayback, markReplaysAsUploaded, saveReplayFull } from '../dsstatsDb';
+import { acceptedDigest, confirmMetadata, metadataBatch, metadataCheckpoint, metadataInventory, saveConfig, saveMetadata, exportUnuploadedReplays, exportUnuploadedReplays10, getReplayByHash, getReplaySpawnPlayback, markReplaysAsUploaded, saveReplayFull } from '../dsstatsDb';
+import { shareLink } from '../../../../common/dsstats.weblib/wwwroot/js/replayShare.js';
 import { getTestReplay, getTestReplayList, getTestReplayMeta } from './replays.test';
 
 vi.mock("pako", () => ({

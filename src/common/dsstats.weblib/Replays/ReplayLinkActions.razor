@@ -1,0 +1,75 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div class="col-12 col-sm-auto d-flex flex-wrap gap-1 gap-sm-2 @(ShowOpenOnline ? "ms-auto" : null)" role="group" aria-label="Replay link">
+    @if (ShowOpenOnline)
+    {
+        <a class="ds-detail-button" href="@Url" target="_blank" rel="noopener noreferrer">
+            <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Open online
+        </a>
+    }
+    <button type="button" class="ds-detail-button" @onclick="() => Act(true)" aria-live="polite">
+        <i class="bi @(result == "copied" ? "bi-check-lg" : "bi-copy")" aria-hidden="true"></i>
+        @(result == "copied" ? "Copied!" : "Copy link")
+    </button>
+    <button type="button" class="ds-detail-button" @onclick="() => Act(false)">
+        <i class="bi bi-share" aria-hidden="true"></i> Share
+    </button>
+</div>
+@if (result == "manual")
+{
+    <div class="col-12 order-last">
+        <small role="status">Select and copy the replay link below.</small>
+        <input class="form-control form-control-sm" readonly aria-label="Replay link" value="@Url" />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Url { get; set; } = "";
+    [Parameter] public bool ShowOpenOnline { get; set; }
+    [Parameter] public Func<string, bool, Task<string>>? NativeShare { get; set; }
+    private IJSObjectReference? module;
+    private string? result;
+    private int actionVersion;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || NativeShare != null) return;
+        try
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/dsstats.weblib/js/replayShare.js");
+        }
+        catch (JSException) { } // The link can still be copied manually.
+    }
+
+    private async Task Act(bool copy)
+    {
+        var version = ++actionVersion;
+        var outcome = "manual";
+        if (NativeShare != null)
+            outcome = await NativeShare(Url, copy);
+        else if (module != null)
+        {
+            try { outcome = await module.InvokeAsync<string>("shareLink", Url, copy); }
+            catch (OperationCanceledException) { return; }
+            catch (JSException) { }
+        }
+        if (version != actionVersion) return;
+
+        result = outcome;
+        if (result == "copied")
+        {
+            StateHasChanged();
+            await Task.Delay(2000);
+            if (version == actionVersion) result = null;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module == null) return;
+        try { await module.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}

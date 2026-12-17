@@ -79,6 +79,7 @@
 									 OnPlayerRequest="e => playerModal?.Show(e)" OnPlayerProfileRequest="e => playerModal!.ShowProfile(e)"
 									 OnScrollRequest="e => ScrollReplay(e)"
 									 OnRatingUpdateRequest="UpdateRatings">
+                        <ShareActions Context="details"><MauiReplayShareActions @key="details.ReplayHash" Details="details" /></ShareActions>
                         <HeaderLabel>
                             @if (loadingRatings)
                             {

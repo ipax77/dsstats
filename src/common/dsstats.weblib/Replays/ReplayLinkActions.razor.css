@@ -1,0 +1,26 @@
+.ds-detail-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    text-decoration: none;
+}
+
+.ds-detail-button .bi {
+    color: var(--detail-muted);
+    font-size: .95rem;
+}
+
+.ds-detail-button:hover .bi,
+.ds-detail-button .bi-check-lg {
+    color: var(--detail-accent);
+}
+
+@media (max-width: 575.98px) {
+    .ds-detail-button {
+        flex: 1 0 auto;
+        flex-direction: column;
+        gap: .125rem;
+        padding-inline: .25rem;
+    }
+}
