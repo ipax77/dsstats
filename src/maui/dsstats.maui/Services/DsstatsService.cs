@@ -4,7 +4,8 @@ using s2protocol.NET;
 
 namespace dsstats.maui.Services;
 
-public sealed partial class DsstatsService(IServiceScopeFactory scopeFactory, IHttpClientFactory httpClientFactory) : IDisposable
+public sealed partial class DsstatsService(IServiceScopeFactory scopeFactory, IHttpClientFactory httpClientFactory,
+    MauiReplayMetadata metadata) : IDisposable
 {
     internal static readonly Version CurrentVersion =
         ReplayDecoderVersion.GetReleaseVersion(typeof(DsstatsService).Assembly);

@@ -197,10 +197,10 @@
     <value>Signaler des problèmes ou faire des suggestions</value>
   </data>
   <data name="Upload Replays to {0}" xml:space="preserve">
-    <value>Télécharger les rediffusions sur {0}</value>
+    <value>Envoyer les replays sur {0}</value>
   </data>
   <data name="Auto decode - detect new replays and start decoding after each game" xml:space="preserve">
-    <value>Décodage automatique - détecter de nouvelles rediffusions et commencer le décodage après chaque partie</value>
+    <value>Détecter et décoder automatiquement les nouveaux replays après chaque partie</value>
   </data>
   <data name="Check for updates on App start" xml:space="preserve">
     <value>Vérifier les mises à jour au démarrage de l'application</value>
@@ -215,10 +215,10 @@
     <value>Dossiers personnalisés avec des rediffusions à décoder et à télécharger</value>
   </data>
   <data name="Replay Start Name" xml:space="preserve">
-    <value>Nom de démarrage de la rediffusion</value>
+    <value>Préfixe du nom de fichier des replays</value>
   </data>
   <data name="Replay Start Name desc" xml:space="preserve">
-    <value>Le début du nom de fichier des rediffusions de Direct Strike - La valeur par défaut est 'Direct Strike', mais peut être différente en fonction de votre langue</value>
+    <value>Saisissez le début du nom de fichier des replays. La valeur par défaut « Direct Strike » peut varier selon la langue du jeu.</value>
   </data>
   <data name="Replays on Ignore list (skipped during decoding and uploading)" xml:space="preserve">
     <value>Rediffusions sur la liste d'ignorées (ignorées lors du décodage et du téléchargement)</value>
@@ -462,5 +462,71 @@
   </data>
   <data name="UploadAsk" xml:space="preserve">
     <value>Voulez-vous téléverser les replays sur dsstats.pax77.org ? Vous pourrez modifier cela plus tard dans la configuration.</value>
+  </data>
+  <data name="Loading settings…" xml:space="preserve">
+    <value>Chargement des paramètres…</value>
+  </data>
+  <data name="Unsaved changes" xml:space="preserve">
+    <value>Modifications non enregistrées</value>
+  </data>
+  <data name="Could not save settings. Please try again." xml:space="preserve">
+    <value>Impossible d’enregistrer les paramètres. Réessayez.</value>
+  </data>
+  <data name="CPU Cores" xml:space="preserve">
+    <value>Cœurs du processeur</value>
+  </data>
+  <data name="Enter a whole number for {0}." xml:space="preserve">
+    <value>Saisissez un nombre entier dans « {0} ».</value>
+  </data>
+  <data name="Decode core help" xml:space="preserve">
+    <value>Cœurs disponibles : {0}. Le décodage des replays en utilise jusqu’à {1}.</value>
+  </data>
+  <data name="SC2 Profiles" xml:space="preserve">
+    <value>Profils SC2</value>
+  </data>
+  <data name="Only active profiles are included when decoding and uploading replays." xml:space="preserve">
+    <value>Seuls les replays des profils actifs sont décodés et envoyés.</value>
+  </data>
+  <data name="Rescan SC2 Profiles from Disk" xml:space="preserve">
+    <value>Rechercher à nouveau les profils SC2 sur le disque</value>
+  </data>
+  <data name="Manual Replay Folders" xml:space="preserve">
+    <value>Dossiers de replays ajoutés manuellement</value>
+  </data>
+  <data name="Ignored Replays" xml:space="preserve">
+    <value>Replays ignorés</value>
+  </data>
+  <data name="These replays are skipped during decoding and uploading." xml:space="preserve">
+    <value>Ces replays sont ignorés lors du décodage et de l’envoi.</value>
+  </data>
+  <data name="Remove" xml:space="preserve">
+    <value>Retirer</value>
+  </data>
+  <data name="Active" xml:space="preserve">
+    <value>Actif</value>
+  </data>
+  <data name="Folder" xml:space="preserve">
+    <value>Dossier</value>
+  </data>
+  <data name="Database" xml:space="preserve">
+    <value>Base de données</value>
+  </data>
+  <data name="Data directory" xml:space="preserve">
+    <value>Dossier des données</value>
+  </data>
+  <data name="Data directory description" xml:space="preserve">
+    <value>Emplacement de la base de données locale qui contient les données de vos replays et vos paramètres.</value>
+  </data>
+  <data name="Copy path" xml:space="preserve">
+    <value>Copier le chemin</value>
+  </data>
+  <data name="Path copied." xml:space="preserve">
+    <value>Chemin copié.</value>
+  </data>
+  <data name="Could not copy the path." xml:space="preserve">
+    <value>Impossible de copier le chemin.</value>
+  </data>
+  <data name="Select a database backup to restore" xml:space="preserve">
+    <value>Sélectionnez une sauvegarde de la base de données à restaurer</value>
   </data>
 </root>

@@ -267,8 +267,7 @@ public sealed class ArcadeBackfillTests
             ratings.Object, NullLogger<ArcadeJobService>.Instance, config);
         Assert.IsTrue(await job.RunAsync());
         crawler.Verify(c => c.GetLobbyHistory(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
-        import.Verify(i => i.CheckDuplicateCandidates(), Times.Once);
-        import.Verify(i => i.CheckRealmDuplicateCandidates(), Times.Once);
+        import.Verify(i => i.AuditRecentDuplicates(It.IsAny<CancellationToken>()), Times.Once);
         import.Verify(i => i.FixPlayerNames(), Times.Once);
         ratings.Verify(r => r.CreateRatings(), Times.Once);
     }

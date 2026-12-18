@@ -19,7 +19,7 @@ using System.Threading.Channels;
 namespace dsstats.tests;
 
 [TestClass]
-public sealed class SpawnPlaybackUploadServiceTests
+public sealed partial class SpawnPlaybackUploadServiceTests
 {
     private static readonly JsonSerializerOptions UploadJsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -364,7 +364,128 @@ public sealed class SpawnPlaybackUploadServiceTests
         }
     }
 
-    private static ServiceProvider BuildServiceProvider(out SqliteConnection connection)
+    [TestMethod]
+    public Task SixPlayersAndTwoObserversInDifferentTimeZonesStoreOneReplay()
+        => VerifyMatchUploads(new(), earlyLeaver: false, leaverFirst: false);
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public Task SeededUploadsKeepOneCompleteReplayWhenPlayerLeavesFiveMinutesEarly(bool leaverFirst)
+        => VerifyMatchUploads(new(MergeSeeded: true), earlyLeaver: true, leaverFirst);
+
+    private static async Task VerifyMatchUploads(ReplayMatchingOptions matching, bool earlyLeaver, bool leaverFirst)
+    {
+        var tempDirectory = CreateTempDirectory();
+        await using var services = BuildServiceProvider(out var connection, matching);
+        await using var keepAlive = connection;
+        var importer = services.GetRequiredService<IImportService>();
+        await using var fixture = await UploadFixture.Create(tempDirectory, importer,
+            services.GetRequiredService<IDbContextFactory<DsstatsContext>>());
+        using var worker = new UploadProcessingService(NullLogger<UploadProcessingService>.Instance,
+            fixture.ContextFactory, fixture.UploadChannel, importer);
+        try
+        {
+            // Toon 1 is the potential leaver. Toons 7 and 8 only observe.
+            int[] order = leaverFirst ? [1, 7, 2, 3, 4, 5, 6, 8] : [7, 2, 3, 4, 5, 6, 8, 1];
+            double[] utcOffsetHours = [-8, -5, 0, 1, 5.5, 9, 10, -3];
+            List<string> hashes = [];
+            int lastJobId = 0;
+            foreach (var toon in order)
+            {
+                var replay = CreateMatchRecording(earlyLeaver, truncated: earlyLeaver && toon == 1);
+                hashes.Add(await UploadRecording(fixture.UploadService, replay, toon, TimeSpan.FromHours(utcOffsetHours[toon - 1])));
+
+                if (hashes.Count == 1)
+                {
+                    // The worker requeues unfinished jobs on startup.
+                    Assert.IsTrue(fixture.UploadChannel.Reader.TryRead(out _));
+                    await worker.StartAsync(default);
+                }
+                var job = await WaitForFinishedJob(fixture.ContextFactory, lastJobId);
+                Assert.IsNull(job.Error, job.Error);
+                lastJobId = job.UploadJobId;
+            }
+
+            await using var db = await fixture.ContextFactory.CreateDbContextAsync();
+            var jobs = await db.UploadJobs.ToListAsync();
+            Assert.HasCount(8, jobs);
+            Assert.AreEqual(8, jobs.Select(j => j.PlayerIds.Single()).Distinct().Count());
+            Assert.AreEqual(0, await db.ReplayImportConflicts.CountAsync());
+            Assert.AreEqual(earlyLeaver ? 2 : 1, hashes.Distinct().Count());
+            Assert.AreEqual(1, await db.Replays.CountAsync());
+            var stored = await db.Replays.Include(r => r.Players).Include(r => r.SpawnPlayback).SingleAsync();
+            var full = CreateMatchRecording(earlyLeaver, truncated: false);
+            Assert.AreEqual(hashes[0], stored.ReplayHash);
+            Assert.AreEqual(full.Gametime, stored.Gametime);
+            Assert.AreEqual(full.Duration, stored.Duration);
+            Assert.AreEqual(full.WinnerTeam, stored.WinnerTeam);
+            CollectionAssert.AreEqual(full.MiddleChanges, stored.MiddleChanges);
+            CollectionAssert.AreEquivalent(full.Players.Select(p => p.Name).ToArray(),
+                stored.Players.Select(p => p.Name).ToArray());
+            Assert.IsTrue(stored.Players.All(p => p.IsUploader));
+            Assert.AreEqual(earlyLeaver ? 600 : 900, stored.Players.Single(p => p.GamePos == 1).Duration);
+            Assert.IsNotNull(stored.SpawnPlayback);
+            var playback = SpawnPlaybackSidecarCodec.Decode(stored.SpawnPlayback.Payload, stored.SpawnPlayback.Compression);
+            Assert.AreEqual((int)(full.Duration * 22.4), playback.DurationGameloop);
+            CollectionAssert.AreEquivalent(hashes.Where(h => h != stored.ReplayHash).Distinct().ToArray(),
+                await db.ReplayHashAliases.Where(a => a.ReplayId == stored.ReplayId).Select(a => a.Hash).ToArrayAsync());
+        }
+        finally
+        {
+            await worker.StopAsync(default);
+            DeleteTempDirectory(tempDirectory);
+        }
+    }
+
+    private static async Task<string> UploadRecording(UploadService service, ReplayDto replay, int toon, TimeSpan offset)
+    {
+        var uploader = new RequestNames
+        {
+            Name = toon <= 6 ? $"Player{toon}" : $"Observer{toon}",
+            RegionId = 1, RealmId = 1, ToonId = toon
+        };
+        replay.SetUploader([uploader.ToToonIdDto()]);
+        var request = CreateUploadRequestFile(new()
+        {
+            AppGuid = Guid.NewGuid(),
+            AppVersion = "ma3.2.0",
+            RequestNames = [uploader],
+            Replays = [replay]
+        }, offset);
+        var playback = SpawnPlaybackSidecarCodec.EncodeWithMetadata(new(
+            DurationGameloop: (int)(replay.Duration * 22.4),
+            StepGameloops: 112,
+            Players: [new(2, [new(1, "Marine", 3, 1120, 165, 174, null, null, null, [])])],
+            Snapshots: []));
+        var result = await service.ProcessSpawnPlaybackUploadAsync(
+            request, CreateManifestJson(replay, playback),
+            CreateFormFiles(request, CreateFormFile("sidecar-0", playback.Payload)), default);
+        Assert.IsTrue(result.Success, result.Error);
+        var hash = result.ReplayHashes.Single();
+        Assert.AreEqual(replay.ComputeHash(), hash);
+        return hash;
+    }
+
+    private static ReplayDto CreateMatchRecording(bool earlyLeaver, bool truncated)
+    {
+        var replay = CreateReplay("Direct Strike", truncated ? 600 : 900);
+        replay.RandomSeed = 123456;
+        replay.BaseBuild = 95841;
+        replay.Gametime = new DateTime(2026, 5, 23, 23, 50, 0, DateTimeKind.Utc).AddSeconds(replay.Duration);
+        replay.MiddleChanges = truncated ? [1, 1120, 4500, 9000] : [1, 1120, 4500, 9000, 18000];
+        replay.WinnerTeam = truncated ? 0 : 1;
+        replay.Players = Enumerable.Range(1, 6).Select(CreatePlayer).ToList();
+        foreach (var player in replay.Players)
+        {
+            player.TeamId = player.GamePos <= 3 ? 1 : 2;
+            player.Duration = earlyLeaver && player.GamePos == 1 ? 600 : replay.Duration;
+            player.Result = truncated ? PlayerResult.None : player.TeamId == 1 ? PlayerResult.Win : PlayerResult.Los;
+        }
+        return replay;
+    }
+
+    private static ServiceProvider BuildServiceProvider(out SqliteConnection connection, ReplayMatchingOptions? matching = null)
     {
         var services = new ServiceCollection();
         // Keep the database alive while the worker and polling contexts open independent connections.
@@ -379,6 +500,7 @@ public sealed class SpawnPlaybackUploadServiceTests
         }));
         services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<DsstatsContext>>().CreateDbContext());
         services.AddSingleton(Mock.Of<IRatingService>());
+        if (matching != null) services.AddSingleton(matching);
         services.AddSingleton<IImportService, ImportService>();
         services.AddLogging();
 
@@ -390,12 +512,12 @@ public sealed class SpawnPlaybackUploadServiceTests
         return serviceProvider;
     }
 
-    private static async Task<UploadJob> WaitForFinishedJob(IDbContextFactory<DsstatsContext> contextFactory)
+    private static async Task<UploadJob> WaitForFinishedJob(IDbContextFactory<DsstatsContext> contextFactory, int afterJobId = 0)
     {
         for (var i = 0; i < 100; i++)
         {
             await using var context = await contextFactory.CreateDbContextAsync();
-            var job = await context.UploadJobs.SingleOrDefaultAsync();
+            var job = await context.UploadJobs.SingleOrDefaultAsync(j => j.UploadJobId > afterJobId);
             if (job?.FinishedAt is not null)
             {
                 return job;
@@ -464,6 +586,10 @@ public sealed class SpawnPlaybackUploadServiceTests
     }
 
     private static string CreateManifestJson(ReplayDto replay, int payloadLength)
+        => CreateManifestJson(replay, new SpawnPlaybackEncodedSidecar([], payloadLength, 16, 1,
+            Compression: SpawnPlaybackCompression.GZip));
+
+    private static string CreateManifestJson(ReplayDto replay, SpawnPlaybackEncodedSidecar playback)
     {
         SpawnPlaybackUploadManifestEntryDto[] manifest =
         [
@@ -471,22 +597,28 @@ public sealed class SpawnPlaybackUploadServiceTests
             {
                 ReplayHash = replay.ComputeHash(),
                 PartName = "sidecar-0",
-                FormatVersion = SpawnPlaybackSidecarCodec.FormatVersion,
-                Compression = SpawnPlaybackCompression.GZip,
-                CompressedLength = payloadLength,
-                UncompressedLength = 16,
-                UnitCount = 1,
+                FormatVersion = playback.FormatVersion,
+                Compression = playback.Compression,
+                CompressedLength = playback.CompressedLength,
+                UncompressedLength = playback.UncompressedLength,
+                UnitCount = playback.UnitCount,
             }
         ];
         return JsonSerializer.Serialize(manifest, UploadJsonOptions);
     }
 
-    private static IFormFile CreateUploadRequestFile(UploadRequestDto request)
+    private static IFormFile CreateUploadRequestFile(UploadRequestDto request, TimeSpan? offset = null)
     {
+        var json = JsonSerializer.SerializeToNode(request, UploadJsonOptions)!;
+        if (offset.HasValue)
+        {
+            // Preserve the uploader's actual UTC offset on the wire, including across midnight.
+            json["replays"]![0]!["gametime"] = new DateTimeOffset(request.Replays.Single().Gametime).ToOffset(offset.Value);
+        }
         using var compressed = new MemoryStream();
         using (var gzip = new GZipStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
         {
-            JsonSerializer.Serialize(gzip, request, UploadJsonOptions);
+            JsonSerializer.Serialize(gzip, json, UploadJsonOptions);
         }
 
         return CreateFormFile("request", compressed.ToArray(), "request.json.gz");

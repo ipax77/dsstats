@@ -102,10 +102,12 @@
                     </div>
                     <div class="card-body bgchart">
                         <p class="small text-muted">
-                            Candidates are inferred from the newest 10 decoded replays. The top candidate is auto-saved if you have no stored profile yet.
+                            Each region uses its newest 10 decoded games. After at least 5 games, we auto-save the
+                            leader if they appear in at least 80% of games and lead by at least 20 percentage points.
+                            We skip regions with a saved profile and players you removed.
                         </p>
 
-                        @if (candidates.Count == 0)
+                        @if (regions.Count == 0)
                         {
                             <div class="alert alert-secondary mb-0">
                                 No replay-based candidates found yet.
@@ -113,26 +115,23 @@
                         }
                         else
                         {
-                            @foreach (var candidate in candidates)
+                            @foreach (var region in regions)
                             {
-                                var alreadyTracked = profiles.Any(profile => SameToonId(profile.ToonId, candidate.ToonId));
-                                <div class="border rounded p-3 mb-3">
-                                    <div class="fw-semibold">@candidate.Name</div>
-                                    <div class="small text-muted mb-2">
-                                        Toon: @FormatToonId(candidate.ToonId) | Seen @candidate.Count times
-                                    </div>
-
-                                    @if (alreadyTracked)
-                                    {
-                                        <span class="badge text-bg-success">Tracked</span>
-                                    }
-                                    else
-                                    {
-                                        <button class="btn btn-outline-light btn-sm" @onclick="() => UseCandidate(candidate)">
-                                            Use Candidate
-                                        </button>
-                                    }
-                                </div>
+                                <h5>@Data.GetRegionString(region.Region) (Region @region.Region)</h5>
+                                @foreach (var candidate in region.Candidates.Take(2))
+                                {
+                                    @CandidateCard(candidate, region.ReplayCount)
+                                }
+                                @if (region.Candidates.Count > 2)
+                                {
+                                    <details class="mb-3">
+                                        <summary class="mb-2">Other players (@(region.Candidates.Count - 2))</summary>
+                                        @foreach (var candidate in region.Candidates.Skip(2))
+                                        {
+                                            @CandidateCard(candidate, region.ReplayCount)
+                                        }
+                                    </details>
+                                }
                             }
                         }
                     </div>
@@ -144,10 +143,27 @@
 
 @code {
     private readonly List<TrackedProfileDto> profiles = [];
-    private List<ProfileCandidateDto> candidates = [];
+    private List<RegionalCandidatesDto> regions = [];
     private bool isLoading = true;
     private bool isSaving;
     private string? statusMessage;
+
+    private RenderFragment CandidateCard(ProfileCandidateDto candidate, int replayCount) => @<div class="border rounded p-3 mb-3">
+        <div class="fw-semibold">@candidate.Name</div>
+        <div class="small text-muted mb-2">
+            @FormatToonId(candidate.ToonId) · Seen in @candidate.Count of @replayCount games
+        </div>
+        @if (profiles.Any(profile => SameToonId(profile.ToonId, candidate.ToonId)))
+        {
+            <span class="badge text-bg-success">Tracked</span>
+        }
+        else
+        {
+            <button class="btn btn-outline-light btn-sm" @onclick="() => UseCandidate(candidate)">
+                Use Candidate
+            </button>
+        }
+    </div>;
 
     protected override async Task OnInitializedAsync()
     {
@@ -159,11 +175,10 @@
         isLoading = true;
         statusMessage = null;
 
-        await PwaSessionProgressStore.EnsureDefaultTrackedProfileAsync();
-
+        var detection = await PwaSessionProgressStore.RefreshTrackedProfilesAsync();
         profiles.Clear();
-        profiles.AddRange(await PwaSessionProgressStore.GetTrackedProfilesAsync());
-        candidates = await PwaSessionProgressStore.GetProfileCandidatesAsync();
+        profiles.AddRange(detection.Profiles);
+        regions = detection.Regions.Where(region => region.Candidates.Count > 0).ToList();
 
         isLoading = false;
     }
@@ -192,7 +207,6 @@
         profiles.Add(new TrackedProfileDto
         {
             Active = true,
-            AutoDetected = true,
             Name = candidate.Name,
             ToonId = CloneToonId(candidate.ToonId),
         });

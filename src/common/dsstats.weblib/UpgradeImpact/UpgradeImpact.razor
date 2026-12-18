@@ -1,0 +1,270 @@
+@using dsstats.shared
+@using dsstats.shared.UpgradeImpact
+@using static dsstats.shared.UpgradeImpact.ImpactAxis
+
+<div class="comparison">
+    @if (pairs.Count > 0)
+    {
+        <div class="directions" role="group" aria-label="Upgrade to compare">
+            @foreach (var option in axes)
+            {
+                <button type="button" aria-pressed="@Pressed(option == axis)" @onclick="() => SelectAxis(option)">
+                    <i class="bi @Icon(option)" aria-hidden="true"></i> @Title(option)
+                </button>
+            }
+        </div>
+
+        <div class="toolbar">
+            @if (lines.Length > 1)
+            {
+                <label class="line">Upgrade group
+                    <select class="form-select form-select-sm" @bind="Line" @bind:after="ResetGroups">
+                        @foreach (var group in lines)
+                        {
+                            <option value="@group">@group</option>
+                        }
+                    </select>
+                </label>
+            }
+            <label class="toggle"><input type="checkbox" @bind="hideUnchanged" /> Hide unchanged</label>
+        </div>
+
+        <div class="levels">
+            @foreach (var option in axes.OrderByDescending(a => a == axis))
+            {
+                bool comparing = option == axis;
+                string label = comparing ? option switch
+                {
+                    Weapons => "Weapon levels",
+                    Armor => "Armor levels",
+                    _ => "Shield levels"
+                } : Title(option);
+                <div>
+                    <div class="caption">@label</div>
+                    <div class="segments" role="group" aria-label="@label">
+                        @for (int i = 0; i < (comparing ? 3 : 4); i++)
+                        {
+                            int level = i;
+                            <button type="button" aria-pressed="@Pressed(levels[option] == level)"
+                                    @onclick="() => levels = levels.Set(option, level)">
+                                @(comparing ? $"{level} → {level + 1}" : Format(level))
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+
+        var groups = Groups();
+        @if (groups.Count == 0)
+        {
+            <p class="notice" role="status">No changes at these levels. Try another upgrade or show unchanged matchups.</p>
+        }
+        @foreach (var group in groups)
+        {
+            var unit = group.Key;
+            bool open = expanded.Contains(unit.Id);
+            <section class="unit-group" @key="unit.Id">
+                <h2>
+                    <button type="button" aria-expanded="@Pressed(open)" @onclick="() => Toggle(expanded, unit.Id)">
+                        <i class="bi @(open ? "bi-chevron-down" : "bi-chevron-right")" aria-hidden="true"></i>
+                        @unit.Name
+                        <span class="summary">@group.Count(r => r.Before != r.After)@(!hideUnchanged ? $" of {group.Count()}" : "") changed</span>
+                    </button>
+                </h2>
+                @if (open)
+                {
+                    @foreach (var weapon in group.GroupBy(r => axis == Weapons ? r.Pair.Weapon : null))
+                    {
+                        @if (weapon.Key != null)
+                        {
+                            <div class="weapon">@WeaponLabel(weapon.First().Pair) · @weapon.Key.Hits @(weapon.Key.Hits == 1 ? "hit" : "hits") per volley</div>
+                        }
+                        <div class="columns heading"><span>@(axis == Weapons ? "Target" : "Attacker")</span><span>Volleys to kill</span><span>Effect</span></div>
+                        @foreach (var row in weapon.OrderByDescending(r => r.Before != r.After))
+                        {
+                            var pair = row.Pair;
+                            bool showing = details.Contains(pair.Key);
+                            string? assumption = pair.Assumption(levels, axis);
+                            <div @key="pair.Key" class="result">
+                                <button type="button" class="columns target" aria-expanded="@Pressed(showing)"
+                                        @onclick="() => Toggle(details, pair.Key)">
+                                    <span>
+                                        <strong>@(axis == Weapons ? pair.Target.Name : pair.Attacker.Name)</strong>
+                                        @if (axis != Weapons)
+                                        {
+                                            <small>@WeaponLabel(pair)</small>
+                                        }
+                                    </span>
+                                    <span class="counts">@row.Before <span>→</span> @row.After</span>
+                                    <span>
+                                        @if (row.Before != row.After)
+                                        {
+                                            <span class="effect">@VolleyChangeText.Absolute(row.Before, row.After) <span>(@VolleyChangeText.Relative(row.Before, row.After))</span></span>
+                                        }
+                                        else
+                                        {
+                                            <span class="unchanged">No change</span>
+                                            @if (NextChange(pair, row.After) is { } hint)
+                                            {
+                                                <small>@hint</small>
+                                            }
+                                        }
+                                        @if (assumption != null)
+                                        {
+                                            <small class="assumed" title="@assumption">Assumed</small>
+                                        }
+                                    </span>
+                                    <i class="bi @(showing ? "bi-chevron-up" : "bi-chevron-down")" aria-hidden="true"></i>
+                                </button>
+                                @if (showing)
+                                {
+                                    <PairDetails Pair="pair" Axis="axis" Levels="levels" />
+                                }
+                            </div>
+                        }
+                    }
+                }
+            </section>
+        }
+        <p class="note">Full health and shields before ability costs. All hits land on one target. Each weapon is shown separately.
+            Armor normally applies per hit, with a minimum of 0.5 damage before damage reduction.
+            Selected abilities stay active throughout. No splash, external buffs or regeneration.</p>
+    }
+    else if (Attackers.Count > 0 && Attackers.All(a => a.Weapons.Count == 0))
+    {
+        <p class="notice" role="status">No direct weapons are recorded for @Attackers[0].Commander. Swap commanders to use these units as targets.</p>
+    }
+    else
+    {
+        <p class="notice" role="status">No supported direct attacks for this matchup. Try swapping commanders.</p>
+    }
+    @if (unsupported.Count > 0)
+    {
+        <details class="unsupported">
+            <summary>Unsupported · @unsupported.Count</summary>
+            <ul>
+                @foreach (string reason in unsupported)
+                {
+                    <li>@reason</li>
+                }
+            </ul>
+        </details>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ImpactUnit> Attackers { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<ImpactUnit> Defenders { get; set; } = [];
+    [Parameter] public ImpactSelection? Selection { get; set; }
+    private bool initialized;
+
+    private readonly HashSet<int> expanded = [];
+    private readonly HashSet<(int Attacker, int Weapon, int Target)> details = [];
+    private readonly HashSet<string> unsupported = [];
+    private readonly List<ImpactMatchup> pairs = [];
+    private readonly Dictionary<ImpactAxis, string> selectedLines = [];
+    private ImpactAxis[] axes = [];
+    private ImpactAxis axis;
+    private ImpactLevels levels = new(1, 0, 0);
+    private string[] lines = [];
+    private string Line
+    {
+        get => selectedLines.GetValueOrDefault(axis) ?? lines.FirstOrDefault() ?? "";
+        set => selectedLines[axis] = value;
+    }
+    private bool hideUnchanged;
+
+    protected override void OnParametersSet()
+    {
+        unsupported.Clear();
+        pairs.Clear();
+        foreach (var unit in Attackers.Where(u => u.Weapons.Count == 0))
+            unsupported.Add($"{unit.Name} · No direct weapon data.");
+        foreach (var pair in ImpactMatchup.Create(Attackers, Defenders))
+        {
+            if (pair.Calculator != null) pairs.Add(pair);
+            else unsupported.Add($"{pair.Attacker.Name} · {pair.Weapon.Name} → {pair.Target.Name} · {pair.Unsupported}");
+        }
+        axes = pairs.Any(p => p.Target.Shields > 0) ? [Weapons, Armor, Shields] : [Weapons, Armor];
+        if (!axes.Contains(Shields)) levels = levels.Set(Shields, 0);
+        if (!initialized && Selection is { } initial && pairs.FirstOrDefault(p => p.Key == initial.Key) is { } focus)
+        {
+            axis = initial.Axis;
+            levels = initial.Levels;
+            Line = focus.Upgrade(axis);
+            expanded.Add(GroupUnit(focus).Id);
+            details.Add(focus.Key);
+        }
+        initialized = true;
+        SelectAxis(axes.Contains(axis) ? axis : Weapons);
+    }
+
+    private void SelectAxis(ImpactAxis value)
+    {
+        bool switchSide = (axis == Weapons) != (value == Weapons);
+        axis = value;
+        if (levels[axis] == 3) levels = levels.Set(axis, 2);
+        lines = pairs.Where(Eligible).Select(p => p.Upgrade(axis)).Distinct()
+            .OrderByDescending(name => name.StartsWith("Ground ") || name.StartsWith("Infantry "))
+            .ThenBy(name => name).ToArray();
+        if (!lines.Contains(Line)) selectedLines.Remove(axis);
+        if (switchSide)
+        {
+            expanded.Clear();
+            foreach (var pair in VisiblePairs().Where(p => details.Contains(p.Key)))
+                expanded.Add(GroupUnit(pair).Id);
+        }
+        if (!VisiblePairs().Any(p => expanded.Contains(GroupUnit(p).Id))) ResetGroups();
+    }
+
+    private static string WeaponLabel(ImpactMatchup pair) =>
+        pair.Form == null ? pair.Weapon.Name : $"{pair.Weapon.Name} · {pair.Form}";
+    private ImpactUnit GroupUnit(ImpactMatchup pair) => axis == Weapons ? pair.Attacker : pair.Target;
+    private bool Eligible(ImpactMatchup pair) => axis != Shields || pair.Target.Shields > 0;
+    private IEnumerable<ImpactMatchup> VisiblePairs() => pairs.Where(p => Eligible(p) && p.Upgrade(axis) == Line);
+
+    private void ResetGroups()
+    {
+        expanded.Clear();
+        // Keep the entire defender list in reach until a player chooses a unit.
+        if (axis != Weapons) return;
+        var visible = VisiblePairs();
+        var units = visible.Select(GroupUnit).Distinct().OrderBy(u => u.Name);
+        var first = units.FirstOrDefault(u => u is { Commander: Commander.Terran, Name: "Marine" })
+            ?? units.FirstOrDefault();
+        if (first != null) expanded.Add(first.Id);
+    }
+
+    private sealed record Row(ImpactMatchup Pair, long Before, long After);
+
+    private List<IGrouping<ImpactUnit, Row>> Groups()
+    {
+        var after = levels.Set(axis, levels[axis] + 1);
+        return VisiblePairs()
+            .Select(p => new Row(p, p.Calculator!.Volleys(levels), p.Calculator.Volleys(after)))
+            .Where(r => !hideUnchanged || r.Before != r.After)
+            .OrderByDescending(r => r.Pair.Key == Selection?.Key)
+            .GroupBy(r => GroupUnit(r.Pair)).OrderByDescending(g => g.Any(r => r.Pair.Key == Selection?.Key))
+            .ThenBy(g => g.Key.Name).ToList();
+    }
+
+    private string? NextChange(ImpactMatchup pair, long current)
+    {
+        for (int level = levels[axis] + 2; level <= 3; level++)
+        {
+            var count = pair.Calculator!.Volleys(levels.Set(axis, level));
+            if (count != current) return $"{count} at +{level}";
+        }
+        return null;
+    }
+
+    private string Title(ImpactAxis value) => $"{(value == Weapons ? Attackers[0].Commander : Defenders[0].Commander)} {value.ToString().ToLowerInvariant()}";
+    private static string Icon(ImpactAxis value) => value switch { Weapons => "bi-crosshair", Armor => "bi-shield", _ => "bi-shield-shaded" };
+    private static string Format(int level) => level == 0 ? "0" : $"+{level}";
+    private static string Pressed(bool value) => value ? "true" : "false";
+    private static void Toggle<T>(HashSet<T> items, T key)
+    {
+        if (!items.Remove(key)) items.Add(key);
+    }
+}

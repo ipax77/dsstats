@@ -22,6 +22,9 @@ public class ReplayPlayerRatingDto
 public class ReplayDetails
 {
     public string ReplayHash { get; set; } = string.Empty;
+    public string? PublicMatchDigest { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool LocalUploadAccepted { get; set; }
     public ReplayDto Replay { get; set; } = null!;
     public List<ReplayRatingDto> ReplayRatings { get; set; } = [];
 

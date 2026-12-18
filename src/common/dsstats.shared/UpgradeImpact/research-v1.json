@@ -1,0 +1,541 @@
+{
+  "Protoss": [
+    {
+      "Id": "glaives",
+      "Name": "Resonating Glaives",
+      "Description": "Adept · +45% attack speed",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Adept", "AttackSpeedPercent": 45 }
+      ]
+    }
+  ],
+  "Terran": [
+    {
+      "Id": "stim",
+      "Name": "Stimpack",
+      "Description": "+50% attack speed · Marine −10 life, Marauder −20 life",
+      "DefaultEnabled": false,
+      "ActiveAbility": true,
+      "Effects": [
+        { "Unit": "Marine", "BaseLife": 45, "Life": -10, "AttackSpeedPercent": 50 },
+        { "Unit": "Marauder", "BaseLife": 125, "Life": -20, "AttackSpeedPercent": 50 }
+      ]
+    },
+    {
+      "Id": "combat-shield",
+      "Name": "Combat Shield",
+      "Description": "Marine · +10 life",
+      "DefaultEnabled": true,
+      "Effects": [
+        { "Unit": "Marine", "BaseLife": 45, "Life": 10 }
+      ]
+    },
+    {
+      "Id": "infernal",
+      "Name": "Infernal Pre-Igniter",
+      "Description": "vs Light · Hellion +5, Hellbat +12",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Hellion", "Weapon": "Infernal Flamethrower", "BaseDamage": 8, "Against": "Light", "BaseBonus": 14, "BonusDamage": 5 },
+        { "Unit": "Hellbat", "Weapon": "Napalm Spray", "BaseDamage": 18, "Against": "Light", "BonusDamage": 12 }
+      ]
+    }
+  ],
+  "Zerg": [
+    {
+      "Id": "plating",
+      "Name": "Chitinous Plating",
+      "Description": "Ultralisk · +2 armor",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Ultralisk", "BaseArmor": 2, "Armor": 2 }
+      ]
+    }
+  ],
+  "Abathur": [
+    {
+      "Id": "adaptive",
+      "Name": "Adaptive Plating",
+      "Description": "Vile Roach · +6 armor below half life",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Vile Roach", "BaseArmor": 1, "ArmorBelowHalf": 6 }
+      ]
+    },
+    {
+      "Id": "bile",
+      "Name": "Hydriodic Bile",
+      "Description": "Vile Roach · +8 damage vs Light",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Vile Roach", "Weapon": "Acid Saliva", "BaseDamage": 16, "Against": "Light", "BonusDamage": 8 }
+      ]
+    },
+    {
+      "Id": "glands",
+      "Name": "Pressurized Glands",
+      "Description": "Locust · can attack air",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Locust", "Weapon": "Acid Spit (Locust)", "Targets": "Ground, Air" }
+      ]
+    },
+    {
+      "Id": "sundering",
+      "Name": "Sundering Glave",
+      "Description": "Mutalisk · double damage vs Armored",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Mutalisk", "Weapon": "Glave Wurm", "BaseDamage": 9, "Against": "Armored", "Multiplier": 2 }
+      ]
+    }
+  ],
+  "Alarak": [
+    {
+      "Id": "blood",
+      "Name": "Blood Shields",
+      "Description": "Supplicant · +2 shield armor",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Supplicant", "BaseShieldArmor": 0, "ShieldArmor": 2 }
+      ]
+    },
+    {
+      "Id": "soul",
+      "Name": "Soul Augmentation",
+      "Description": "Supplicant · +25 shields",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Supplicant", "BaseShields": 125, "Shields": 25 }
+      ]
+    },
+    {
+      "Id": "mortars",
+      "Name": "Fusion Mortars",
+      "Description": "Vanguard · +7 per hit vs Armored",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Vanguard", "Weapon": "Scatter Cannons", "BaseDamage": 8, "Against": "Armored", "BonusDamage": 7 }
+      ]
+    },
+    {
+      "Id": "tracking",
+      "Name": "Aerial Tracking",
+      "Description": "Wrathwalker · can attack air",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Wrathwalker", "Weapon": "Charged Blast", "Targets": "Ground, Air" }
+      ]
+    }
+  ],
+  "Artanis": [
+    {
+      "Id": "mesh",
+      "Name": "Trillic Compression Mesh",
+      "Description": "Dragoon · +20 life",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Dragoon", "BaseLife": 100, "Life": 20 }
+      ]
+    }
+  ],
+  "Dehaka": [
+    {
+      "Id": "acid",
+      "Name": "Dissolving Acid",
+      "Description": "Ravasaur · +15 damage vs Armored",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Ravasaur", "Weapon": "Volatile Projection", "BaseDamage": 15, "Against": "Armored", "BonusDamage": 15 }
+      ]
+    },
+    {
+      "Id": "fire",
+      "Name": "Concentrated Fire",
+      "Description": "Primal Igniter · +15 damage vs Light",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Primal Igniter", "Weapon": "Fire Breath", "BaseDamage": 25, "Against": "Light", "BonusDamage": 15 }
+      ]
+    },
+    {
+      "Id": "glave",
+      "Name": "Slicing Glave",
+      "Description": "Primal Mutalisk · double damage vs air",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Primal Mutalisk", "Weapon": "Glave Wurm", "Targets": "Ground" },
+        { "Unit": "Primal Mutalisk", "Weapon": "Slicing Glave", "Unlock": true, "BaseDamage": 21, "Damage": 7, "Scaling": 1 }
+      ]
+    }
+  ],
+  "Fenix": [
+    {
+      "Id": "armaments",
+      "Name": "Purifier Armaments",
+      "Description": "Fenix · +15 damage in all three suits",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Fenix - Praetor", "Weapon": "Purifier Blades", "BaseDamage": 35, "Damage": 15 },
+        { "Unit": "Fenix - Dragoon", "Weapon": "Phase Disruptor", "BaseDamage": 55, "Damage": 15 },
+        { "Unit": "Fenix - Arbiter", "Weapon": "Warspace Cannon", "BaseDamage": 35, "Damage": 15 }
+      ]
+    }
+  ],
+  "Horner": [
+    {
+      "Id": "reactor",
+      "Name": "Overcharged Reactor",
+      "Description": "Sovereign Battlecruiser · unlock Mini Yamato Gun",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Sovereign Battlecruiser", "Weapon": "Mini Yamato Gun", "Unlock": true }
+      ]
+    }
+  ],
+  "Karax": [
+    {
+      "Id": "fire-beam",
+      "Name": "Fire Beam",
+      "Description": "Purifier Colossus · +5 direct damage per hit, burn excluded",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Purifier Colossus", "Weapon": "Incendiary Lance", "BaseDamage": 15, "Damage": 5 }
+      ]
+    }
+  ],
+  "Kerrigan": [
+    {
+      "Id": "adrenal",
+      "Name": "Adrenal Glands",
+      "Description": "Raptorling · +40% attack speed",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Raptorling", "AttackSpeedPercent": 40 }
+      ]
+    },
+    {
+      "Id": "frenzy",
+      "Name": "Frenzy",
+      "Description": "Hydralisk · +50% attack speed",
+      "DefaultEnabled": false,
+      "ActiveAbility": true,
+      "Effects": [
+        { "Unit": "Hydralisk", "AttackSpeedPercent": 50 }
+      ]
+    },
+    {
+      "Id": "hardened",
+      "Name": "Hardened Carapace",
+      "Description": "Raptorling · +10 life",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Raptorling", "BaseLife": 35, "Life": 10 }
+      ]
+    },
+    {
+      "Id": "ancillary",
+      "Name": "Ancillary Carapace",
+      "Description": "Hydralisk · +20 life",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Hydralisk", "BaseLife": 80, "Life": 20 }
+      ]
+    },
+    {
+      "Id": "plating",
+      "Name": "Chitinous Plating",
+      "Description": "Torrasque · +2 armor",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Torrasque", "BaseArmor": 2, "Armor": 2 }
+      ]
+    },
+    {
+      "Id": "porous",
+      "Name": "Porous Cartilage",
+      "Description": "Brood Lord · +100 life",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Brood Lord", "BaseLife": 225, "Life": 100 }
+      ]
+    },
+    {
+      "Id": "fortitude",
+      "Name": "Heroic Fortitude",
+      "Description": "Kerrigan · +200 life",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Kerrigan", "BaseLife": 600, "Life": 200 }
+      ]
+    }
+  ],
+  "Mengsk": [
+    {
+      "Id": "scatter-veil",
+      "Name": "Scatter Veil",
+      "Description": "Imperial Intercessor · +100 shields",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Imperial Intercessor", "BaseShields": 0, "Shields": 100 }
+      ]
+    },
+    {
+      "Id": "neosteel",
+      "Name": "Neosteel Fortified Armor",
+      "Description": "Supply Bunker, Missile Turret and Earthsplitter Ordnance · +200 life, +2 armor",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Supply Bunker", "BaseLife": 400, "BaseArmor": 1, "Life": 200, "Armor": 2 },
+        { "Unit": "Missile Turret", "BaseLife": 250, "BaseArmor": 0, "Life": 200, "Armor": 2 },
+        { "Unit": "Earthsplitter Ordnance", "BaseLife": 400, "BaseArmor": 1, "Life": 200, "Armor": 2 }
+      ]
+    }
+  ],
+  "Nova": [
+    {
+      "Id": "super-stim",
+      "Name": "Super Stimpack",
+      "Description": "Elite Marine · +50% attack speed, healing excluded",
+      "DefaultEnabled": false,
+      "ActiveAbility": true,
+      "Effects": [
+        { "Unit": "Elite Marine", "AttackSpeedPercent": 50 }
+      ]
+    },
+    {
+      "Id": "infernal",
+      "Name": "Infernal Pre-Igniter",
+      "Description": "Hellbat Ranger · +15 damage vs Light",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Hellbat Ranger", "Weapon": "Napalm Spray", "BaseDamage": 27, "Against": "Light", "BaseBonus": 45, "BonusDamage": 15 }
+      ]
+    }
+  ],
+  "Raynor": [
+    {
+      "Id": "combat-shield",
+      "Name": "Combat Shield",
+      "Description": "Marine · +10 life",
+      "DefaultEnabled": true,
+      "Effects": [
+        { "Unit": "Marine", "BaseLife": 45, "Life": 10 }
+      ]
+    },
+    {
+      "Id": "juggernaut",
+      "Name": "Juggernaut Plating",
+      "Description": "Firebat · +100 life, +2 armor",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Firebat", "BaseLife": 100, "Life": 100, "BaseArmor": 1, "Armor": 2 }
+      ]
+    },
+    {
+      "Id": "siege",
+      "Name": "Advanced Siege Tech",
+      "Description": "Siege Tank · assume siege mode (+3 armor)",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Siege Tank", "BaseArmor": 1, "Armor": 3, "Weapon": "Crucio Shock Cannons", "OnlyWeapon": true }
+      ]
+    }
+  ],
+  "Stetmann": [
+    {
+      "Id": "adrenal",
+      "Name": "Synthetic Adrenal Pumps",
+      "Description": "Mecha Zergling · +100% attack speed while powered",
+      "DefaultEnabled": false,
+      "ActiveAbility": true,
+      "Effects": [
+        { "Unit": "Mecha Zergling", "AttackSpeedPercent": 100 }
+      ]
+    },
+    {
+      "Id": "chitanium",
+      "Name": "Chitanium Plating",
+      "Description": "Mecha Ultralisk · 25% less damage taken",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Mecha Ultralisk", "DamageReductionPercent": 25 }
+      ]
+    },
+    {
+      "Id": "missiles",
+      "Name": "Erudition Missile Launchers",
+      "Description": "Mecha Hydralisk · unlock Erudition Missiles (base attack)",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Mecha Hydralisk", "Weapon": "Erudition Missiles", "Unlock": true }
+      ]
+    }
+  ],
+  "Stukov": [
+    {
+      "Id": "calcified",
+      "Name": "Calcified Armor",
+      "Description": "Infested Bunker · +3 armor",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Infested Bunker", "BaseArmor": 1, "Armor": 3 }
+      ]
+    },
+    {
+      "Id": "braced",
+      "Name": "Braced Exoskeleton",
+      "Description": "Infested Banshee · +100 life",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Infested Banshee", "BaseLife": 140, "Life": 100 }
+      ]
+    },
+    {
+      "Id": "enzymes",
+      "Name": "Acidic Enzymes",
+      "Description": "Infested Siege Tank and Volatile Infested · +15 damage vs Armored",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Infested Siege Tank", "Weapon": "Tentacle", "BaseDamage": 25, "Against": "Armored", "BaseBonus": 30, "BonusDamage": 15 },
+        { "Unit": "Infested Siege Tank", "Weapon": "Volatile Infested", "BaseDamage": 40, "Against": "Armored", "BonusDamage": 15 },
+        { "Unit": "Volatile Infested", "Weapon": "Volatile Burst", "BaseDamage": 40, "Against": "Armored", "BonusDamage": 15 }
+      ]
+    },
+    {
+      "Id": "viral",
+      "Name": "Viral Contamination",
+      "Description": "Infested Liberator · +7 per hit to primary target, bypasses armor",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Infested Liberator", "Weapon": "H.A.L.O. Pathogens", "BaseDamage": 7, "ExtraHit": 7, "ExtraIgnoresArmor": true }
+      ]
+    }
+  ],
+  "Swann": [
+    {
+      "Id": "infernal",
+      "Name": "Infernal Pre-Igniter",
+      "Description": "Hellbat · +10 damage vs Light",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Hellbat", "Weapon": "Napalm Spray", "BaseDamage": 18, "Against": "Light", "BaseBonus": 30, "BonusDamage": 10 }
+      ]
+    },
+    {
+      "Id": "plating",
+      "Name": "Infernal Plating",
+      "Description": "Hellbat · +2 armor",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Hellbat", "BaseArmor": 0, "Armor": 2 }
+      ]
+    },
+    {
+      "Id": "drill-1",
+      "Name": "Laser Drill Level 1",
+      "Description": "Drakken Laser Drill · +10 beam damage",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Drakken Laser Drill", "Weapon": "Ventorini Beam", "BaseDamage": 20, "Damage": 10 }
+      ]
+    },
+    {
+      "Id": "drill-2",
+      "Name": "Laser Drill Level 2",
+      "Description": "Drakken Laser Drill · +20 beam damage after level 1",
+      "DefaultEnabled": false,
+      "Requires": "drill-1",
+      "Effects": [
+        { "Unit": "Drakken Laser Drill", "Weapon": "Ventorini Beam", "BaseDamage": 20, "Damage": 20 }
+      ]
+    },
+    {
+      "Id": "maelstrom",
+      "Name": "Maelstrom Rounds",
+      "Description": "Siege Tank · separate 40 damage hit in siege mode",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Siege Tank", "Weapon": "Crucio Shock Cannons", "BaseDamage": 35, "ExtraHit": 40 }
+      ]
+    }
+  ],
+  "Tychus": [
+    {
+      "Id": "stim",
+      "Name": "Secret Stash Stimpack",
+      "Description": "Rattlesnake · +50% attack speed, healing excluded",
+      "DefaultEnabled": false,
+      "ActiveAbility": true,
+      "Effects": [
+        { "Unit": "Kev \"Rattlesnake\" West", "AttackSpeedPercent": 50 }
+      ]
+    },
+    {
+      "Id": "frame",
+      "Name": "Umojan Turret Frame",
+      "Description": "Warhound Turret · +112.5 life, +14 damage",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Warhound Turret", "BaseLife": 150, "Life": 112.5, "Weapon": "Lil' Tom", "BaseDamage": 18, "Damage": 14 }
+      ]
+    },
+    {
+      "Id": "malice",
+      "Name": "M.A.L.I.C.E. Ammunition",
+      "Description": "Cannonball · double weapon damage",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Rob \"Cannonball\" Boswell", "Weapon": "Meteor Smasher", "BaseDamage": 50, "Multiplier": 2 }
+      ]
+    },
+    {
+      "Id": "suit",
+      "Name": "XCMC-670",
+      "Description": "Blaze · take at most 30 damage per hit",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Miles \"Blaze\" Lewis", "DamageCap": 30 }
+      ]
+    }
+  ],
+  "Zagara": [
+    {
+      "Id": "adrenal",
+      "Name": "Adrenal Glands",
+      "Description": "Swarmling · +40% attack speed",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Swarmling", "AttackSpeedPercent": 40 }
+      ]
+    },
+    {
+      "Id": "hardened",
+      "Name": "Hardened Carapace",
+      "Description": "Swarmling · +10 life",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Swarmling", "BaseLife": 35, "Life": 10 }
+      ]
+    },
+    {
+      "Id": "acid",
+      "Name": "Corrosive Acid",
+      "Description": "Splitterling · +40 direct damage, +80 vs Structures",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Splitterling", "Weapon": "Volatile Burst", "BaseDamage": 40, "Damage": 40, "Against": "Structure", "BaseBonus": 50, "BonusDamage": 40 }
+      ]
+    },
+    {
+      "Id": "fortitude",
+      "Name": "Heroic Fortitude",
+      "Description": "Zagara · +200 life",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Zagara", "BaseLife": 600, "Life": 200 }
+      ]
+    }
+  ]
+}

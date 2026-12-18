@@ -1,0 +1,41 @@
+@using dsstats.shared
+@inject dsstats.indexedDb.Services.IndexedDbService Database
+@inject dsstats.pwa.Services.DecodeService Decoder
+@inject IConfiguration Configuration
+@implements IDisposable
+
+@if (url != null)
+{
+    <dsstats.weblib.Replays.ReplayLinkActions @key="url" Url="@url" ShowOpenOnline="true" />
+}
+
+@code {
+    [Parameter, EditorRequired] public string Hash { get; set; } = "";
+    private string? loadedHash, url;
+
+    protected override void OnInitialized() => Decoder.UploadAccepted += Accepted;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedHash == Hash || !Configuration.GetValue<bool>("ReplaySharing:Enabled")) return;
+        loadedHash = Hash;
+        url = null;
+        await Refresh(Hash);
+    }
+
+    private async Task Refresh(string hash)
+    {
+        if (!Configuration.GetValue<bool>("ReplaySharing:Enabled")) return;
+        var digest = await Database.AcceptedDigest(hash);
+        if (Hash == hash && MatchHashV1.IsValid(digest))
+            url = MatchHashV1.Url(Configuration["ReplaySharing:WebOrigin"]!, digest!);
+    }
+
+    private void Accepted(List<string> hashes)
+    {
+        if (hashes.Contains(Hash))
+            _ = InvokeAsync(async () => { await Refresh(Hash); StateHasChanged(); });
+    }
+
+    public void Dispose() => Decoder.UploadAccepted -= Accepted;
+}

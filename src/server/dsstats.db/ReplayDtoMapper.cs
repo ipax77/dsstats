@@ -5,7 +5,7 @@ namespace dsstats.db;
 
 public static class ReplayDtoMapper
 {
-    public static Replay ToEntity(this ReplayDto dto, bool stripSpawnUnitPositions = false)
+    public static Replay ToEntity(this ReplayDto dto, bool stripSpawnUnitPositions = false, ReplayEvidence? evidence = null)
     {
         bool hasLeaver = HasLeaver(dto);
         var replay = new Replay
@@ -16,10 +16,14 @@ public static class ReplayDtoMapper
             GameMode = dto.GameMode,
             PlayerCount = dto.Players.Count,
             RegionId = dto.RegionId,
-            TE = dto.Title.EndsWith("TE"),
+            TE = dto.Title.EndsWith("TE", StringComparison.OrdinalIgnoreCase),
             Gametime = dto.Gametime,
             BaseBuild = dto.BaseBuild,
             RandomSeed = dto.RandomSeed,
+            RecordingDurationMs = dto.RecordingDurationMs,
+            GameStartTime = dto.GameStartTime,
+            GameStartTimeSource = dto.GameStartTimeSource,
+            GameStartHash = dto.GameStartTime.HasValue ? evidence?.Hash ?? dto.ComputeHash() : null,
             Duration = dto.Duration,
             Cannon = dto.Cannon,
             Bunker = dto.Bunker,
@@ -28,8 +32,8 @@ public static class ReplayDtoMapper
             Players = dto.Players.Select(p => ToEntity(p, dto, stripSpawnUnitPositions, hasLeaver)).ToList(),
             Imported = DateTime.UtcNow,
 
-            ReplayHash = dto.ComputeHash(),
-            CompatHash = dto.ComputeCandidateHash(),
+            ReplayHash = evidence?.Hash ?? dto.ComputeHash(),
+            CompatHash = evidence?.Candidate ?? dto.ComputeCandidateHash(),
         };
 
         // Set Replay reference on each player
@@ -154,6 +158,9 @@ public static class ReplayDtoMapper
     public static ReplayDto ToDto(this Replay replay)
     {
         bool hasLeaver = HasLeaver(replay);
+        var gameStart = replay.GameStartTime is { } start
+            ? ReplayEvidence.Utc(start)
+            : ReplayTiming.LegacyStart(replay.Gametime, replay.Duration, replay.WinnerTeam);
 
         return new ReplayDto
         {
@@ -166,6 +173,10 @@ public static class ReplayDtoMapper
             RegionId = replay.RegionId,
             BaseBuild = replay.BaseBuild,
             RandomSeed = replay.RandomSeed,
+            RecordingDurationMs = replay.RecordingDurationMs,
+            GameStartTime = gameStart,
+            GameStartTimeSource = replay.GameStartTime.HasValue ? replay.GameStartTimeSource
+                : gameStart.HasValue ? GameStartTimeSource.LegacyDuration : GameStartTimeSource.Unknown,
             Duration = replay.Duration,
             Cannon = replay.Cannon,
             Bunker = replay.Bunker,

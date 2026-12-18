@@ -1,0 +1,49 @@
+@using dsstats.shared
+@using dsstats.weblib.Replays
+@using Microsoft.Maui.ApplicationModel.DataTransfer
+@inject dsstats.maui.Services.DsstatsService Decoder
+@inject dsstats.maui.Services.MauiReplayMetadata Metadata
+@inject Microsoft.Extensions.Options.IOptions<dsstats.shared.HostOptions> HostOptions
+@implements IDisposable
+
+@if (accepted && MatchHashV1.Compute(Details.Replay) is { } digest)
+{
+    <ReplayLinkActions @key="digest" Url="@MatchHashV1.Url(HostOptions.Value.WebOrigin, digest)"
+                       ShowOpenOnline="true" NativeShare="ShareLink" />
+}
+
+@code {
+    [Parameter, EditorRequired] public ReplayDetails Details { get; set; } = null!;
+    private bool accepted;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Decoder.UploadAccepted += OnUploadAccepted;
+        if (MatchHashV1.Compute(Details.Replay) != null)
+            accepted = await Metadata.CanShareAsync(Details.ReplayHash);
+    }
+
+    private void OnUploadAccepted(IReadOnlySet<string> hashes)
+    {
+        if (hashes.Contains(Details.ReplayHash))
+            _ = InvokeAsync(async () => { accepted = await Metadata.CanShareAsync(Details.ReplayHash); StateHasChanged(); });
+    }
+
+    private static async Task<string> ShareLink(string url, bool copy)
+    {
+        try
+        {
+            if (copy)
+            {
+                await Clipboard.Default.SetTextAsync(url);
+                return "copied";
+            }
+            await Share.Default.RequestAsync(new ShareTextRequest { Uri = url, Title = "Direct Strike replay" });
+            return "shared";
+        }
+        catch (OperationCanceledException) { return "cancelled"; }
+        catch (Exception) { return "manual"; }
+    }
+
+    public void Dispose() => Decoder.UploadAccepted -= OnUploadAccepted;
+}

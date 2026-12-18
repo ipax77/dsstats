@@ -1,0 +1,93 @@
+@page "/r/v1/{Digest}"
+@using dsstats.shared
+@using dsstats.weblib.Replays
+@using dsstats.weblib.Players
+@inject dsstats.shared.Interfaces.IReplayRepository Repository
+@inject IConfiguration Configuration
+@rendermode InteractiveServer
+@implements IDisposable
+
+<PageTitle>@Title</PageTitle>
+<HeadContent>
+    @if (MatchHashV1.IsValid(Digest))
+    {
+        <link rel="canonical" href="@Address" />
+        <meta property="og:url" content="@Address" />
+    }
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="@Title" />
+    <meta property="og:description" content="@Description" />
+</HeadContent>
+
+@if (details != null)
+{
+    <div class="ds-detail-view my-3" style="background-color: var(--detail-surface);">
+        <ReplayComponent @key="details" ReplayDetails="details" ModalPresentation="true" IsCloseable="false"
+                         OnPlayerRequest="e => players?.Show(e)" OnPlayerProfileRequest="e => players?.ShowProfile(e)" />
+    </div>
+    <PlayerModal @ref="players" />
+    <button class="btn btn-outline-light" @onclick="Retry">Refresh replay</button>
+}
+else
+{
+    <section class="bgchart rounded p-4 my-3">
+        <h1 class="h4">Direct Strike replay</h1>
+        <p role="status">@(waiting ? "Looking for this replay. Processing may take a few seconds." : "This replay is unavailable.")</p>
+        @if (!waiting)
+        {
+            <button class="btn btn-primary" @onclick="Retry">Try again</button>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public string Digest { get; set; } = "";
+    [CascadingParameter] private HttpContext? RequestContext { get; set; }
+    private PlayerModal? players;
+    private ReplayDetails? details;
+    private bool waiting;
+    private CancellationTokenSource? lookup;
+    private string Address => MatchHashV1.Url(Configuration["ReplaySharing:WebOrigin"] ?? "https://dsstats.pax77.org", Digest);
+    private string Title => details == null ? "Direct Strike replay | dsstats" : $"Direct Strike {details.Replay.GameMode} | dsstats";
+    private string Description => details == null ? "Open this replay on dsstats." :
+        $"View {TimeSpan.FromSeconds(details.Replay.Duration):g} of gameplay and player statistics on dsstats.";
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (RequestContext != null) RequestContext.Response.Headers.CacheControl = "no-store";
+        return Retry();
+    }
+
+    private async Task Retry()
+    {
+        Dispose();
+        lookup = new();
+        var token = lookup.Token;
+        details = null;
+        waiting = MatchHashV1.IsValid(Digest);
+        if (!waiting) return;
+        try
+        {
+            foreach (var delay in new[] { 0, 500, 1000, 2000, 4000, 8000 })
+            {
+                if (delay > 0) await Task.Delay(delay, token);
+                var result = await Repository.GetSharedReplay(1, Digest, token);
+                token.ThrowIfCancellationRequested();
+                if (result != null || !RendererInfo.IsInteractive)
+                {
+                    details = result;
+                    break;
+                }
+            }
+            waiting = details == null && !RendererInfo.IsInteractive;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    public void Dispose()
+    {
+        lookup?.Cancel();
+        lookup?.Dispose();
+        lookup = null;
+    }
+}

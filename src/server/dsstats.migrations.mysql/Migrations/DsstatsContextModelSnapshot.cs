@@ -17,7 +17,7 @@ namespace dsstats.migrations.mysql.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.18")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
             MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
@@ -774,32 +774,6 @@ namespace dsstats.migrations.mysql.Migrations
                     b.ToTable("PlayerRatings");
                 });
 
-            modelBuilder.Entity("dsstats.db.PlayerUpgrade", b =>
-                {
-                    b.Property<int>("PlayerUpgradeId")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("PlayerUpgradeId"));
-
-                    b.Property<int>("Gameloop")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("ReplayPlayerId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("UpgradeId")
-                        .HasColumnType("int");
-
-                    b.HasKey("PlayerUpgradeId");
-
-                    b.HasIndex("ReplayPlayerId");
-
-                    b.HasIndex("UpgradeId");
-
-                    b.ToTable("PlayerUpgrades");
-                });
-
             modelBuilder.Entity("dsstats.db.PlayerReplayCounts", b =>
                 {
                     b.Property<int>("PlayerId")
@@ -825,6 +799,32 @@ namespace dsstats.migrations.mysql.Migrations
                     b.HasKey("PlayerId");
 
                     b.ToTable("PlayerReplayCounts");
+                });
+
+            modelBuilder.Entity("dsstats.db.PlayerUpgrade", b =>
+                {
+                    b.Property<int>("PlayerUpgradeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("PlayerUpgradeId"));
+
+                    b.Property<int>("Gameloop")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ReplayPlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UpgradeId")
+                        .HasColumnType("int");
+
+                    b.HasKey("PlayerUpgradeId");
+
+                    b.HasIndex("ReplayPlayerId");
+
+                    b.HasIndex("UpgradeId");
+
+                    b.ToTable("PlayerUpgrades");
                 });
 
             modelBuilder.Entity("dsstats.db.Replay", b =>
@@ -859,6 +859,19 @@ namespace dsstats.migrations.mysql.Migrations
                     b.Property<int>("GameMode")
                         .HasColumnType("int");
 
+                    b.Property<string>("GameStartHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime?>("GameStartTime")
+                        .HasPrecision(3)
+                        .HasColumnType("datetime(3)");
+
+                    b.Property<int>("GameStartTimeSource")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTime>("Gametime")
                         .HasPrecision(0)
                         .HasColumnType("datetime(0)");
@@ -874,11 +887,14 @@ namespace dsstats.migrations.mysql.Migrations
                     b.Property<int>("PlayerCount")
                         .HasColumnType("int");
 
-                    b.Property<int>("RegionId")
-                        .HasColumnType("int");
-
                     b.Property<long?>("RandomSeed")
                         .HasColumnType("bigint");
+
+                    b.Property<int?>("RecordingDurationMs")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RegionId")
+                        .HasColumnType("int");
 
                     b.Property<string>("ReplayHash")
                         .IsRequired()
@@ -914,6 +930,8 @@ namespace dsstats.migrations.mysql.Migrations
                         .IsUnique();
 
                     b.HasIndex("Gametime", "ReplayId");
+
+                    b.HasIndex("RegionId", "RandomSeed", "Gametime");
 
                     b.HasIndex("GameMode", "TE", "PlayerCount", "WinnerTeam", "Duration", "ReplayId");
 
@@ -951,6 +969,25 @@ namespace dsstats.migrations.mysql.Migrations
                     b.HasIndex("ReplayId", "ArcadeReplayId");
 
                     b.ToTable("ReplayArcadeMatches");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayArcadeMatchExclusion", b =>
+                {
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ExcludedAtUtc")
+                        .HasPrecision(0)
+                        .HasColumnType("datetime(0)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("varchar(250)");
+
+                    b.HasKey("ReplayId");
+
+                    b.ToTable("ReplayArcadeMatchExclusions");
                 });
 
             modelBuilder.Entity("dsstats.db.ReplayBuildDetail", b =>
@@ -992,6 +1029,22 @@ namespace dsstats.migrations.mysql.Migrations
                     b.ToTable("ReplayBuildDetails");
                 });
 
+            modelBuilder.Entity("dsstats.db.ReplayHashAlias", b =>
+                {
+                    b.Property<string>("Hash")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Hash");
+
+                    b.HasIndex("ReplayId");
+
+                    b.ToTable("ReplayHashAliases");
+                });
+
             modelBuilder.Entity("dsstats.db.ReplayIdResult", b =>
                 {
                     b.Property<string>("ReplayIdsCsv")
@@ -1003,6 +1056,117 @@ namespace dsstats.migrations.mysql.Migrations
                         .HasColumnType("longtext");
 
                     b.ToTable("ReplayIdResult");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayIdentityLock", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ReplayIdentityLock");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Revision = 0L
+                        });
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayImportConflict", b =>
+                {
+                    b.Property<string>("Fingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("CanonicalHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("DetectedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("Gametime")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<long?>("IncomingSeed")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("ReplayHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<long?>("StoredSeed")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Fingerprint");
+
+                    b.ToTable("ReplayImportConflicts");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayMetadataAudit", b =>
+                {
+                    b.Property<long>("ReplayMetadataAuditId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("ReplayMetadataAuditId"));
+
+                    b.Property<string>("After")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Before")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<long>("EndTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("char(36)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<bool>("Superseded")
+                        .HasColumnType("tinyint(1)");
+
+                    b.HasKey("ReplayMetadataAuditId");
+
+                    b.HasIndex("RunId", "ReplayId");
+
+                    b.ToTable("ReplayMetadataAudits");
                 });
 
             modelBuilder.Entity("dsstats.db.ReplayObservers", b =>
@@ -1262,6 +1426,95 @@ namespace dsstats.migrations.mysql.Migrations
                         .IsUnique();
 
                     b.ToTable("ReplayRatings");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayRatingWork", b =>
+                {
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("QueuedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<Guid>("Revision")
+                        .HasColumnType("char(36)");
+
+                    b.HasKey("ReplayId");
+
+                    b.ToTable("ReplayRatingQueue");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayRecording", b =>
+                {
+                    b.Property<string>("Hash")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<long>("EndTicks")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Duration")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("PlaybackSource")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int?>("RecordingDurationMs")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("Selected")
+                        .HasColumnType("tinyint(1)");
+
+                    b.HasKey("Hash", "EndTicks");
+
+                    b.HasIndex("ReplayId");
+
+                    b.ToTable("ReplayRecordings");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayShare", b =>
+                {
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Digest")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<bool>("Ambiguous")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Version", "Digest");
+
+                    b.HasIndex("ReplayId");
+
+                    b.ToTable("ReplayShares");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayShareConflict", b =>
+                {
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Digest")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("DetectedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Version", "Digest", "ReplayId");
+
+                    b.ToTable("ReplayShareConflicts");
                 });
 
             modelBuilder.Entity("dsstats.db.ReplaySpawnPlayback", b =>
@@ -1808,6 +2061,54 @@ namespace dsstats.migrations.mysql.Migrations
                     b.ToTable("Upgrades");
                 });
 
+            modelBuilder.Entity("dsstats.db.UpgradeImpactDay", b =>
+                {
+                    b.Property<DateTime>("Day")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<long>("RatingCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("RatingIdSum")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("RefreshedUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Revision")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.HasKey("Day");
+
+                    b.ToTable("UpgradeImpactDays");
+                });
+
+            modelBuilder.Entity("dsstats.db.UpgradeImpactTotal", b =>
+                {
+                    b.Property<int>("Interest")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Versus")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RatingType")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("Day")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Scores")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.HasKey("Interest", "Versus", "RatingType", "Day");
+
+                    b.HasIndex("Day");
+
+                    b.ToTable("UpgradeImpactTotals");
+                });
+
             modelBuilder.Entity("dsstats.db.UploadJob", b =>
                 {
                     b.Property<int>("UploadJobId")
@@ -2073,7 +2374,42 @@ namespace dsstats.migrations.mysql.Migrations
                     b.Navigation("Upgrade");
                 });
 
+            modelBuilder.Entity("dsstats.db.ReplayArcadeMatch", b =>
+                {
+                    b.HasOne("dsstats.db.ArcadeReplay", null)
+                        .WithOne()
+                        .HasForeignKey("dsstats.db.ReplayArcadeMatch", "ArcadeReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("dsstats.db.Replay", null)
+                        .WithOne()
+                        .HasForeignKey("dsstats.db.ReplayArcadeMatch", "ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayArcadeMatchExclusion", b =>
+                {
+                    b.HasOne("dsstats.db.Replay", null)
+                        .WithOne()
+                        .HasForeignKey("dsstats.db.ReplayArcadeMatchExclusion", "ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("dsstats.db.ReplayBuildDetail", b =>
+                {
+                    b.HasOne("dsstats.db.Replay", "Replay")
+                        .WithMany()
+                        .HasForeignKey("ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Replay");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayHashAlias", b =>
                 {
                     b.HasOne("dsstats.db.Replay", "Replay")
                         .WithMany()
@@ -2177,6 +2513,24 @@ namespace dsstats.migrations.mysql.Migrations
                         .IsRequired();
 
                     b.Navigation("Replay");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayRatingWork", b =>
+                {
+                    b.HasOne("dsstats.db.Replay", null)
+                        .WithMany()
+                        .HasForeignKey("ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayRecording", b =>
+                {
+                    b.HasOne("dsstats.db.Replay", null)
+                        .WithMany()
+                        .HasForeignKey("ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("dsstats.db.ReplaySpawnPlayback", b =>
@@ -2336,6 +2690,17 @@ namespace dsstats.migrations.mysql.Migrations
                     b.Navigation("DsUnit");
                 });
 
+            modelBuilder.Entity("dsstats.db.UpgradeImpactTotal", b =>
+                {
+                    b.HasOne("dsstats.db.UpgradeImpactDay", "Source")
+                        .WithMany("Totals")
+                        .HasForeignKey("Day")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Source");
+                });
+
             modelBuilder.Entity("dsstats.db.ArcadeReplay", b =>
                 {
                     b.Navigation("Players");
@@ -2420,31 +2785,9 @@ namespace dsstats.migrations.mysql.Migrations
                     b.Navigation("BonusDamages");
                 });
 
-            modelBuilder.Entity("dsstats.db.ReplayArcadeMatch", b =>
+            modelBuilder.Entity("dsstats.db.UpgradeImpactDay", b =>
                 {
-                    b.HasOne("dsstats.db.Replay", null)
-                        .WithOne()
-                        .HasForeignKey("dsstats.db.ReplayArcadeMatch", "ReplayId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("dsstats.db.ArcadeReplay", null)
-                        .WithOne()
-                        .HasForeignKey("dsstats.db.ReplayArcadeMatch", "ArcadeReplayId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("dsstats.db.ReplayArcadeMatchExclusion", b =>
-                {
-                    b.Property<int>("ReplayId").HasColumnType("int");
-                    b.Property<string>("Reason").IsRequired().HasMaxLength(250).HasColumnType("varchar(250)");
-                    b.Property<DateTime>("ExcludedAtUtc").HasPrecision(0).HasColumnType("datetime(0)");
-                    b.HasKey("ReplayId");
-                    b.ToTable("ReplayArcadeMatchExclusions");
-                    b.HasOne("dsstats.db.Replay", null).WithOne()
-                        .HasForeignKey("dsstats.db.ReplayArcadeMatchExclusion", "ReplayId")
-                        .OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.Navigation("Totals");
                 });
 #pragma warning restore 612, 618
         }

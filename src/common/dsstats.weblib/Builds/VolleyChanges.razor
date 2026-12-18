@@ -1,0 +1,163 @@
+@using dsstats.shared
+@using dsstats.shared.UpgradeImpact
+@using dsstats.weblib.UpgradeImpact
+
+<div class="matchups">
+    @if (Ranking.Levels.Length > 0)
+    {
+        <div class="levels" role="group" aria-label="Show contributions by upgrade level">
+            <button type="button" aria-pressed="@(selected == null ? "true" : "false")" @onclick="() => Select(null)">
+                All levels
+            </button>
+            @foreach (var step in Ranking.Levels)
+            {
+                var counts = Counts(step.Samples, step.Relevant, step.Effective);
+                <button type="button" title="@counts" disabled="@(step.Samples == 0)"
+                        aria-pressed="@(selected == step ? "true" : "false")" @onclick="() => Select(step)">
+                    <span>@(step.Level - 1) → +@step.Level</span>
+                    <strong>@(step.Samples == 0 ? "—" : Impact(step.Percent))</strong>
+                    <span class="visually-hidden">@counts</span>
+                </button>
+            }
+        </div>
+    }
+    @if (Pairs.Length > 0)
+    {
+        <div class="line labels">
+            <span>Main beneficiaries</span>
+            <span>Contribution to @Impact(Total)</span>
+        </div>
+        @foreach (var pair in Pairs.Take(Preview))
+        {
+            bool open = expanded == pair;
+            <button type="button" class="line matchup" aria-expanded="@(open ? "true" : "false")"
+                    @onclick="() => expanded = open ? null : pair">
+                <span class="pair">
+                    <i class="bi @(open ? "bi-chevron-down" : "bi-chevron-right")" aria-hidden="true"></i>
+                    <span>@pair.Attacker → @pair.Target</span>
+                </span>
+                <span class="points">@Points(pair.Points)</span>
+            </button>
+            @if (open)
+            {
+                <div class="breakdown">
+                    @foreach (var step in Ranking.Levels.Where(s => selected == null || s == selected))
+                    {
+                        @if (step.Contributions.Any(c => SamePair(c, pair)))
+                        {
+                            @Breakpoints(pair, step)
+                        }
+                    }
+                </div>
+            }
+        }
+        @if (Pairs.Length > Preview)
+        {
+            <div class="line remainder">
+                <span>Other matchups</span><span>@Points(Pairs.Skip(Preview).Sum(p => p.Points))</span>
+            </div>
+        }
+    }
+    @if (Math.Abs(Residual) > 1e-8)
+    {
+        <div class="line remainder" title="Includes modeled effects without a comparable observed pair.">
+            <span>Other modeled effects</span><span>@Points(Residual)</span>
+        </div>
+    }
+    @if (Pairs.Length == 0)
+    {
+        <p class="mb-0 text-body-secondary">@(Modeled && Math.Abs(Total) > 1e-8
+            ? "The average armies show a change, but no observed pair has a comparable change."
+            : "No measurable contribution from a unit pair at these settings.")</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public UpgradeRanking Ranking { get; set; } = default!;
+    [Parameter] public Commander Own { get; set; }
+    [Parameter] public Commander Enemy { get; set; }
+    [Parameter] public bool Modeled { get; set; }
+
+    private const int Preview = 4;
+    private UpgradeGain? selected;
+    private UpgradeContribution? expanded;
+    private UpgradeContribution[] Pairs => selected?.Contributions ?? Ranking.Contributions;
+    private double Total => selected?.Percent ?? Ranking.Percent;
+    private double Residual => Total - Pairs.Sum(c => c.Points);
+
+    private void Select(UpgradeGain? step)
+    {
+        selected = step;
+        expanded = null;
+    }
+
+    private static bool SamePair(UpgradeContribution a, UpgradeContribution b) =>
+        a.AttackerId == b.AttackerId && a.TargetId == b.TargetId && a.Incoming == b.Incoming;
+
+    private RenderFragment Breakpoints(UpgradeContribution pair, UpgradeGain step) =>
+        @<div class="step">
+            <div class="step-title">@Ranking.Name @(step.Level - 1) → +@step.Level</div>
+            @{
+                var rows = step.Changes.Where(c => c.AttackerId == pair.AttackerId && c.TargetId == pair.TargetId
+                    && c.Incoming == pair.Incoming).ToArray();
+            }
+            @if (rows.Length == 0)
+            {
+                <span>No comparable volley change was recorded.</span>
+            }
+            @foreach (var row in rows)
+            {
+                @foreach (var variants in row.Conditions.GroupBy(c => c.Levels))
+                {
+                    var levels = variants.Key;
+                    int samples = variants.Sum(c => c.Samples);
+                    <div class="condition">
+                        <div class="line">
+                            <b>@(row.Incoming ? $"{row.Attacker} weapons +{levels.Weapons}" : $"{row.Target} armor +{levels.Armor}")</b>
+                            <b class="counts">@row.Before → @row.After volleys</b>
+                        </div>
+                        <div>@row.Weapon@(row.Form.Length == 0 ? "" : $" · {row.Form}")@(row.TargetForm.Length == 0 ? "" : $" · {row.Target} {row.TargetForm}")
+                            @if (row.Incoming && row.Axis != ImpactAxis.Armor)
+                            {
+                                <span> · Armor +@levels.Armor</span>
+                            }
+                            @if (row.HasShields && row.Axis != ImpactAxis.Shields)
+                            {
+                                <span> · Shields +@levels.Shields</span>
+                            }
+                        </div>
+                        <div class="frequencies">
+                            <span>With both units <b>@Frequency(samples, row.Comparable)</b></span>
+                            <span>Overall <b>@Frequency(samples, step.Samples)</b></span>
+                        </div>
+                        <a href="@ImpactSelection.Comparison(Own, Enemy, row, variants.MaxBy(c => c.Samples)!)"
+                           title="Open the most common settings for this breakpoint">View in calculator ↗</a>
+                    </div>
+                }
+            }
+        </div>;
+
+    internal static string Counts(int eligible, int relevant, int effective) =>
+        $"Eligible {eligible:N0} · Relevant {relevant:N0} · Effective {effective:N0}";
+
+    internal static string Impact(double gain) => Signed(gain, "%");
+    private static string Points(double gain) => Signed(gain, " pp");
+    private static string Signed(double gain, string unit) => gain switch
+    {
+        > 0 and < 0.1 => "<0.1" + unit,
+        < 0 and > -0.1 => ">−0.1" + unit,
+        _ => gain.ToString("+0.0;-0.0;0.0") + unit
+    };
+
+    internal static string Percent(int changed, int total)
+    {
+        if (total <= 0) return "—";
+        return (changed * 100d / total) switch
+        {
+            > 0 and < 0.1 => "<0.1%",
+            > 99.9 and < 100 => ">99.9%",
+            var value => $"{value:0.#}%"
+        };
+    }
+    private static string Frequency(int changed, int total) => $"{Percent(changed, total)} ({changed:N0}/{total:N0})";
+}

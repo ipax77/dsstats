@@ -1,5 +1,8 @@
 # Deployment runbook
 
+For the coordinated server, mydsstats, MAUI and Windows service rollout, see the
+[replay deployment plan](src/docs/replay-deployment-PLAN.md).
+
 Production consumes immutable artifacts from the central `ipax77/dsstats`
 release workflow. A production host never pulls `main`, runs `dotnet publish`,
 or uses a .NET SDK image. Apache terminates TLS; the API and web containers

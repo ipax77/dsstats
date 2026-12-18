@@ -1,0 +1,112 @@
+.comparison {
+    --edge: #314259;
+    --panel: #121e2f;
+    --muted: #b6c8df;
+    --blue: #79bfff;
+    --primary: #1762bb;
+    background: #0a1019;
+    color: #eef5ff;
+    border-radius: .75rem;
+    padding: 0 1.4rem 1.1rem;
+    font-variant-numeric: tabular-nums;
+}
+button {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    transition: background .12s;
+}
+button:focus-visible, summary:focus-visible {
+    outline: 2px solid #9ed5ff;
+    outline-offset: -2px;
+}
+.directions, .toolbar, .segments, h2 button, .toggle {
+    display: flex;
+    align-items: center;
+}
+.directions {
+    border-bottom: 1px solid var(--edge);
+    gap: 1.25rem;
+}
+.directions button {
+    border-bottom: 3px solid transparent;
+    padding: .85rem .3rem;
+    color: var(--muted);
+    font-weight: 600;
+    margin-bottom: -1px;
+}
+.directions i { margin-right: .25rem; }
+.directions button[aria-pressed=true] {
+    color: var(--blue);
+    border-color: currentColor;
+}
+.toolbar {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: 1rem 0;
+    color: var(--muted);
+    font-size: .85rem;
+}
+.line, .toggle { display: flex; gap: .55rem; align-items: center; white-space: nowrap; }
+.line select {
+    background-color: var(--panel);
+    border-color: var(--edge);
+    color: #eef5ff;
+    width: auto;
+}
+.toggle { cursor: pointer; margin-left: auto; }
+.toggle input { accent-color: var(--primary); width: 1rem; height: 1rem; }
+.levels { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 1.4rem; margin-bottom: 1rem; }
+.caption { color: var(--muted); font-size: .85rem; margin-bottom: .35rem; }
+.segments { border: 1px solid var(--edge); border-radius: .32rem; overflow: hidden; }
+.segments button { padding: .55rem 0; flex: 1; font-weight: 600; }
+.segments button + button { border-left: 1px solid var(--edge); }
+button:hover { background: #1a3049; }
+.segments button[aria-pressed=true] { background: var(--primary); color: white; }
+.unit-group { border-bottom: 1px solid var(--edge); }
+h2 { font-size: 1.04rem; margin: 0; }
+h2 button { width: 100%; padding: .85rem .3rem; gap: .65rem; font-weight: 650; text-align: left; }
+h2 i, .target i { color: var(--blue); font-size: .85rem; }
+.summary { font-size: .8rem; color: var(--muted); font-weight: 400; margin-left: auto; }
+.weapon { color: var(--blue); margin: .2rem .4rem .3rem; font-size: .86rem; }
+.columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, .9fr) minmax(0, 1.35fr) 1rem;
+    align-items: center;
+    gap: .4rem;
+    padding: .8rem;
+    text-align: left;
+    width: 100%;
+    overflow-wrap: anywhere;
+}
+.heading { color: var(--muted); font-size: .8rem; padding-block: .65rem .4rem; }
+.target { background: var(--panel); border-top: 1px solid var(--edge); }
+.target[aria-expanded=true] { background: #153253; box-shadow: inset 3px 0 var(--blue); }
+.target:hover { background: #1b3859; }
+.counts { font-weight: 650; }
+.counts span { font-weight: 400; color: var(--muted); margin: 0 .28rem; }
+.effect, .unchanged { font-size: .85rem; font-weight: 600; }
+.effect { display: inline-block; color: #5cf4c6; background: #073c35; border-radius: .3rem; padding: .15rem .5rem; }
+.effect span { white-space: nowrap; }
+.unchanged, small { color: var(--muted); }
+small { display: block; font-size: .78rem; }
+.assumed { color: #ffd384; }
+.note, .unsupported, .notice { margin: 1rem 0 0; color: var(--muted); font-size: .85rem; }
+.unsupported summary { color: #ffd384; }
+.unsupported ul { margin-top: .5rem; max-height: 15rem; overflow: auto; }
+@media (max-width: 700px) {
+    .comparison { padding: 0 .8rem .85rem; font-size: .86rem; }
+    .directions { gap: .25rem; }
+    .directions button { flex: 1; padding-inline: .1rem; align-self: stretch; }
+    .directions i { display: none; }
+    .levels { grid-auto-flow: row; gap: .65rem; }
+    .toolbar { padding: .8rem 0; }
+    .line { width: 100%; }
+    .line select { min-width: 0; flex: 1; }
+    .columns { grid-template-columns: 1.3fr .85fr 1.15fr .75rem; padding: .6rem .35rem; gap: .25rem; }
+    .counts span { margin: 0; }
+    .effect, .unchanged, .heading, small { font-size: .76rem; }
+    .effect { padding-inline: .2rem; }
+    .effect span { display: block; }
+}

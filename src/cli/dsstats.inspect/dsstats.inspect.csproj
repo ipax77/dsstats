@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\common\dsstats.shared\dsstats.shared.csproj" />
+    <ProjectReference Include="..\..\server\dsstats.migrations.mysql\dsstats.migrations.mysql.csproj" />
+    <ProjectReference Include="..\..\server\dsstats.migrations.sqlite\dsstats.migrations.sqlite.csproj" />
   </ItemGroup>
 
 </Project>

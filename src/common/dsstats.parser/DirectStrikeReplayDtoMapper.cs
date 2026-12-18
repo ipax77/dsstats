@@ -61,6 +61,7 @@ internal static class DirectStrikeReplayDtoMapper
             RegionId = regionId,
             Gametime = directStrikeReplay.GameTime,
             BaseBuild = baseBuild,
+            RecordingDurationMs = RecordingLength(replay),
             RandomSeed = replay.Initdata?.LobbyState?.RandomSeed,
             Duration = ToSeconds(directStrikeReplay.Duration),
             Cannon = ToSeconds(directStrikeReplay.CannonTime),
@@ -70,9 +71,16 @@ internal static class DirectStrikeReplayDtoMapper
             MiddleChanges = CreateMiddleChanges(directStrikeReplay),
             Players = players,
         };
+        dsstats.shared.ReplayTiming.Validate(result);
         SetMvp(result);
         return result;
     }
+
+    internal static int? RecordingLength(Sc2Replay replay) =>
+        replay.Header is { } header && replay.Details is { } details
+        && replay.Initdata?.GameDescription?.GameSpeed == details.GameSpeed
+            ? dsstats.shared.ReplayTiming.HeaderMilliseconds(header.ElapsedGameLoops, details.GameSpeed, header.BaseBuild)
+            : null;
 
     private static int GetCompatHashGameloop(DirectStrikeReplay replay)
     {

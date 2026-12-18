@@ -20,7 +20,7 @@ public sealed class SpawnPlaybackSidecarCache
         string replayHash,
         SpawnPlaybackCompression compression,
         IReplayRepository replayRepository,
-        CancellationToken token = default)
+        CancellationToken token = default, int duration = 0)
     {
         ArgumentNullException.ThrowIfNull(replayRepository);
 
@@ -34,7 +34,7 @@ public sealed class SpawnPlaybackSidecarCache
             return Task.FromCanceled<SpawnPlaybackSidecarDto?>(token);
         }
 
-        var key = new CacheKey(replayHash, compression);
+        var key = new CacheKey(replayHash, compression, duration);
         lock (cacheLock)
         {
             if (entries.TryGetValue(key, out var cached))
@@ -72,5 +72,5 @@ public sealed class SpawnPlaybackSidecarCache
         return await sidecarDecoder.DecodeSidecar(payload, compression, CancellationToken.None);
     }
 
-    private readonly record struct CacheKey(string ReplayHash, SpawnPlaybackCompression Compression);
+    private readonly record struct CacheKey(string ReplayHash, SpawnPlaybackCompression Compression, int Duration);
 }

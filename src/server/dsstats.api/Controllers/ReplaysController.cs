@@ -12,6 +12,14 @@ public class ReplaysController(
     IReplayRepository replayRepository,
     ReplayUserRatingService replayUserRatingService) : Controller
 {
+    [HttpGet("match/v{version:int}/{digest}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> GetSharedReplay(int version, string digest, CancellationToken token)
+    {
+        var replay = await replayRepository.GetSharedReplay(version, digest, token);
+        return replay == null ? NotFound() : Ok(replay);
+    }
+
     [EnableRateLimiting("fixed")]
     [HttpGet("{replayHash}")]
     public async Task<IActionResult> GetReplayDetails(string replayHash)

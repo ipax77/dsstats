@@ -1,0 +1,761 @@
+{
+  "Revision": {"Balance": "HN-2026-12-17", "Rules": "direct-hit-v1", "Review": "pilot-1", "ReviewedOn": "2026-12-17", "Source": "Direct Strike 2cf9848cb9d2 game data, dsstats10 unit tables and pilot regressions", "ValidatedFrom": "2026-04-06", "EffectiveFrom": null, "EffectiveUntil": null, "ReviewReason": null},
+  "Data": {
+    "Units": [
+      {
+        "Commander": 60,
+        "Name": "Assault Galleon",
+        "Cost": 440,
+        "Life": 500,
+        "Shields": 0,
+        "Armor": 1,
+        "Attributes": 257,
+        "Movement": 1,
+        "Weapons": [
+          {
+            "Name": "Polariton Torpedos",
+            "Damage": 20,
+            "Scaling": 2,
+            "Hits": 1,
+            "Targets": 3,
+            "Bonuses": []
+          }
+        ],
+        "Upgrades": [],
+        "Abilities": [
+          {"Name": "Install Drone Hangar", "Requirements": "None", "Description": "Retrofits the Assault Galleon with a Drone hangar bay that automatically builds and deploys Assault drones. Cost: 125 Minerals"},
+          {"Name": "Train Hellbat", "Requirements": "None", "Description": "Trains a Hellbat. Close range combat unit. Deals damage in a small frontal cone."},
+          {"Name": "Train Hellion", "Requirements": "None", "Description": "Trains a Hellion. Fast Scout."},
+          {"Name": "Train Reaper", "Requirements": "None", "Description": "Trains a Reaper. Raider."},
+          {"Name": "Train Widow Mine", "Requirements": "None", "Description": "Trains a Widow Mine. Robotic Mine."}
+        ]
+      },
+      {
+        "Commander": 60,
+        "Name": "Asteria Wraith",
+        "Cost": 315,
+        "Life": 400,
+        "Shields": 0,
+        "Armor": 0,
+        "Attributes": 257,
+        "Movement": 1,
+        "Weapons": [
+          {
+            "Name": "Burst Lasers",
+            "Damage": 16,
+            "Scaling": 2,
+            "Hits": 1,
+            "Targets": 3,
+            "Bonuses": []
+          }
+        ],
+        "Upgrades": [
+          {"Name": "Tactical Jump", "Cost": 100, "Tier": 0, "Description": "Asteria Wraiths, Deimos Vikings, and Theia Ravens can use Tactical Jump, warping them to any visible location."},
+          {"Name": "Trigger Override", "Cost": 125, "Tier": 0, "Description": "Asteria Wraith attack speed increases by 10% each attack, up to a maximum of 100%."},
+          {"Name": "Unregistered Cloaking System", "Cost": 100, "Tier": 0, "Description": "Asteria Wraith cloak becomes permanent."}
+        ],
+        "Abilities": [
+          {"Name": "Cloak (Asteria Wraith)", "Requirements": "None", "Description": "Cloaks the unit, preventing enemy units from seeing or attacking it. A cloaked unit will only be revealed by detectors or effects."},
+          {"Name": "Endurance Training", "Requirements": "None", "Description": "This unit regenerates 5.25 HP per second while out of combat."},
+          {"Name": "My Significant Other (Horner)", "Requirements": "None", "Description": "Gains additional life, based on the number of Han's units, up to a maximum of 50%."},
+          {"Name": "Tactical Jump", "Requirements": "Tactical Jump", "Description": "Warps to the target location. Aircraft is invulnerable while warping."}
+        ]
+      },
+      {
+        "Commander": 60,
+        "Name": "Deimos Viking",
+        "Cost": 360,
+        "Life": 350,
+        "Shields": 0,
+        "Armor": 0,
+        "Attributes": 257,
+        "Movement": 3,
+        "Weapons": [
+          {
+            "Name": "Gatling Cannon",
+            "Damage": 18,
+            "Scaling": 2,
+            "Hits": 2,
+            "Targets": 2,
+            "Bonuses": []
+          },
+          {
+            "Name": "Lanzer Torpedos",
+            "Damage": 20,
+            "Scaling": 2,
+            "Hits": 2,
+            "Targets": 1,
+            "Bonuses": [
+              {"Attribute": 1, "Damage": 35, "Scaling": 4}
+            ]
+          }
+        ],
+        "Upgrades": [
+          {"Name": "Shredder Rounds", "Cost": 100, "Tier": 0, "Description": "Deimos Vikings attacks in assault mode pierce, dealing damage to nearby units behind the target. Transform time reduced by 75%."},
+          {"Name": "WILD Missiles", "Cost": 125, "Tier": 0, "Description": "Deimos Vikings gain the WILD Missiles ability. Launches 5 rockets at the target unit. Each rocket deals 25 (40 vs armored) damage."}
+        ],
+        "Abilities": [
+          {"Name": "Assault Mode", "Requirements": "None", "Description": "Transforms this Viking into Assault Mode. In this mode Vikings can move on the ground, but can only attack ground targets."},
+          {"Name": "Endurance Training", "Requirements": "None", "Description": "This unit regenerates 5.25 HP per second while out of combat."},
+          {"Name": "Fighter Mode", "Requirements": "None", "Description": "Transforms this Viking into Fighter Mode. In this mode Vikings can fly, but can only attack air targets."},
+          {"Name": "My Significant Other (Horner)", "Requirements": "None", "Description": "Gains additional life, based on the number of Han's units, up to a maximum of 50%."},
+          {"Name": "Tactical Jump", "Requirements": "Tactical Jump", "Description": "Warps to the target location. Aircraft is invulnerable while warping."},
+          {"Name": "WILD Missiles", "Requirements": "WILD Missiles", "Description": "Launches 5 rockets at the target unit. Each rocket deals 25 (40 vs. Armored) damage."}
+        ]
+      },
+      {
+        "Commander": 60,
+        "Name": "Hellbat",
+        "Cost": 120,
+        "Life": 235,
+        "Shields": 0,
+        "Armor": 0,
+        "Attributes": 322,
+        "Movement": 2,
+        "Weapons": [
+          {
+            "Name": "Napalm Spray",
+            "Damage": 18,
+            "Scaling": 2,
+            "Hits": 1,
+            "Targets": 2,
+            "Bonuses": [
+              {"Attribute": 64, "Damage": 30, "Scaling": 3}
+            ]
+          }
+        ],
+        "Upgrades": [
+          {"Name": "Immolation Fluid", "Cost": 50, "Tier": 0, "Description": "Hellbat attacks cause enemies to burn for an additional 50 damage over 4 seconds."},
+          {"Name": "Wildfire Explosives", "Cost": 100, "Tier": 0, "Description": "Hellbat movement speed is increased by 50%. When hellbats are killed, they ignite the surrounding area. Enemies in the fire get stunned for 0.7 seconds."}
+        ],
+        "Abilities": [
+          {"Name": "Hellion Mode", "Requirements": "None", "Description": "Transforms the unit into a Hellion."},
+          {"Name": "My Significant Other (Han)", "Requirements": "None", "Description": "Gains bonus attack speed, based on the number of Horner's units, up to a maximum of 50%."}
+        ]
+      },
+      {
+        "Commander": 60,
+        "Name": "Hellion",
+        "Cost": 120,
+        "Life": 90,
+        "Shields": 0,
+        "Armor": 0,
+        "Attributes": 320,
+        "Movement": 2,
+        "Weapons": [
+          {
+            "Name": "Infernal Grenades",
+            "Damage": 15,
+            "Scaling": 2,
+            "Hits": 1,
+            "Targets": 2,
+            "Bonuses": [
+              {"Attribute": 1, "Damage": 40, "Scaling": 4}
+            ]
+          }
+        ],
+        "Upgrades": [
+          {"Name": "Aerosol Stim Emitters", "Cost": 100, "Tier": 0, "Description": "When Hellions are killed, nearby allied units gain 25% movement speed and 15% attack speed for 11 seconds."},
+          {"Name": "Tar Bombs", "Cost": 75, "Tier": 0, "Description": "Hellions gain the Tar Bomb ability. Launches a tar bomb that deals 20 damage to the target unit. Nearby enemies have their movement speed reduced by 75% and attack range reduced by 3 for 4 seconds."}
+        ],
+        "Abilities": [
+          {"Name": "Hellbat Mode", "Requirements": "None", "Description": "Transforms the unit into a Hellbat."},
+          {"Name": "My Significant Other (Han)", "Requirements": "None", "Description": "Gains bonus attack speed, based on the number of Horner's units, up to a maximum of 50%."},
+          {"Name": "Tar Bombs", "Requirements": "Tar Bombs", "Description": "Launches a tar bomb that deals 20 damage to the target unit. Nearby enemies have their movement speed reduced by 75% and attack range reduced by 3 for 4 seconds."}
+        ]
+      },
+      {
+        "Commander": 60,
+        "Name": "Mag Mine",
+        "Cost": 0,
+        "Life": 0,
+        "Shields": 0,
+        "Armor": 0,
+        "Attributes": 1281,
+        "Movement": 0,
+        "Weapons": [
+          {
+            "Name": "Mag Mine",
+            "Damage": 50,
+            "Scaling": 0,
+            "Hits": 0,
+            "Targets": 3,
+            "Bonuses": []
+          }
+        ],
+        "Upgrades": [],
+        "Abilities": []
+      },
+      {
+        "Commander": 60,
+        "Name": "Missile Turret",
+        "Cost": 0,
+        "Life": 250,
+        "Shields": 0,
+        "Armor": 0,
+        "Attributes": 1285,
+        "Movement": 0,
+        "Weapons": [
+          {
+            "Name": "Longbolt Missiles",
+            "Damage": 12,
+            "Scaling": 0,
+            "Hits": 2,
+            "Targets": 1,
+            "Bonuses": []
+          }
+        ],
+        "Upgrades": [],
+        "Abilities": []
+      },
+      {
+        "Commander": 60,
+        "Name": "Reaper",
+        "Cost": 55,
+        "Life": 60,
+        "Shields": 0,
+        "Armor": 0,
+        "Attributes": 66,
+        "Movement": 3,
+        "Weapons": [
+          {
+            "Name": "D9 Charge",
+            "Damage": 20,
+            "Scaling": 2,
+            "Hits": 1,
+            "Targets": 0,
+            "Bonuses": []
+          },
+          {
+            "Name": "P-55 Scythe Gauss Pistol",
+            "Damage": 4,
+            "Scaling": 0,
+            "Hits": 2,
+            "Targets": 2,
+            "Bonuses": []
+          }
+        ],
+        "Upgrades": [
+          {"Name": "Jet Pack Overdrive", "Cost": 50, "Tier": 0, "Description": "Allows the reaper to fly for 7 seconds. While flying, the Reaper can attack air units."},
+          {"Name": "LD9 Cluster Charges", "Cost": 75, "Tier": 0, "Description": "Reduces the cooldown of KD8 Charge by 7. When killed, the Reaper will throw multiple grenades towards the killing unit."}
+        ],
+        "Abilities": [
+          {"Name": "Combat Drugs", "Requirements": "None", "Description": "Regenerates life quickly while out of combat."},
+          {"Name": "Jet Pack Overdrive", "Requirements": "Jet Pack Overdrive", "Description": "Allows the reaper to fly for 10 seconds. While flying, the reaper can attack air units."},
+          {"Name": "KD8 Charge", "Requirements": "None", "Description": "Explodes after a short delay, doing 10 area damage and knocking back nearby units."},
+          {"Name": "My Significant Other (Han)", "Requirements": "None", "Description": "Gains bonus attack speed, based on the number of Horner's units, up to a maximum of 50%."}
+        ]
+      },
+      {
+        "Commander": 60,
+        "Name": "Sovereign Battlecruiser",
+        "Cost": 1000,
+        "Life": 900,
+        "Shields": 0,
+        "Armor": 3,
+        "Attributes": 385,
+        "Movement": 1,
+        "Weapons": [
+          {
+            "Name": "ATX Laser Battery",
+            "Damage": 18,
+            "Scaling": 2,
+            "Hits": 1,
+            "Targets": 3,
+            "Bonuses": []
+          },
+          {
+            "Name": "Mini Yamato Gun",
+            "Damage": 200,
+            "Scaling": 20,
+            "Hits": 1,
+            "Targets": 3,
+            "Bonuses": []
+          }
+        ],
+        "Upgrades": [
+          {"Name": "Overcharged Reactor", "Cost": 100, "Tier": 0, "Description": "Sovereign Battlecruiser weapons systems are upgraded to a powerful particle cannon that deals 200 damage per attack."}
+        ],
+        "Abilities": [
+          {"Name": "Endurance Training", "Requirements": "None", "Description": "This unit regenerates 5.25 HP per second while out of combat."},
+          {"Name": "My Significant Other (Horner)", "Requirements": "None", "Description": "Gains additional life, based on the number of Han's units, up to a maximum of 50%."},
+          {"Name": "Tactical Jump (Battlecruiser)", "Requirements": "None", "Description": "Warps to the target location. Aircraft is invulnerable while warping."}
+        ]
+      },
+      {
+        "Commander": 60,
+        "Name": "Strike Fighter",
+        "Cost": 210,
+        "Life": 50,
+        "Shields": 0,
+        "Armor": 2,
+        "Attributes": 320,
+        "Movement": 1,
+        "Weapons": [
+          {
+            "Name": "Percision Strike",
+            "Damage": 175,
+            "Scaling": 18,
+            "Hits": 1,
+            "Targets": 2,
+            "Bonuses": [
+              {"Attribute": 1024, "Damage": 225, "Scaling": 0}
+            ]
+          }
+        ],
+        "Upgrades": [
+          {"Name": "Napalm Payload", "Cost": 75, "Tier": 0, "Description": "Strike Fighter Precision Strikes ignite the target location with napalm. Enemy units that touch the napalm take an additional 100 damage over 7 seconds."}
+        ],
+        "Abilities": [
+          {"Name": "Precision Strike", "Requirements": "None", "Description": "Deals 175 (+225 to Non-Heroic Structures) damage to enemy ground units in the target area."}
+        ]
+      },
+      {
+        "Commander": 60,
+        "Name": "Theia Raven",
+        "Cost": 110,
+        "Life": 140,
+        "Shields": 0,
+        "Armor": 1,
+        "Attributes": 836,
+        "Movement": 1,
+        "Weapons": [],
+        "Upgrades": [
+          {"Name": "Multi-Threaded Sensors", "Cost": 75, "Tier": 0, "Description": "Theia Ravens can target 2 additional enemies with Analyze Weakness."}
+        ],
+        "Abilities": [
+          {"Name": "Analyze Weakness", "Requirements": "None", "Description": "All Melee and Ranged attacks against Analyzed unit do 3 extra damage. Effect lasts as long as the Raven remains locked onto the target."},
+          {"Name": "Endurance Training", "Requirements": "None", "Description": "This unit regenerates 5.25 HP per second while out of combat."},
+          {"Name": "My Significant Other (Horner)", "Requirements": "None", "Description": "Gains additional life, based on the number of Han's units, up to a maximum of 50%."},
+          {"Name": "Tactical Jump", "Requirements": "Tactical Jump", "Description": "Warps to the target location. Aircraft is invulnerable while warping."}
+        ]
+      },
+      {
+        "Commander": 60,
+        "Name": "Widow Mine",
+        "Cost": 160,
+        "Life": 90,
+        "Shields": 0,
+        "Armor": 0,
+        "Attributes": 320,
+        "Movement": 2,
+        "Weapons": [],
+        "Upgrades": [
+          {"Name": "Black Market Launchers", "Cost": 100, "Tier": 0, "Description": "Widow Mine Sentinel Missile range is increased by 50%, and can burrow and unburrow much faster."},
+          {"Name": "Executioner Missiles", "Cost": 100, "Tier": 0, "Description": "Reduces Sentinel Missile cooldown by 14 seconds. When killed the Widow Mine will launch a missile which deals 40 (+40 vs. Shields) area damage. Affects ground units only."}
+        ],
+        "Abilities": [
+          {"Name": "Activate Mine", "Requirements": "None", "Description": "Burrows the Widow Mine and readies its weapon. Cannot move while activated."},
+          {"Name": "My Significant Other (Han)", "Requirements": "None", "Description": "Gains bonus attack speed, based on the number of Horner's units, up to a maximum of 50%."},
+          {"Name": "Sentinel Missiles", "Requirements": "None", "Description": "Attacks by launching missiles at enemy ground and air units that get too close. Missiles deal 125 (+35 vs. Shields) damage to their primary target, and 40 (+40 vs. Shields) splash damage to units nearby."}
+        ]
+      },
+      {
+        "Commander": 100,
+        "Name": "Covert Banshee",
+        "Cost": 340,
+        "Life": 350,
+        "Shields": 0,
+        "Armor": 0,
+        "Attributes": 320,
+        "Movement": 1,
+        "Weapons": [
+          {
+            "Name": "Backlash Rockets",
+            "Damage": 18,
+            "Scaling": 2,
+            "Hits": 2,
+            "Targets": 2,
+            "Bonuses": []
+          }
+        ],
+        "Upgrades": [
+          {"Name": "Advanced Cloaking Field", "Cost": 150, "Tier": 0, "Description": "Covert Banshees become permanently cloaked."}
+        ],
+        "Abilities": [
+          {"Name": "Rocket Barrage", "Requirements": "None", "Description": "Deals 75 damage to enemy ground units in an area."}
+        ]
+      },
+      {
+        "Commander": 100,
+        "Name": "Elite Marine",
+        "Cost": 110,
+        "Life": 150,
+        "Shields": 0,
+        "Armor": 0,
+        "Attributes": 66,
+        "Movement": 2,
+        "Weapons": [
+          {
+            "Name": "C-14 Gauss Rifle",
+            "Damage": 9,
+            "Scaling": 1,
+            "Hits": 1,
+            "Targets": 3,
+            "Bonuses": []
+          }
+        ],
+        "Upgrades": [
+          {"Name": "Laser Targeting System", "Cost": 100, "Tier": 0, "Description": "Elite Marines gain +2 vision range and +1 weapon range."},
+          {"Name": "Super Stimpack", "Cost": 125, "Tier": 0, "Description": "Elite Marines gain an improved Stimpack which heals over time, in addition to increasing attack and move speed by 50%."}
+        ],
+        "Abilities": [
+          {"Name": "Super Stimpack", "Requirements": "Super Stimpack", "Description": "Increases attack and move speed by 50% for 10 seconds. Heals for 28 life over the duration."}
+        ]
+      },
+      {
+        "Commander": 100,
+        "Name": "Heavy Siege Tank",
+        "Cost": 325,
+        "Life": 400,
+        "Shields": 0,
+        "Armor": 1,
+        "Attributes": 257,
+        "Movement": 2,
+        "Weapons": [
+          {
+            "Name": "90mm Cannon",
+            "Damage": 25,
+            "Scaling": 3,
+            "Hits": 1,
+            "Targets": 2,
+            "Bonuses": [
+              {"Attribute": 1, "Damage": 40, "Scaling": 4}
+            ]
+          },
+          {
+            "Name": "Arclite Shock Cannon",
+            "Damage": 55,
+            "Scaling": 5,
+            "Hits": 1,
+            "Targets": 2,
+            "Bonuses": [
+              {"Attribute": 1, "Damage": 80, "Scaling": 7}
+            ]
+          }
+        ],
+        "Upgrades": [
+          {"Name": "Graduating Range", "Cost": 150, "Tier": 3, "Description": "Heavy Siege Tanks gain +1 weapon range every 2 seconds while in Siege Mode, up to a maximum of +5 additional range."}
+        ],
+        "Abilities": [
+          {"Name": "Siege Mode (Nova)", "Requirements": "None", "Description": "Become stationary, unfurling a massive, long-range cannon."}
+        ]
+      },
+      {
+        "Commander": 100,
+        "Name": "Hellbat Ranger",
+        "Cost": 290,
+        "Life": 550,
+        "Shields": 0,
+        "Armor": 0,
+        "Attributes": 322,
+        "Movement": 2,
+        "Weapons": [
+          {
+            "Name": "Napalm Spray",
+            "Damage": 27,
+            "Scaling": 3,
+            "Hits": 1,
+            "Targets": 2,
+            "Bonuses": [
+              {"Attribute": 64, "Damage": 45, "Scaling": 5}
+            ]
+          }
+        ],
+        "Upgrades": [
+          {"Name": "Infernal Pre-Igniter", "Cost": 100, "Tier": 0, "Description": "Increases Hellbat Ranger's Napalm Spray to deal +12 to light units."},
+          {"Name": "Jump Jet Assault", "Cost": 125, "Tier": 0, "Description": "Hellbat Rangers gain the ability to leap towards nearby enemy ground units, stunning enemy units on impact. Also briefly grants +4 armor."}
+        ],
+        "Abilities": []
+      },
+      {
+        "Commander": 100,
+        "Name": "Holo Decoy",
+        "Cost": 590,
+        "Life": 1000,
+        "Shields": 0,
+        "Armor": 1,
+        "Attributes": 530,
+        "Movement": 2,
+        "Weapons": [
+          {
+            "Name": "Monomolecular Blade",
+            "Damage": 100,
+            "Scaling": 10,
+            "Hits": 1,
+            "Targets": 2,
+            "Bonuses": []
+          }
+        ],
+        "Upgrades": [],
+        "Abilities": [
+          {"Name": "Dash Attack", "Requirements": "None", "Description": "Dashes forward and deals 50 damage to enemy ground units in a straight line."}
+        ]
+      },
+      {
+        "Commander": 100,
+        "Name": "Marauder Commando",
+        "Cost": 190,
+        "Life": 350,
+        "Shields": 0,
+        "Armor": 1,
+        "Attributes": 3,
+        "Movement": 2,
+        "Weapons": [
+          {
+            "Name": "Punisher Grenades",
+            "Damage": 15,
+            "Scaling": 2,
+            "Hits": 1,
+            "Targets": 2,
+            "Bonuses": [
+              {"Attribute": 1, "Damage": 30, "Scaling": 3}
+            ]
+          }
+        ],
+        "Upgrades": [
+          {"Name": "Magrail Munitions", "Cost": 100, "Tier": 0, "Description": "Marauder Commandos gain an additional weapon that deals 90 damage to their target every 20 seconds."},
+          {"Name": "Suppression Shells", "Cost": 100, "Tier": 0, "Description": "Marauder Commando attacks temporarily slow attack and movement speeds. Has a reduced effect on heroic units. Massive units are immune."}
+        ],
+        "Abilities": []
+      },
+      {
+        "Commander": 100,
+        "Name": "Missile Turret",
+        "Cost": 0,
+        "Life": 250,
+        "Shields": 0,
+        "Armor": 0,
+        "Attributes": 1285,
+        "Movement": 0,
+        "Weapons": [
+          {
+            "Name": "Longbolt Missiles",
+            "Damage": 12,
+            "Scaling": 0,
+            "Hits": 2,
+            "Targets": 1,
+            "Bonuses": []
+          }
+        ],
+        "Upgrades": [],
+        "Abilities": []
+      },
+      {
+        "Commander": 100,
+        "Name": "Nova",
+        "Cost": 200,
+        "Life": 250,
+        "Shields": 0,
+        "Armor": 2,
+        "Attributes": 50,
+        "Movement": 2,
+        "Weapons": [
+          {
+            "Name": "C-20A Canister Rifle",
+            "Damage": 30,
+            "Scaling": 0,
+            "Hits": 1,
+            "Targets": 3,
+            "Bonuses": []
+          },
+          {
+            "Name": "Hellfire Shotgun",
+            "Damage": 20,
+            "Scaling": 0,
+            "Hits": 1,
+            "Targets": 2,
+            "Bonuses": [
+              {"Attribute": 64, "Damage": 40, "Scaling": 0}
+            ]
+          }
+        ],
+        "Upgrades": [
+          {"Name": "Caduceus Reactor", "Cost": 50, "Tier": 0, "Description": "Nova gains +10 life regeneration rate."},
+          {"Name": "Ghost Visor", "Cost": 100, "Tier": 0, "Description": "Nova gains detection, allowing her to see and track cloaked and burrowed enemy units."}
+        ],
+        "Abilities": [
+          {"Name": "Assault Mode (Nova)", "Requirements": "None", "Description": "Increases Nova's movement speed, and allows her to use Penetrating Blast."},
+          {"Name": "Penetrating Blast", "Requirements": "None", "Description": "Deals 50 (100 vs Light) damage to enemy ground units in a wide arc."},
+          {"Name": "Phase Reactor Suit", "Requirements": "None", "Description": "Increases Nova's movement speed."},
+          {"Name": "Sniper Round", "Requirements": "None", "Description": "Deals 200 damage to target enemy ground or air unit from long range."},
+          {"Name": "Stealth Mode", "Requirements": "None", "Description": "Permanently cloaks Nova, and allows her to use Snipe."},
+          {"Name": "Tactical Stealth Suit", "Requirements": "None", "Description": "Allows Nova to remain permanently cloaked."}
+        ]
+      },
+      {
+        "Commander": 100,
+        "Name": "Raid Liberator",
+        "Cost": 525,
+        "Life": 450,
+        "Shields": 0,
+        "Armor": 0,
+        "Attributes": 257,
+        "Movement": 1,
+        "Weapons": [
+          {
+            "Name": "Concord Cannon",
+            "Damage": 125,
+            "Scaling": 13,
+            "Hits": 1,
+            "Targets": 2,
+            "Bonuses": []
+          },
+          {
+            "Name": "Lexington Rockets",
+            "Damage": 13,
+            "Scaling": 1,
+            "Hits": 2,
+            "Targets": 1,
+            "Bonuses": []
+          }
+        ],
+        "Upgrades": [
+          {"Name": "Smart Servos", "Cost": 125, "Tier": 0, "Description": "Raid Liberators transform before modes four times faster."}
+        ],
+        "Abilities": [
+          {"Name": "Defender Mode", "Requirements": "None", "Description": "Deploys into Defender Mode. Deals heavy single target damage to ground units, but cannot move."}
+        ]
+      },
+      {
+        "Commander": 100,
+        "Name": "Railgun Turret",
+        "Cost": 0,
+        "Life": 400,
+        "Shields": 0,
+        "Armor": 1,
+        "Attributes": 1281,
+        "Movement": 0,
+        "Weapons": [
+          {
+            "Name": "RGX Perferator",
+            "Damage": 30,
+            "Scaling": 0,
+            "Hits": 1,
+            "Targets": 2,
+            "Bonuses": []
+          }
+        ],
+        "Upgrades": [],
+        "Abilities": []
+      },
+      {
+        "Commander": 100,
+        "Name": "Railgun Turret",
+        "Cost": 0,
+        "Life": 400,
+        "Shields": 0,
+        "Armor": 1,
+        "Attributes": 1281,
+        "Movement": 0,
+        "Weapons": [
+          {
+            "Name": "RGX Perferator",
+            "Damage": 30,
+            "Scaling": 0,
+            "Hits": 1,
+            "Targets": 2,
+            "Bonuses": []
+          }
+        ],
+        "Upgrades": [],
+        "Abilities": []
+      },
+      {
+        "Commander": 100,
+        "Name": "Raven Type-II",
+        "Cost": 500,
+        "Life": 350,
+        "Shields": 0,
+        "Armor": 1,
+        "Attributes": 836,
+        "Movement": 1,
+        "Weapons": [],
+        "Upgrades": [
+          {"Name": "Covert Triage", "Cost": 125, "Tier": 0, "Description": "Increases healing rate of Bio-Mechanical healing drone by 25% and cloaks units being healed by it."}
+        ],
+        "Abilities": [
+          {"Name": "Bio-Mechanical Repair Drone", "Requirements": "None", "Description": "Deploys a drone which restores +20 life per second to nearby Biological and Mechanical units."},
+          {"Name": "Predator Missile", "Requirements": "None", "Description": "Deals 100 damage to enemies in a wide area."},
+          {"Name": "Railgun Turret", "Requirements": "None", "Description": "Advanced automatic turret. Deals damage to all enemies in a line."}
+        ]
+      },
+      {
+        "Commander": 100,
+        "Name": "Spec Ops Ghost",
+        "Cost": 330,
+        "Life": 250,
+        "Shields": 0,
+        "Armor": 0,
+        "Attributes": 514,
+        "Movement": 2,
+        "Weapons": [
+          {
+            "Name": "C-10 Canister Rifle",
+            "Damage": 15,
+            "Scaling": 2,
+            "Hits": 1,
+            "Targets": 3,
+            "Bonuses": [
+              {"Attribute": 64, "Damage": 30, "Scaling": 3}
+            ]
+          }
+        ],
+        "Upgrades": [
+          {"Name": "EMP Round", "Cost": 150, "Tier": 0, "Description": "Spec Ops Ghosts gain the EMP round ability, which deals 100 damage to the shields and depletes the energy of enemy units in the target area. Cloaked units are revealed for 7 seconds after being hit."},
+          {"Name": "Triple Tap", "Cost": 100, "Tier": 0, "Description": "Spec Ops Ghosts fire 2 additional shots that deal 85 damage each when using Snipe."}
+        ],
+        "Abilities": [
+          {"Name": "EMP Round", "Requirements": "EMP Round", "Description": "Deals 100 shield damage and drains energy of all enemy units in the area. Also reveals cloaked and burrowed targets for 10 seconds."},
+          {"Name": "Permanently Cloaked (Nova)", "Requirements": "None", "Description": "The unit is permanently cloaked."},
+          {"Name": "Permanently Cloaked (Spec Ops Ghost)", "Requirements": "None", "Description": "The Spec Ops Ghost is always cloaked."},
+          {"Name": "Snipe (Spec Ops Ghost)", "Requirements": "None", "Description": "Deals 170 damage to a Biological target."}
+        ]
+      },
+      {
+        "Commander": 100,
+        "Name": "Strike Goliath",
+        "Cost": 245,
+        "Life": 450,
+        "Shields": 0,
+        "Armor": 1,
+        "Attributes": 257,
+        "Movement": 2,
+        "Weapons": [
+          {
+            "Name": "Autocannon",
+            "Damage": 27,
+            "Scaling": 3,
+            "Hits": 1,
+            "Targets": 2,
+            "Bonuses": []
+          },
+          {
+            "Name": "Hellfire Missiles",
+            "Damage": 12,
+            "Scaling": 1,
+            "Hits": 2,
+            "Targets": 1,
+            "Bonuses": [
+              {"Attribute": 1, "Damage": 24, "Scaling": 2}
+            ]
+          }
+        ],
+        "Upgrades": [
+          {"Name": "Ares-Class Targeting System", "Cost": 125, "Tier": 0, "Description": "Strike Goliaths gain +3 anti-air range, and +1 ground weapon range."},
+          {"Name": "Lockdown Missiles", "Cost": 100, "Tier": 0, "Description": "Strike Goliaths stun enemy mechanical air units for 2.1 seconds, and disable any detection. Heroic units are immune."}
+        ],
+        "Abilities": []
+      }
+    ],
+    "NotesHash": "4B0702ED8CA8B4C9A211693AFF24DDB5EFE0D6F9B3E8DC0E6704053E554DD53F"
+  },
+  "VerifiedCosts": {
+    "Horner Weapons": [125, 200, 250],
+    "Horner Armor": [100, 150, 200],
+    "Infantry Weapons": [125, 150, 175],
+    "Infantry Armor": [100, 125, 175],
+    "Vehicle/ship Weapons": [150, 200, 250],
+    "Vehicle/ship Armor": [125, 150, 200]
+  }
+}

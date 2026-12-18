@@ -1,0 +1,217 @@
+@page "/te/upgrade-impact"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using dsstats.shared
+@using dsstats.shared.Interfaces
+@using dsstats.shared.UpgradeImpact
+@using dsstats.weblib.UpgradeImpact
+@using Microsoft.JSInterop
+@using System.Text.Json
+@implements IDisposable
+@inject IBuildsService Builds
+@inject IJSRuntime JS
+@inject ILogger<UpgradeImpactPage> Logger
+
+<PageTitle>Upgrade impact · dsstats</PageTitle>
+
+<section class="impact-page">
+    <header>
+        <h1>Upgrade impact</h1>
+        <span class="matchup">@attacker <span>vs</span> @defender</span>
+    </header>
+    <div class="selectors">
+        <label>Attacker
+            <select class="form-select" @bind="attacker" @bind:after="Load">
+                @foreach (var value in Commanders)
+                {
+                    <option value="@value">@value</option>
+                }
+            </select>
+        </label>
+        <button type="button" class="btn btn-outline-info" @onclick="Swap" aria-label="Swap commanders" title="Swap commanders">
+            <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+        </button>
+        <label>Defender
+            <select class="form-select" @bind="defender" @bind:after="Load">
+                @foreach (var value in Commanders)
+                {
+                    <option value="@value">@value</option>
+                }
+            </select>
+        </label>
+    </div>
+
+    @if (loading)
+    {
+        <p role="status">Loading units…</p>
+    }
+    else if (error != null)
+    {
+        <p role="alert">@error <button type="button" class="btn btn-sm btn-secondary ms-2" @onclick="Load">Retry</button></p>
+    }
+    else
+    {
+        @if (selection != null)
+        {
+            <p class="small" role="status">Comparison from Builds · Changes here are temporary.
+                <a href="@ImpactSelection.Matchup(attacker, defender)">Use saved settings</a></p>
+        }
+        else if (notice != null)
+        {
+            <p class="small" role="status">@notice</p>
+        }
+        @if (attackers.Research.Length + defenders.Research.Length > 0)
+        {
+            <div class="research">
+                <ResearchDropdown Side="Attacker" Army="attackers" Changed="Save" />
+                <ResearchDropdown Side="Defender" Army="defenders" Changed="Save" AlignEnd />
+                <button type="button" class="btn btn-link btn-sm" @onclick="ResetResearch">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Reset to defaults
+                </button>
+            </div>
+        }
+        <UpgradeImpact @key="(attacker, defender, selection)" Attackers="attackers.Units" Defenders="defenders.Units"
+                       Selection="selection" />
+    }
+</section>
+
+@code {
+    private static readonly Commander[] Commanders = Enum.GetValues<Commander>().Where(UpgradeImpactRequest.IsSelectable).ToArray();
+    private Commander attacker = Commander.Terran;
+    private Commander defender = Commander.Zerg;
+    private const string StorageKey = "dsstats.upgrade-impact.research.v1";
+    private Dictionary<string, Dictionary<string, bool>> preferences = [];
+    private ImpactArmy attackers = new([], []), defenders = new([], []);
+    private bool loading;
+    private string? error;
+    private CancellationTokenSource? pending;
+    [SupplyParameterFromQuery(Name = "attacker")] public string? From { get; set; }
+    [SupplyParameterFromQuery(Name = "defender")] public string? To { get; set; }
+    [SupplyParameterFromQuery] public string? Compare { get; set; }
+    private ImpactSelection? selection;
+    private string? notice;
+
+    protected override async Task OnInitializedAsync()
+    {
+        loading = true;
+        try
+        {
+            var stored = await JS.InvokeAsync<string?>("localStorage.getItem", StorageKey);
+            if (stored != null)
+                preferences = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, bool>>>(stored) ?? [];
+        }
+        catch (Exception ex) when (ex is JSException or JsonException)
+        {
+            // Blocked or malformed browser storage should not prevent comparisons.
+        }
+    }
+
+    protected override Task OnParametersSetAsync()
+    {
+        notice = null;
+        if (Enum.TryParse<Commander>(From, true, out var a) && UpgradeImpactRequest.IsSelectable(a) &&
+            Enum.TryParse<Commander>(To, true, out var b) && UpgradeImpactRequest.IsSelectable(b))
+        {
+            (attacker, defender) = (a, b);
+            return LoadMatchup(Compare);
+        }
+        if (From != null || To != null || Compare != null)
+            notice = "This matchup is unavailable. Showing the default matchup.";
+        (attacker, defender) = (Commander.Terran, Commander.Zerg);
+        return LoadMatchup(null);
+    }
+
+    private Dictionary<string, bool> Choices(string key)
+    {
+        if (preferences.GetValueOrDefault(key) is not { } choices)
+            preferences[key] = choices = [];
+        return choices;
+    }
+
+    private async Task Save()
+    {
+        if (selection != null) return;
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", StorageKey, JsonSerializer.Serialize(preferences));
+        }
+        catch (JSException) { } // Keep the selections in memory if storage is disabled.
+    }
+
+    private Task ResetResearch()
+    {
+        attackers.Reset();
+        defenders.Reset();
+        return Save();
+    }
+
+    private Task Swap()
+    {
+        (attacker, defender) = (defender, attacker);
+        if (loading || error != null || selection != null) return Load();
+        (attackers, defenders) = (defenders, attackers);
+        if (attacker == defender)
+        {
+            var first = attacker.ToString();
+            var second = $"{defender}:mirror";
+            (preferences[first], preferences[second]) = (preferences[second], preferences[first]);
+            return Save();
+        }
+        return Task.CompletedTask;
+    }
+
+    private Task Load()
+    {
+        notice = null;
+        return LoadMatchup(null);
+    }
+
+    private async Task LoadMatchup(string? comparison)
+    {
+        pending?.Cancel();
+        selection = null;
+        using var request = new CancellationTokenSource();
+        pending = request;
+        loading = true;
+        error = null;
+        try
+        {
+            var units = await Builds.GetUpgradeImpactRosters(new(attacker, defender), request.Token);
+            if (request.IsCancellationRequested) return;
+            var left = units.Where(u => u.Commander == attacker).ToList();
+            var right = units.Where(u => u.Commander == defender).ToList();
+            if (comparison != null)
+            {
+                selection = ImpactSelection.Open(comparison, left, right, out var a, out var b);
+                if (selection != null)
+                {
+                    attackers = a!;
+                    defenders = b!;
+                    return;
+                }
+                notice = "This comparison could not be reproduced. Showing the matchup with your usual settings.";
+            }
+            attackers = new(left, Choices(attacker.ToString()));
+            defenders = new(right,
+                Choices(attacker == defender ? $"{defender}:mirror" : defender.ToString()));
+            if (attackers.Units.Count == 0 || defenders.Units.Count == 0)
+                error = $"No units available for {(attackers.Units.Count == 0 ? attacker : defender)}.";
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (request.IsCancellationRequested) return;
+            Logger.LogWarning(ex, "Unable to load upgrade impact for {Attacker} against {Defender}", attacker, defender);
+            error = "Couldn’t load the unit data.";
+        }
+        finally
+        {
+            if (pending == request)
+            {
+                pending = null;
+                loading = false;
+            }
+        }
+    }
+
+    public void Dispose() => pending?.Cancel();
+}

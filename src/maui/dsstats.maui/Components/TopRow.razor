@@ -227,7 +227,7 @@
 
 				var confirmed = await currentPage.DisplayAlertAsync(
 					Loc["Upload Replays?"],
-					Loc["UploadAsk"],
+					Loc["UploadAsk"].Value.Replace("dsstats.pax77.org", new Uri(MauiProgram.ApiOrigin).Authority),
 					Loc["Yes"],
 					Loc["No"]);
 

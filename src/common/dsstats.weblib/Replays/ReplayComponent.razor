@@ -295,10 +295,19 @@
 					<button class="btn btn-sm btn-danger" @onclick="Close">Close</button>
 				</div>
 			}
+			@if (HostOptions.Value.Kind == HostAppKind.BlazorServer && MatchHashV1.IsValid(ReplayDetails.PublicMatchDigest))
+			{
+				<ReplayLinkActions @key="ReplayDetails.PublicMatchDigest"
+								   Url="@MatchHashV1.Url(HostOptions.Value.WebOrigin, ReplayDetails.PublicMatchDigest!)" />
+			}
+			else
+			{
+				@ShareActions?.Invoke(ReplayDetails)
+			}
 			@if (IsReplayUserRatingEnabled)
 			{
 				<div class="col-auto ms-auto">
-					<div class="d-flex align-items-center gap-2">
+					<div class="d-flex flex-wrap justify-content-end align-items-center gap-2">
 						<div class="btn-group" role="group" aria-label="Rate replay" @onmouseleave="() => replayUserRatingHoverScore = 0">
 							@for (var i = 1; i <= 5; i++)
 							{
@@ -316,7 +325,7 @@
 								</button>
 							}
 						</div>
-						<span class="small text-light" style="min-width: 6.5rem; text-align: right;">@GetReplayUserRatingText()</span>
+						<span class="small text-light">@GetReplayUserRatingText()</span>
 					</div>
 				</div>
 			}

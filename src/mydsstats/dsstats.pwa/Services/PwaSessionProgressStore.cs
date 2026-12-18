@@ -6,8 +6,6 @@ namespace dsstats.pwa.Services;
 
 public class PwaSessionProgressStore(IndexedDbService dbService) : ISessionProgressStore
 {
-    private const int ProfileDetectionReplayLimit = 10;
-
     public async Task<List<TrackedProfileDto>> GetTrackedProfilesAsync()
         => await dbService.GetTrackedProfiles();
 
@@ -21,34 +19,8 @@ public class PwaSessionProgressStore(IndexedDbService dbService) : ISessionProgr
         await dbService.SaveTrackedProfiles(profiles);
     }
 
-    public async Task<List<ProfileCandidateDto>> GetProfileCandidatesAsync(int replayLimit = ProfileDetectionReplayLimit)
-        => await dbService.DetectTrackedProfileCandidates(replayLimit);
-
-    public async Task EnsureDefaultTrackedProfileAsync()
-    {
-        var profiles = await GetTrackedProfilesAsync();
-        if (profiles.Count > 0)
-        {
-            return;
-        }
-
-        var candidates = await GetProfileCandidatesAsync();
-        var candidate = candidates.FirstOrDefault();
-        if (candidate is null)
-        {
-            return;
-        }
-
-        await SaveTrackedProfilesAsync([
-            new TrackedProfileDto
-            {
-                Active = true,
-                AutoDetected = true,
-                Name = candidate.Name,
-                ToonId = candidate.ToonId with { },
-            }
-        ]);
-    }
+    public Task<ProfileDetectionDto> RefreshTrackedProfilesAsync()
+        => dbService.RefreshTrackedProfiles();
 
     public async Task<SessionWindowSettings> GetSettingsAsync()
         => (await dbService.GetSessionWindowSettings() ?? new SessionWindowSettings()).Normalize();
@@ -58,9 +30,9 @@ public class PwaSessionProgressStore(IndexedDbService dbService) : ISessionProgr
 
     public async Task<List<SessionProfile>> GetActiveProfilesAsync(CancellationToken token)
     {
-        await EnsureDefaultTrackedProfileAsync();
+        var detection = await RefreshTrackedProfilesAsync();
         token.ThrowIfCancellationRequested();
-        return (await GetTrackedProfilesAsync())
+        return detection.Profiles
             .Where(p => p.Active && p.ToonId.Id > 0)
             .Select(p => new SessionProfile(p.Name, p.ToonId))
             .DistinctBy(p => p.ToonId)

@@ -1,0 +1,81 @@
+.duel {
+    border: 1px solid var(--edge);
+    background: #09111d;
+    border-radius: .55rem;
+    margin: .65rem 0 1rem;
+    overflow: hidden;
+    font-size: .88rem;
+}
+h3 {
+    display: flex;
+    align-items: baseline;
+    gap: .75rem;
+    flex-wrap: wrap;
+    margin: 0;
+    padding: .85rem 1rem;
+    background: var(--panel);
+    border-bottom: 1px solid var(--edge);
+    font-size: 1.08rem;
+    font-weight: 650;
+}
+h3 > span { font-size: .87rem; color: #ffcb57; }
+h3 span span { color: var(--muted); font-weight: 400; }
+.settings { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1.5rem; padding: .85rem 1rem; }
+.label, .picker { color: #dceafb; font-size: .84rem; }
+i { color: var(--blue); margin-right: .18rem; }
+.steps { display: flex; margin-top: .3rem; border: 1px solid var(--edge); border-radius: .3rem; overflow: hidden; }
+.steps button { background: transparent; color: inherit; border: none; flex: 1; padding: .45rem 0; font-weight: 600; }
+.steps button + button { border-left: 1px solid var(--edge); }
+.steps button:hover { background: #1a3049; }
+.steps button[aria-pressed=true] { background: var(--primary); }
+.steps button:focus-visible { outline: 2px solid white; outline-offset: -2px; }
+.picker { display: flex; gap: .5rem; align-items: center; padding: 0 1rem .7rem; }
+.picker select { width: auto; max-width: 62%; background-color: var(--panel); border-color: var(--edge); }
+table { table-layout: fixed; width: calc(100% - 2rem); margin: 0 1rem; }
+td, th { text-align: center; padding: .65rem .1rem; border-bottom: 1px solid var(--edge); }
+th:first-child { width: 35%; text-align: left; padding-left: .65rem; overflow-wrap: anywhere; }
+thead th { font-size: .8rem; color: var(--muted); padding-block: .35rem; font-weight: 500; }
+tbody tr:nth-child(odd) { background: var(--panel); }
+td strong { display: block; font-size: 1.05rem; }
+small, footer, .missing { display: block; font-size: .78rem; font-weight: 400; color: var(--muted); }
+.missing { display: table-cell; }
+.delta { display: inline-block; font-size: .8rem; font-weight: 650; color: #5cf4c6; background: #073c35; border-radius: .25rem; padding: .06rem .35rem; }
+.percent { display: inline; white-space: nowrap; margin-left: .2rem; }
+footer { padding: .75rem 1rem; }
+.assumed { color: #ffd384; }
+.combat { border-bottom: 1px solid var(--edge); margin-inline: 1rem; }
+.combat summary { color: var(--blue); padding: .8rem 0; font-weight: 600; cursor: pointer; }
+.combat summary:focus-visible { outline: 2px solid currentColor; }
+.combat-options { display: flex; flex-wrap: wrap; gap: .6rem 1rem; margin-bottom: .65rem; }
+.combat-options label { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; color: var(--muted); font-size: .82rem; }
+.combat-options select { width: auto; background-color: var(--panel); border-color: var(--edge); color: inherit; }
+.combat table { margin: 0; width: 100%; }
+.combat th:first-child { width: 21%; padding-left: 0; text-align: center; }
+.combat td { color: #5cf4c6; font-weight: 650; font-size: 1rem; }
+.combat td:first-child { color: #eef5ff; }
+.combat-note { padding: .65rem 0; color: var(--muted); font-size: .78rem; line-height: 1.6; }
+.combat-note b { color: #eef5ff; font-weight: 500; }
+@media (max-width: 720px) {
+    .percent { display: block; margin: .15rem 0 0; }
+    .settings { gap: .65rem; }
+    .settings:has(> :nth-child(3)) { grid-auto-flow: row; }
+}
+@media (max-width: 520px) {
+    .combat { margin-inline: .5rem; }
+    .combat th { font-size: .7rem; line-height: 1.3; padding-inline: .2rem; text-wrap: balance; }
+    .combat :is(th, td) + :is(th, td) { border-left: 1px solid var(--edge); }
+    .combat td { font-size: .8rem; }
+    .combat-options { display: grid; grid-template-columns: 1.4fr 1fr; gap: .5rem; }
+    .combat-options label { display: grid; grid-template-rows: 1fr auto; min-width: 0; font-size: .75rem; }
+    .combat-options select { width: 100%; font-size: .8rem; }
+    .combat-note { font-size: .72rem; }
+    .settings, h3, footer { padding: .65rem .5rem; }
+    .settings { grid-auto-flow: row; }
+    h3 { font-size: .95rem; gap: .25rem .55rem; }
+    table { width: 100%; margin: 0; font-size: .78rem; }
+    th:first-child { width: 33%; padding-left: .32rem; }
+    td strong { font-size: .92rem; }
+    small, .delta { font-size: .71rem; }
+    .percent { font-size: .66rem; }
+    .picker { padding-inline: .5rem; }
+}

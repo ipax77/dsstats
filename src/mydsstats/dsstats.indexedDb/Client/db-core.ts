@@ -1,7 +1,7 @@
 import { Dump, Migration } from "./migration.js";
 
 export const DB_NAME = "ReplayDB";
-export const DB_VERSION = 9;
+export const DB_VERSION = 10;
 
 export const STORES = {
     replays: "Replays",
@@ -281,6 +281,12 @@ const migration8: Migration = {
   },
 };
 
+const migration9: Migration = {
+  schema: (_db, tx) => {
+    tx.objectStore(STORES.replays).createIndex("regionGametime", ["regionId", "gametime"]);
+  },
+};
+
 const upgrades: Record<number, Migration> = {
   0: migration0, // initial schema
   1: migration1, // uploaded boolean → number (dump/restore path only)
@@ -291,6 +297,7 @@ const upgrades: Record<number, Migration> = {
   6: migration6, // add directory fingerprints
   7: migration7, // replay list query indexes and filter projections
   8: migration8, // compressed spawn playback sidecars
+  9: migration9, // recent replays per region for profile detection
 };
 
 function backfillReplayListProjections(listsStore: IDBObjectStore, replaysStore: IDBObjectStore): void {

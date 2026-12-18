@@ -6,4 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="UpgradeImpact/research-v1.json" LogicalName="research-v1.json" />
+  </ItemGroup>
+
 </Project>

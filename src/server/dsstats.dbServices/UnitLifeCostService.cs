@@ -18,6 +18,16 @@ public sealed class UnitLifeCostService(
         Commander commander,
         CancellationToken token = default)
     {
+        // Pilot profiles can be edited between requests, including during review.
+        if (commander is Commander.Horner or Commander.Nova)
+        {
+            await using var context = await contextFactory.CreateDbContextAsync(token);
+            var current = await context.DsUnits.AsNoTracking().Where(u => u.Commander == commander)
+                .Select(u => new DsUnitLifeCostDto { Commander = u.Commander, Name = u.Name, Life = u.Life, Cost = u.Cost })
+                .ToListAsync(token);
+            return current.DistinctBy(u => u.Name).ToFrozenDictionary(u => u.Name, StringComparer.Ordinal);
+        }
+
         var maps = await memoryCache.GetOrCreateAsync(CacheKey, async entry =>
         {
             entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(24);

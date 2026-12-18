@@ -14,6 +14,27 @@ namespace dsstats.tests;
 public sealed class ReplayRepositoryTests
 {
     [TestMethod]
+    [DataRow(0, 900)]
+    [DataRow(1, 904)]
+    [DataRow(2, 904)]
+    public async Task GetReplayDetails_CorrectsLegacyStartOnlyForRecordedWinners(int winnerTeam, int elapsedSeconds)
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+        var end = new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc);
+        await SeedReplayAsync(fixture.Context, 1, end);
+        var replay = await fixture.Context.Replays.SingleAsync();
+        replay.WinnerTeam = winnerTeam;
+        await fixture.Context.SaveChangesAsync();
+
+        var details = await fixture.Repository.GetReplayDetails("hash-1");
+        Assert.IsNotNull(details);
+        Assert.AreEqual(end.AddSeconds(-elapsedSeconds), details.Replay.GameStartTime);
+        Assert.AreEqual(GameStartTimeSource.LegacyDuration, details.Replay.GameStartTimeSource);
+        Assert.AreEqual(900, details.Replay.Duration);
+        Assert.IsNull(await fixture.Context.Replays.Select(r => r.GameStartTime).SingleAsync());
+    }
+
+    [TestMethod]
     public async Task GetReplays_PositionalFilter_MatchesExactPlayerAndTheirCommander()
     {
         await using var fixture = await TestFixture.CreateAsync();

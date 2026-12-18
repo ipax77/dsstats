@@ -17,6 +17,26 @@ namespace dsstats.tests;
 public sealed class InHouseGameSessionServiceTests
 {
     [TestMethod]
+    public async Task RepeatedRosterCanPlayAgainAndAliasCanRemoveTheOriginal()
+    {
+        await using var fixture = await InHouseGameSessionFixture.CreateAsync();
+        var creator = await fixture.AddUserAsync(1);
+        var session = await fixture.Service.CreateSessionAsync(creator.InHouseUserId, new(), default);
+        var original = CreateReplay();
+        var duplicate = CreateReplay(original.Gametime.AddSeconds(-1));
+        var rematch = CreateReplay(original.Gametime.AddMinutes(25));
+        original.RandomSeed = duplicate.RandomSeed = 123;
+        rematch.RandomSeed = 124;
+        async Task<InHouseGameSessionMutationResult> Upload(ReplayDto replay) =>
+            await fixture.Service.UploadReplayAsync(session.SessionId, creator.InHouseUserId, new() { Replay = replay }, default);
+        Assert.IsTrue((await Upload(original)).Changed);
+        Assert.IsFalse((await Upload(duplicate)).Changed);
+        Assert.HasCount(2, (await Upload(rematch)).State.Replays);
+        var result = await fixture.Service.RemoveReplayAsync(session.SessionId, duplicate.ComputeHash(), CreatePrincipal(creator), default);
+        Assert.AreEqual(rematch.ComputeHash(), result.Replays.Single().ReplayHash);
+    }
+
+    [TestMethod]
     public async Task CreateSessionAsync_PersistsSimplifiedSessionAndSnapshot()
     {
         await using var fixture = await InHouseGameSessionFixture.CreateAsync();
@@ -91,6 +111,52 @@ public sealed class InHouseGameSessionServiceTests
         Assert.AreEqual(0, observer.Games);
         Assert.AreEqual(1, await fixture.Context.ReplayObservers.CountAsync());
         Assert.AreEqual(1, fixture.Context.InHouseGameSessions.Single().ReplayIds.Length);
+    }
+
+    [TestMethod]
+    public async Task UploadReplayAsync_RefreshesUpgradedGameAndPersistsSummariesOnce()
+    {
+        await using var fixture = await InHouseGameSessionFixture.CreateAsync();
+        var user = await fixture.AddUserAsync(1);
+        var session = await fixture.Service.CreateSessionAsync(user.InHouseUserId, new(), default);
+        var original = CreateReplay();
+        var longer = CreateReplay(original.Gametime.AddSeconds(-1));
+        original.RandomSeed = longer.RandomSeed = 123;
+        original.Duration = 1140;
+        foreach (var player in original.Players) player.Duration = original.Duration;
+        longer.WinnerTeam = 2;
+        foreach (var player in longer.Players)
+            player.Result = player.TeamId == 2 ? PlayerResult.Win : PlayerResult.Los;
+        await fixture.Service.UploadReplayAsync(session.SessionId, user.InHouseUserId, new()
+        {
+            Replay = original,
+            Observers = [new() { Name = "Observer", ToonId = new() { Region = 1, Realm = 1, Id = 99 }, SlotId = 7 }]
+        }, default);
+        await fixture.AddReplayRatingAsync(original.ComputeHash());
+        var rated = await fixture.Service.GetSessionAsync(session.SessionId, user.InHouseUserId, default);
+        Assert.IsFalse(rated!.Replays.Single().RatingsPending);
+
+        var updated = await fixture.Service.UploadReplayAsync(session.SessionId, user.InHouseUserId,
+            new() { Replay = longer }, default);
+        Assert.IsTrue(updated.Changed);
+        Assert.AreEqual(longer.Duration, updated.State.Replays.Single().Duration);
+        var retry = await fixture.Service.UploadReplayAsync(session.SessionId, user.InHouseUserId,
+            new() { Replay = original }, default);
+        Assert.IsFalse(retry.Changed);
+
+        var restored = await fixture.CreateService().GetSessionAsync(session.SessionId, user.InHouseUserId, default);
+        var game = restored!.Replays.Single();
+        Assert.AreEqual(original.ComputeHash(), game.ReplayHash);
+        Assert.AreEqual(longer.Duration, game.Duration);
+        Assert.AreEqual(longer.Gametime, game.Gametime);
+        Assert.AreEqual(2, game.WinnerTeam);
+        Assert.IsTrue(game.RatingsPending);
+        Assert.IsNull(game.AvgRating);
+        Assert.AreEqual(1, game.Players.Count(p => p.Observer));
+        Assert.AreEqual(1, restored.Players.Single(p => p.Name == "Observer").Observes);
+        Assert.AreEqual(6, restored.Players.Count(p => p.Games == 1));
+        Assert.AreEqual(0, restored.Players.Single(p => p.Name == "Player 1").Wins);
+        Assert.AreEqual(1, restored.Players.Single(p => p.Name == "Player 4").Wins);
     }
 
     [TestMethod]
@@ -908,7 +974,7 @@ public sealed class InHouseGameSessionServiceTests
                 serviceProvider.GetRequiredService<IDbContextFactory<DsstatsContext>>(),
                 serviceProvider.GetRequiredService<IServiceScopeFactory>(),
                 serviceProvider.GetRequiredService<IRatingService>(),
-                NullLogger<ImportService>.Instance);
+                NullLogger<ImportService>.Instance, new ReplayMatchingOptions(true));
             return new InHouseGameSessionService(
                 serviceProvider.GetRequiredService<IDbContextFactory<DsstatsContext>>(),
                 importService);

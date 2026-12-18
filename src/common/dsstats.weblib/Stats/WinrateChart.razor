@@ -3,7 +3,9 @@
 @using pax.BlazorChartJs
 @inject IJSRuntime JSRuntime
 
-<ChartComponent @ref="chartComponent" ChartJsConfig="chartJsConfig" OnEventTriggered="EventTriggered" />
+<ChartErrorBoundary ChartName="Winrate">
+    <ChartComponent ChartJsConfig="chartJsConfig" OnEventTriggered="EventTriggered" />
+</ChartErrorBoundary>
 
 @code {
     [Parameter, EditorRequired]
@@ -13,7 +15,6 @@
     public StatsRequest Request { get; set; } = default!;
 
     IconsChartJsConfig chartJsConfig = null!;
-    ChartComponent? chartComponent;
 
     bool chartReady;
     bool iconsReady;

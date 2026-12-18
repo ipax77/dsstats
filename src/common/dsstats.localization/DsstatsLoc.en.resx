@@ -197,10 +197,10 @@
     <value>Report Issues or Suggestions</value>
   </data>
   <data name="Upload Replays to {0}" xml:space="preserve">
-    <value>Upload Replays to {0}</value>
+    <value>Upload replays to {0}</value>
   </data>
   <data name="Auto decode - detect new replays and start decoding after each game" xml:space="preserve">
-    <value>Auto decode - detect new replays and start decoding after each game</value>
+    <value>Automatically detect and decode new replays after each game</value>
   </data>
   <data name="Check for updates on App start" xml:space="preserve">
     <value>Check for updates on App start</value>
@@ -215,10 +215,10 @@
     <value>Custom folders with replays to be decoded and uploaded</value>
   </data>
   <data name="Replay Start Name" xml:space="preserve">
-    <value>Replay Start Name</value>
+    <value>Replay filename prefix</value>
   </data>
   <data name="Replay Start Name desc" xml:space="preserve">
-    <value>The beginning of the filename of the Direct Strike replays - The default value is 'Direct Strike' but might be different depending on your language</value>
+    <value>Enter the first part of the replay filename. The default is “Direct Strike” and may vary by game language.</value>
   </data>
   <data name="Replays on Ignore list (skipped during decoding and uploading)" xml:space="preserve">
     <value>Replays on Ignore list (skipped during decoding and uploading)</value>
@@ -462,5 +462,71 @@
   </data>
   <data name="UploadAsk" xml:space="preserve">
     <value>Do you want to upload replays to dsstats.pax77.org? You can change this later in the configuration.</value>
+  </data>
+  <data name="Loading settings…" xml:space="preserve">
+    <value>Loading settings…</value>
+  </data>
+  <data name="Unsaved changes" xml:space="preserve">
+    <value>Unsaved changes</value>
+  </data>
+  <data name="Could not save settings. Please try again." xml:space="preserve">
+    <value>Could not save settings. Please try again.</value>
+  </data>
+  <data name="CPU Cores" xml:space="preserve">
+    <value>CPU Cores</value>
+  </data>
+  <data name="Enter a whole number for {0}." xml:space="preserve">
+    <value>Enter a whole number for {0}.</value>
+  </data>
+  <data name="Decode core help" xml:space="preserve">
+    <value>Available cores: {0}. Replay decoding uses up to {1}.</value>
+  </data>
+  <data name="SC2 Profiles" xml:space="preserve">
+    <value>SC2 Profiles</value>
+  </data>
+  <data name="Only active profiles are included when decoding and uploading replays." xml:space="preserve">
+    <value>Only active profiles are included when decoding and uploading replays.</value>
+  </data>
+  <data name="Rescan SC2 Profiles from Disk" xml:space="preserve">
+    <value>Rescan SC2 Profiles from Disk</value>
+  </data>
+  <data name="Manual Replay Folders" xml:space="preserve">
+    <value>Manual Replay Folders</value>
+  </data>
+  <data name="Ignored Replays" xml:space="preserve">
+    <value>Ignored Replays</value>
+  </data>
+  <data name="These replays are skipped during decoding and uploading." xml:space="preserve">
+    <value>These replays are skipped during decoding and uploading.</value>
+  </data>
+  <data name="Remove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Active" xml:space="preserve">
+    <value>Active</value>
+  </data>
+  <data name="Folder" xml:space="preserve">
+    <value>Folder</value>
+  </data>
+  <data name="Database" xml:space="preserve">
+    <value>Database</value>
+  </data>
+  <data name="Data directory" xml:space="preserve">
+    <value>Data directory</value>
+  </data>
+  <data name="Data directory description" xml:space="preserve">
+    <value>Location of the local database containing your replay data and settings.</value>
+  </data>
+  <data name="Copy path" xml:space="preserve">
+    <value>Copy path</value>
+  </data>
+  <data name="Path copied." xml:space="preserve">
+    <value>Path copied.</value>
+  </data>
+  <data name="Could not copy the path." xml:space="preserve">
+    <value>Could not copy the path.</value>
+  </data>
+  <data name="Select a database backup to restore" xml:space="preserve">
+    <value>Select a database backup to restore</value>
   </data>
 </root>

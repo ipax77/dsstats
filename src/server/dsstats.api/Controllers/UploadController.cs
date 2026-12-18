@@ -13,6 +13,19 @@ namespace dsstats.api.Controllers;
 public class UploadController(
     UploadService uploadService) : Controller
 {
+    [HttpPost("metadata/{runId:guid}")]
+    [RequestSizeLimit(32768)]
+    [EnableRateLimiting("replay-metadata")]
+    public async Task<IActionResult> Enrich(Guid runId, [FromBody] List<ReplayMetadataUpdate> items,
+        [FromServices] dsstats.dbServices.ReplayMatchingOptions options,
+        [FromServices] dsstats.dbServices.ReplayMetadataService service, CancellationToken token)
+    {
+        if (!options.MetadataSync) return NotFound();
+        if (items.Count is < 1 or > 50 || runId == Guid.Empty || items.Any(i => i == null)
+            || items.DistinctBy(i => i.Hash).Count() != items.Count) return BadRequest();
+        return Ok(await service.ApplyAsync(runId, items, token));
+    }
+
     [HttpPost]
     [RequestSizeLimit(1024000000)]
     [Route("ImportReplays")]

@@ -105,6 +105,14 @@ builder.Services.AddRateLimiter(options =>
         options.QueueLimit = 0;
     });
 
+    options.AddPolicy("replay-metadata", context =>
+        RateLimitPartition.GetFixedWindowLimiter(ClientPartitionKeys.GetClientPartitionKey(context), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 4,
+            Window = TimeSpan.FromSeconds(12),
+            QueueLimit = 0
+        }));
+
     options.AddPolicy("replay-user-rating", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(ClientPartitionKeys.GetClientPartitionKey(httpContext), _ => new FixedWindowRateLimiterOptions
         {
@@ -179,6 +187,16 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddSingleton<AuthenticationFilterAttribute>();
 builder.Services.AddSingleton<UploadService>();
 builder.Services.AddSingleton<ArcadeJobService>();
+builder.Services.AddSingleton(new ReplayMatchingOptions(
+    builder.Configuration.GetValue<bool>("dsstats:MergeSeededReplays"),
+    builder.Configuration.GetValue<bool>("dsstats:MergeFallbackReplays"),
+    builder.Configuration.GetValue<bool>("dsstats:MergeHeaderReplays"),
+    new dsstats.shared.ReplayTimingPolicy(
+        builder.Configuration.GetValue("dsstats:ReplayTiming:HeaderSeconds", 15),
+        builder.Configuration.GetValue("dsstats:ReplayTiming:ArcadeSeconds", 60),
+        builder.Configuration.GetValue("dsstats:ReplayTiming:LegacySeconds", 90)),
+    builder.Configuration.GetValue<bool>("dsstats:ReplayMetadataSync")));
+builder.Services.AddSingleton<ReplayMetadataService>();
 builder.Services.AddSingleton<IImportService, ImportService>();
 builder.Services.AddSingleton<IRatingService, RatingService>();
 builder.Services.AddSingleton<IPickBanService, PickBanService>();
@@ -196,7 +214,10 @@ builder.Services.AddScoped<TransitionService>();
 builder.Services.AddScoped<IInHouseAuthService, InHouseAuthService>();
 
 builder.Services.AddStats();
-builder.Services.AddScoped<IBuildsService, BuildsService>();
+builder.Services.AddSingleton(builder.Configuration.GetSection("UpgradeBreakpoints:Thresholds")
+    .Get<dsstats.shared.BreakpointThresholds>() ?? new dsstats.shared.BreakpointThresholds());
+builder.Services.AddScoped<BuildsService>();
+builder.Services.AddScoped<IBuildsService>(sp => sp.GetRequiredService<BuildsService>());
 builder.Services.AddScoped<IUnitLifeCostService, UnitLifeCostService>();
 builder.Services.AddScoped<IBuildDetailsService, BuildDetailsService>();
 builder.Services.AddScoped<IPatchNotesService, PatchNotesService>();

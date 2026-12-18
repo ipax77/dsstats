@@ -87,8 +87,7 @@ public class ArcadeJobService(
                 logger.LogInformation("SC2Arcade crawling disabled by configuration; continuing maintenance.");
             }
 
-            await importService.CheckDuplicateCandidates();
-            await importService.CheckRealmDuplicateCandidates();
+            await importService.AuditRecentDuplicates(token);
             await importService.FixPlayerNames();
 
             await ratingService.CreateRatings();
@@ -123,8 +122,7 @@ public class ArcadeJobService(
         try
         {
             logger.LogInformation("Arcade job started.");
-            await importService.CheckDuplicateCandidates();
-            await importService.CheckRealmDuplicateCandidates();
+            await importService.AuditRecentDuplicates(token);
             await importService.FixPlayerNames();
 
             await ratingService.CreateRatings();

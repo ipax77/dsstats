@@ -23,6 +23,17 @@ public class SpawnPlaybackSidecarCacheTests
     }
 
     [TestMethod]
+    public async Task GetSidecar_RefreshesUpgradedGameplayAtSameAddress()
+    {
+        var payload = SpawnPlaybackSidecarCodec.Encode(CreateSidecar());
+        var repository = new TestReplayRepository(_ => Task.FromResult<byte[]?>(payload));
+        var cache = new SpawnPlaybackSidecarCache(new DotNetSpawnPlaybackSidecarDecoder());
+        await cache.GetSidecar("replay", SpawnPlaybackCompression.Brotli, repository, duration: 600);
+        await cache.GetSidecar("replay", SpawnPlaybackCompression.Brotli, repository, duration: 900);
+        Assert.AreEqual(2, repository.GetLoadCount("replay"));
+    }
+
+    [TestMethod]
     public async Task GetSidecar_SharesConcurrentLoads()
     {
         var payload = SpawnPlaybackSidecarCodec.Encode(CreateSidecar());

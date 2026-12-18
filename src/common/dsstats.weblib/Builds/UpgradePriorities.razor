@@ -1,0 +1,232 @@
+@using System.Globalization
+@using dsstats.shared
+@using dsstats.shared.Interfaces
+@using dsstats.shared.UpgradeImpact
+@using dsstats.weblib.UpgradeImpact
+@inject IBuildsService Builds
+@implements IDisposable
+
+<section class="card border-0 shadow-sm mt-3 priorities" aria-label="Upgrade Impact">
+    <div class="card-header bgchart2 border-0 py-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <h5 class="mb-0 fw-bold">Upgrade Impact</h5>
+            <a class="small" href="@ImpactSelection.Matchup(Request.Interest, Request.Versus)">
+                Open Upgrade Impact Calculator <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+            </a>
+        </div>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Upgrade ranking view">
+            <button type="button" class="btn @Button(false)" aria-pressed="@Pressed(false)"
+                    @onclick="() => Switch(false)">General</button>
+            <button type="button" class="btn @Button(true)" aria-pressed="@Pressed(true)"
+                    disabled="@(Request.Breakpoint == Breakpoint.None)"
+                    @onclick="() => Switch(true)">Composition · @Snapshot</button>
+        </div>
+    </div>
+    <div class="card-body bgchart">
+        <div class="small text-body-secondary">
+            @Data.GetTimePeriodInfo(Data.NormalizeBasicTimePeriod(Request.TimePeriod)).Name · @Request.RatingType
+            @if (distribution)
+            {
+                <span> · Average armies at @Snapshot · All selected filters</span>
+            }
+            else
+            {
+                <span> · All snapshots and players · No rating limits or leavers</span>
+            }
+        </div>
+        @if (distribution && result is { Own.Length: > 0 })
+        {
+            <details class="settings">
+                <summary>Upgrade settings @(own.Count + enemy.Count > 0 ? $"({own.Count + enemy.Count} changed)" : "")</summary>
+                <p class="small mb-2">Historical uses the levels recorded together in each replay.</p>
+                <div class="armies">
+                    @Settings($"You · {Request.Interest}", result.Own, own)
+                    @Settings($"Opponent · {Request.Versus}", result.Enemy, enemy)
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-info mt-2" @onclick="Reset">
+                    Reset to historical levels
+                </button>
+            </details>
+        }
+        @if (loading)
+        {
+            <div class="my-3 small" role="status">Calculating upgrade impact…</div>
+        }
+        else if (failed)
+        {
+            <div class="mt-2" role="alert">Couldn’t load upgrade impact.
+                <button type="button" class="btn btn-sm btn-secondary" @onclick="Load">Retry</button>
+            </div>
+        }
+        else if (result != null)
+        {
+            <div class="small text-body-secondary">
+                @result.Snapshots.ToString("N0") paired snapshots
+                @if (result.UpdatedUtc is { } updated)
+                {
+                    <span> · Updated @updated.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</span>
+                }
+            </div>
+            <details class="small text-body-secondary my-2">
+                <summary><i class="bi bi-info-circle" aria-hidden="true"></i> How to read the estimates</summary>
+                <p class="my-2">Impact estimates the change in minerals destroyed per mineral lost under continuous fire, using current balance.</p>
+                <ul class="mb-2 ps-3">
+                    <li><b>Eligible</b> counts scored snapshots where the upgrade can still be researched.</li>
+                    <li><b>Relevant</b> counts eligible snapshots with units that benefit from it.</li>
+                    <li><b>Effective</b> counts relevant snapshots where at least one attacker needs a different number of volleys to kill a target.</li>
+                    <li><b>Breakpoint frequency</b> is Effective divided by Eligible. Hover over the percentage or a level for all three counts.</li>
+                    <li><b>Contribution</b> measures how much each pair adds to impact in percentage points (pp).
+                        It accounts for army size, target cost and attack speed. The four largest contributions appear first.</li>
+                    <li>One volley is one attack, even if it fires several shots. Each pair counts once per snapshot.
+                        Frequency uses only comparable snapshots with that pair. Overall uses all eligible snapshots for the upgrade step.</li>
+                </ul>
+                @if (distribution)
+                {
+                    <p class="mb-2">Composition uses average armies for impact and breakpoint frequency.
+                        Individual matchup frequencies use observed pairs. Effects without a comparable observed pair appear under other modeled effects.</p>
+                }
+                @if (result.Warnings.Length > 0)
+                {
+                    <b>Model notes</b>
+                    <ul class="mb-0">
+                        @foreach (var warning in result.Warnings)
+                        {
+                            <li>@warning</li>
+                        }
+                    </ul>
+                }
+            </details>
+            @if (!result.Rankings.Any(row => row.Levels.Length > 0))
+            {
+                <p class="my-2" role="status">@(result.Snapshots == 0 ? "No paired snapshots available." : "No upgrades available to rank for these armies and levels.")</p>
+            }
+            else
+            {
+                <div class="score heading small text-body-secondary">
+                    <span>Upgrade</span>
+                    <span class="frequency" title="@BreakpointDefinition">Breakpoint frequency</span>
+                    <span>Impact</span>
+                </div>
+                @foreach (var row in result.Rankings.Where(row => row.Levels.Length > 0))
+                {
+                    var counts = VolleyChanges.Counts(row.Samples, row.Relevant, row.Effective);
+                    <details class="rank" @key="row.Name">
+                        <summary>
+                            <span class="score">
+                                <span class="name">@row.Name</span>
+                                <span class="frequency" title="@($"{counts}\n{BreakpointDefinition}")">
+                                    @VolleyChanges.Percent(row.Effective, row.Samples)
+                                    <span class="visually-hidden">@counts</span>
+                                </span>
+                                <strong>@VolleyChanges.Impact(row.Percent)</strong>
+                            </span>
+                        </summary>
+                        <VolleyChanges @key="row" Ranking="row" Modeled="distribution"
+                                       Own="Request.Interest" Enemy="Request.Versus" />
+                    </details>
+                }
+                <p class="small text-body-secondary mb-0 mt-2">Expand an upgrade to see what contributes to its impact. A dash means no eligible samples.</p>
+            }
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public BuildsRequest Request { get; set; } = default!;
+    private readonly Dictionary<string, int> own = [], enemy = [];
+    private UpgradePriorityResult? result;
+    private CancellationTokenSource? active;
+    private BuildsRequest? previous;
+    private bool distribution, loading, failed;
+    private const string BreakpointDefinition =
+        "Percentage of eligible snapshots where the next upgrade changes the volleys needed to kill at least one target in either direction. Each snapshot counts once.";
+    private string Snapshot => Request.Breakpoint switch
+    {
+        Breakpoint.Min5 => "5 min", Breakpoint.Min10 => "10 min", Breakpoint.Min15 => "15 min",
+        Breakpoint.All => "Final", _ => "Select breakpoint"
+    };
+    private string Button(bool mode) => mode == distribution ? "btn-primary" : "btn-outline-info";
+    private string Pressed(bool mode) => mode == distribution ? "true" : "false";
+
+    private RenderFragment Settings(string team, UpgradeOption[] options, Dictionary<string, int> levels) =>
+        @<fieldset>
+            <legend class="fs-6 fw-bold">@team</legend>
+            @foreach (var option in options.Where(o => o.MaxLevel > 1))
+            {
+                <label class="small">
+                    <span>@option.Name</span>
+                    <select class="form-select form-select-sm" value="@levels.GetValueOrDefault(option.Name, -1)"
+                            @onchange="e => Set(levels, option.Name, Convert.ToInt32(e.Value))">
+                        <option value="-1">@(option.ManualOnly ? "Unknown" : "Historical")</option>
+                        @for (int i = 0; i <= option.MaxLevel; i++)
+                        {
+                            <option value="@i">@(i == 0 ? "Base" : $"+{i}")</option>
+                        }
+                    </select>
+                </label>
+            }
+        </fieldset>;
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (previous == Request) return Task.CompletedTask;
+        bool changed = previous?.Interest != Request.Interest || previous?.Versus != Request.Versus;
+        if (changed) { own.Clear(); enemy.Clear(); }
+        bool reload = changed || distribution || previous?.RatingType != Request.RatingType ||
+            previous?.TimePeriod != Request.TimePeriod;
+        previous = Request;
+        if (Request.Breakpoint == Breakpoint.None) distribution = false;
+        if (!reload) return Task.CompletedTask;
+        result = null;
+        return Load();
+    }
+
+    private Task Switch(bool mode)
+    {
+        if (distribution == mode) return Task.CompletedTask;
+        distribution = mode;
+        result = null;
+        return Load();
+    }
+
+    private Task Set(Dictionary<string, int> levels, string name, int level)
+    {
+        if (level < 0) levels.Remove(name);
+        else levels[name] = level;
+        return Load();
+    }
+
+    private Task Reset()
+    {
+        own.Clear();
+        enemy.Clear();
+        return Load();
+    }
+
+    private async Task Load()
+    {
+        active?.Cancel();
+        using var source = active = new CancellationTokenSource();
+        loading = true;
+        failed = false;
+        try
+        {
+            var request = new UpgradePriorityRequest(Request.Snapshot(), distribution);
+            if (distribution) request = request with { Own = new(own), Enemy = new(enemy) };
+            var response = await Builds.GetUpgradePriorities(request, source.Token);
+            if (active == source) result = response;
+        }
+        catch (OperationCanceledException) when (source.IsCancellationRequested) { }
+        catch (Exception) { if (active == source) failed = true; }
+        finally
+        {
+            if (active == source) { active = null; loading = false; }
+        }
+    }
+
+    public void Dispose()
+    {
+        active?.Cancel();
+        active = null;
+    }
+}

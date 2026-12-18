@@ -3,6 +3,7 @@
 @using Microsoft.JSInterop
 @using dsstats.shared;
 @using dsstats.shared.Interfaces;
+@using dsstats.shared.UpgradeImpact
 @using dsstats.weblib.Players
 @using dsstats.weblib.Replays
 @inject IBuildsService BuildsService
@@ -97,6 +98,7 @@
 			</div>
 
 			<!-- Build Composition -->
+			@{ var totalCost = response.Units.Sum(u => u.Cost); }
 			@if (response.Units.Count > 0)
 			{
 				<div class="card border-0 shadow-sm">
@@ -118,7 +120,6 @@
 								<tbody>
 									@{
 										var maxCount = response.Units.Max(u => u.Count);
-										var totalCost = response.Units.Sum(u => u.Cost);
 									}
 									@foreach (var unit in response.Units.OrderByDescending(u => u.Count))
 									{
@@ -126,7 +127,9 @@
 										var costPercentage = (int)(totalCost > 0 ? (unit.Cost / totalCost * 100) : 0);
 
 										<tr>
-											<td class="ps-4 fw-semibold">@unit.Name</td>
+											<td class="ps-4 fw-semibold">
+												@unit.Name @unit.Form
+											</td>
 											<td class="text-end">@unit.Count.ToString("F1")</td>
 											<td class="text-end">@unit.Cost.ToString("N0")</td>
 											<td class="text-end">@unit.Life.ToString("N0")</td>
@@ -158,6 +161,16 @@
 						</div>
 					</div>
 				</div>
+
+			}
+			@if (UpgradeImpactRequest.IsSelectable(loadedRequest.Interest) && UpgradeImpactRequest.IsSelectable(loadedRequest.Versus))
+			{
+				<div hidden="@isLoading">
+					<UpgradePriorities Request="loadedRequest" />
+				</div>
+			}
+			@if (response.Units.Count > 0)
+			{
 
 				<!-- Unit Cost Breakdown -->
 				<div class="row g-3 mt-3">
@@ -238,7 +251,7 @@
 			@if (showSpawns)
 			{
 				<div>
-					<BuildSpawnComponent @ref="buildSpawnComponent" Request="Request" ReplayHash="@replayHash" />
+					<BuildSpawnComponent @ref="buildSpawnComponent" Request="loadedRequest" Preview="preview" />
 				</div>
 			}
 			<div class="p-1 bgchart">
@@ -263,7 +276,7 @@
 						@foreach (var replay in response.Replays)
 						{
 							<tr class="pointer text-nowrap" style="height: 47px;"
-								id="@replay.ReplayHash" @onclick="() => LoadReplayBuild(replay.ReplayHash)">
+								id="@replay.ReplayHash" @onclick="() => LoadReplayBuild(replay)">
 								<td @onclick:stopPropagation><i class="bi bi-list-ul text-primary pointer" @onclick="() => LoadReplayDetails(replay.ReplayHash)"></i></td>
 								<td>@replay.Gametime.ToString("yyyy-MM-dd")</td>
 								<td>
@@ -318,6 +331,7 @@
 	public EventCallback<BuildsRequest> OnRequestChanged { get; set; }
 
 	BuildsResponse response = new();
+	BuildsRequest loadedRequest = new();
 	bool isLoading = false;
 	CancellationTokenSource cts = new();
 	CancellationTokenSource? loadCts;
@@ -326,7 +340,7 @@
 
 	BuildSpawnComponent? buildSpawnComponent;
 	bool showSpawns;
-	string replayHash = string.Empty;
+	ReplayListDto? preview;
 	string upgradeTimingModalId = "buildUpgradeTimingModal";
 	string gasTimingModalId = "buildGasTimingModal";
 	TimingModal? upgradeTimingModal;
@@ -369,18 +383,20 @@
 				await Task.Delay(LoadDebounce, token);
 			}
 
-			var loadedResponse = await BuildsService.GetBuildResponse(Request, token);
+			var filters = Request.Snapshot();
+			var loadedResponse = await BuildsService.GetBuildResponse(filters, token);
 			token.ThrowIfCancellationRequested();
 			if (version != loadVersion)
 			{
 				return;
 			}
 
+			loadedRequest = filters;
 			response = loadedResponse;
-			replayHash = response.Replays.FirstOrDefault()?.ReplayHash ?? string.Empty;
+			preview = response.Replays.FirstOrDefault();
 			if (showSpawns)
 			{
-				buildSpawnComponent?.Update(replayHash, Request);
+				buildSpawnComponent?.Update(preview, loadedRequest);
 			}
 			if (!dry)
 			{
@@ -426,14 +442,14 @@
 		return $"{ts.Minutes}:{ts.Seconds}";
 	}
 
-	private void LoadReplayBuild(string replayHash)
+	private void LoadReplayBuild(ReplayListDto replay)
 	{
-		this.replayHash = replayHash;
+		preview = replay;
 		if (!showSpawns)
 		{
 			showSpawns = true;
 		}
-		buildSpawnComponent?.Update(replayHash, Request);
+		buildSpawnComponent?.Update(preview, loadedRequest);
 	}
 
 	private async Task LoadReplayDetails(string replayHash)
@@ -452,11 +468,11 @@
 
 	private void ShowSpawn()
 	{
-		replayHash = response?.Replays.FirstOrDefault()?.ReplayHash ?? string.Empty;
+		preview = response.Replays.FirstOrDefault();
 		showSpawns = !showSpawns;
 		if (showSpawns)
 		{
-			buildSpawnComponent?.Update(replayHash, Request);
+			buildSpawnComponent?.Update(preview, loadedRequest);
 		}
 	}
 

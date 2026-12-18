@@ -15,6 +15,7 @@ public sealed partial class DsstatsService
     private const int ImportBatchSize = 25;
     private const int DecodeBacklogCapacity = 4;
     private const int MaxDecodeParallelism = 4;
+    internal static int DecodeCoreLimit => Math.Clamp(Environment.ProcessorCount - 1, 1, MaxDecodeParallelism);
 
     private async Task DecodeAndImportAsync(
         DecodeStatus decodeStatus,
@@ -315,8 +316,7 @@ public sealed partial class DsstatsService
             ? Environment.ProcessorCount
             : config.CPUCores;
 
-        var coreLimit = Math.Max(1, Math.Min(Environment.ProcessorCount - 1, MaxDecodeParallelism));
-        return Math.Max(1, Math.Min(configuredCores, coreLimit));
+        return Math.Clamp(configuredCores, 1, DecodeCoreLimit);
     }
 
     #endregion

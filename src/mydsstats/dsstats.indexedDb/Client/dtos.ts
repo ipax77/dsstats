@@ -60,7 +60,7 @@ export interface PwaConfig {
     configVersion: string;
     appGuid: string;
     cPuCores: number;
-    uploadCredentials: boolean;
+    uploadCredential: boolean;
     ignoreReplays: string[];
     replayStartname: string;
     culture: string;
@@ -128,6 +128,9 @@ export interface ReplayMeta {
     filePath: string;
     regionId: number;
     uploaded: number;
+    matchVersion?: number;
+    matchDigest?: string | null;
+    metadataPending?: boolean;
     skip: boolean;
     size?: number;
     lastModified?: number;
@@ -143,6 +146,9 @@ export interface ReplayDto {
     gametime: string; // stored as ISO string
     baseBuild: number;
     randomSeed?: number | null;
+    recordingDurationMs?: number | null;
+    gameStartTime?: string | null;
+    gameStartTimeSource?: number;
     duration: number;
     cannon: number;
     bunker: number;

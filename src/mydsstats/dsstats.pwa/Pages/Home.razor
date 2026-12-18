@@ -30,6 +30,7 @@ else if (currentReplayDetails is not null)
                                  ModalPresentation="true" IsScrollable="true" IsCloseable="false"
                                  OnPlayerRequest="e => playerModal?.Show(e)" OnPlayerProfileRequest="e => playerModal!.ShowProfile(e)"
                                  OnScrollRequest="ScrollReplay" OnRatingUpdateRequest="UpdateRatings">
+                    <ShareActions Context="details"><ReplayShareActions Hash="@details.ReplayHash" /></ShareActions>
                     <HeaderLabel>@(currentReplayDetails.ReplayHash == latestReplayHash ? "Latest Replay" : "Recent Replay")</HeaderLabel>
                 </ReplayComponent>
             </div>

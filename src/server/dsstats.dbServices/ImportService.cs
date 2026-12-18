@@ -17,25 +17,26 @@ public interface IImportService
     Task ImportReplay(ReplayDto replayDto);
     Task InsertReplays(List<ReplayDto> replays);
     Task InsertReplayImports(List<ReplayImportDto> imports);
+    Task<ReplayImportReport> ImportBatchAsync(List<ReplayImportDto> imports, string source, CancellationToken token);
     Task<ReplayImportBatchResultDto> InsertReplayImportsWithSidecars(
         UploadRequestDto request,
         IReadOnlyList<SpawnPlaybackUploadManifestEntryDto> manifestEntries,
         IReadOnlyDictionary<string, SpawnPlaybackUploadPayload> payloadsByPartName,
-        CancellationToken token = default);
+        CancellationToken token = default, string source = "sidecar");
     Task ImportArcadeReplaysRaw(List<ArcadeReplayDto> replays);
     Task ImportArcadeReplays(List<ArcadeReplayDto> replays, CancellationToken token = default);
     int GetPlayerId(ToonIdDto toonId);
     string GetPlayerName(ToonIdDto toonId);
     int GetOrCreatePlayerId(string name, int region, int realm, int id);
-    Task CheckDuplicateCandidates();
+    Task AuditRecentDuplicates(CancellationToken token);
     Task FixPlayerNames();
-    Task CheckRealmDuplicateCandidates();
 }
 public partial class ImportService(
     IDbContextFactory<DsstatsContext> contextFactory,
     IServiceScopeFactory scopeFactory,
     IRatingService ratingService,
-    ILogger<ImportService> logger) : IImportService
+    ILogger<ImportService> logger,
+    ReplayMatchingOptions? matching = null) : IImportService
 {
     bool isInit;
     private Dictionary<ToonIdRec, PlayerInfo> toonIdPlayerIdDict = [];
@@ -70,6 +71,11 @@ public partial class ImportService(
 
     public async Task ImportReplay(ReplayDto replayDto)
     {
+        if (matching != null)
+        {
+            await ImportBatchAsync([new(replayDto, null)], "single", CancellationToken.None);
+            return;
+        }
         Init();
         NormalizeReplayPlayerCompatHashes(replayDto);
 
@@ -187,11 +193,17 @@ public partial class ImportService(
             };
 
             context.Players.Add(newPlayer);
-            context.SaveChanges();
+            try
+            {
+                context.SaveChanges();
+            }
+            catch (DbUpdateException ex) when (IsImportRace(ex))
+            {
+                context.ChangeTracker.Clear();
+                newPlayer = context.Players.Single(p => p.ToonId.Id == id && p.ToonId.Region == region && p.ToonId.Realm == realm);
+            }
 
-            toonIdPlayerIdDict[toonId] =
-                new(newPlayer.PlayerId, newPlayer.Name);
-
+            toonIdPlayerIdDict[toonId] = new(newPlayer.PlayerId, newPlayer.Name);
             return newPlayer.PlayerId;
         }
         finally
@@ -245,6 +257,11 @@ public partial class ImportService(
 
     public async Task InsertReplayImports(List<ReplayImportDto> imports)
     {
+        if (matching != null)
+        {
+            await ImportBatchAsync(imports, "batch", CancellationToken.None);
+            return;
+        }
         Init();
         var replays = imports.Select(import => import.Replay).ToList();
         foreach (var replay in replays)

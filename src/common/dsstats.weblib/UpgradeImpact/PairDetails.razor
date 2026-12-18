@@ -1,0 +1,24 @@
+@using dsstats.shared.UpgradeImpact
+
+<div class="pair-actions">
+    <button type="button" class="btn btn-sm btn-outline-info" @onclick="() => comparing = !comparing">
+        <i class="bi @(comparing ? "bi-grid-3x3" : "bi-arrow-left-right") me-1" aria-hidden="true"></i>
+        @(comparing ? "Show matrix" : "Compare upgrades")
+    </button>
+</div>
+@if (comparing)
+{
+    <UpgradeComparison @key="Axis" Pair="Pair" Axis="Axis" Levels="Levels" />
+}
+else
+{
+    <ImpactMatrix Pair="Pair" Axis="Axis" Levels="Levels" />
+}
+
+@code {
+    [Parameter, EditorRequired] public ImpactMatchup Pair { get; set; } = default!;
+    [Parameter] public ImpactAxis Axis { get; set; }
+    [Parameter] public ImpactLevels Levels { get; set; }
+
+    private bool comparing;
+}

@@ -6,7 +6,7 @@ namespace dsstats.weblib.Replays;
 public sealed class SpawnPositionHydrationState
 {
     private readonly Lock hydrationLock = new();
-    private string? sidecarReplayHash;
+    private (string Hash, int Duration, SpawnPlaybackCompression Compression) key;
     private Task<SpawnPlaybackSidecarDto?>? sidecarTask;
 
     public Task<SpawnPlaybackSidecarDto?> GetSidecar(
@@ -27,7 +27,7 @@ public sealed class SpawnPositionHydrationState
         lock (hydrationLock)
         {
             return GetOrLoadSidecar(
-                replayDetails.ReplayHash,
+                replayDetails.ReplayHash, replayDetails.Replay.Duration,
                 replayDetails.Replay.SpawnPlayback.Compression,
                 sidecarCache,
                 replayRepository,
@@ -36,19 +36,19 @@ public sealed class SpawnPositionHydrationState
     }
 
     private Task<SpawnPlaybackSidecarDto?> GetOrLoadSidecar(
-        string replayHash,
+        string replayHash, int duration,
         SpawnPlaybackCompression compression,
         SpawnPlaybackSidecarCache sidecarCache,
         IReplayRepository replayRepository,
         CancellationToken token)
     {
-        if (sidecarReplayHash == replayHash && sidecarTask is not null)
+        if (key == (replayHash, duration, compression) && sidecarTask is not null)
         {
             return sidecarTask;
         }
 
-        sidecarReplayHash = replayHash;
-        sidecarTask = sidecarCache.GetSidecar(replayHash, compression, replayRepository, token);
+        key = (replayHash, duration, compression);
+        sidecarTask = sidecarCache.GetSidecar(replayHash, compression, replayRepository, token, duration);
         return sidecarTask;
     }
 }

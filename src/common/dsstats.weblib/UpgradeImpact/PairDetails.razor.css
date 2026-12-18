@@ -1,0 +1,3 @@
+.pair-actions { display: flex; justify-content: flex-end; padding-top: .75rem; }
+.pair-actions button { color: var(--blue); border-color: var(--edge); }
+.pair-actions button:hover, .pair-actions button:focus-visible { background: #153253; border-color: var(--blue); }

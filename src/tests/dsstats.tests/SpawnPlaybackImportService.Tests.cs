@@ -17,6 +17,39 @@ namespace dsstats.tests;
 public sealed class SpawnPlaybackImportServiceTests
 {
     [TestMethod]
+    public async Task ServerManifestKeepsPayloadHashesAndDoesNotGuessBetweenConflictingSeeds()
+    {
+        using var provider = BuildServiceProvider(out var connection);
+        using (connection)
+        {
+            var importer = ActivatorUtilities.CreateInstance<ImportService>(provider, new ReplayMatchingOptions(true));
+            var first = CreateReplay("Direct Strike", 900);
+            first.RandomSeed = 123;
+            var other = CreateReplay("Direct Strike", 990);
+            other.RandomSeed = 456;
+            var sidecar = CreateSidecar("Marine");
+            var request = CreateUploadRequest(first);
+            request.Replays.Add(other);
+            var result = await importer.InsertReplayImportsWithSidecars(request,
+                [CreateManifestEntry(first, sidecar)], CreatePayloads(sidecar));
+            Assert.IsTrue(result.Success);
+            CollectionAssert.AreEqual(new[] { first.ComputeHash(), other.ComputeHash() }, result.ReplayHashes);
+            await using var db = await provider.GetRequiredService<IDbContextFactory<DsstatsContext>>().CreateDbContextAsync();
+            Assert.IsFalse(await db.ReplaySpawnPlaybacks.AnyAsync());
+            Assert.AreEqual(1, await db.ReplayImportConflicts.CountAsync());
+
+            other.RandomSeed = 123;
+            other.Gametime = first.Gametime.AddSeconds(-1);
+            var accepted = await importer.InsertReplayImportsWithSidecars(CreateUploadRequest(other),
+                [CreateManifestEntry(other, sidecar)], CreatePayloads(sidecar));
+            Assert.AreEqual(other.ComputeHash(), accepted.ReplayHashes.Single());
+            Assert.AreEqual(first.ComputeHash(), (await db.Replays.SingleAsync()).ReplayHash);
+            Assert.AreEqual(other.ComputeHash(), (await db.ReplayHashAliases.SingleAsync()).Hash);
+            CollectionAssert.AreEqual(sidecar.Payload, (await db.ReplaySpawnPlaybacks.SingleAsync()).Payload);
+        }
+    }
+
+    [TestMethod]
     [DeploymentItem("testdata/Direct Strike (8607).SC2Replay")]
     public async Task ParseReplayImport_WithFastestBrotliSidecar_StoresPayload()
     {
@@ -198,7 +231,7 @@ public sealed class SpawnPlaybackImportServiceTests
     }
 
     [TestMethod]
-    public async Task CheckDuplicateCandidates_CopiesDuplicateSidecarToKeeper()
+    public async Task AuditRecentDuplicates_KeepsSidecarOnOriginalReplay()
     {
         using var serviceProvider = BuildServiceProvider(out var connection);
         try
@@ -209,14 +242,14 @@ public sealed class SpawnPlaybackImportServiceTests
             await importService.InsertReplayImports([new(CreateReplay("Keeper Title", 900), null)]);
             await importService.InsertReplayImports([new(CreateReplay("Duplicate Title", 800), duplicateSidecar)]);
 
-            await importService.CheckDuplicateCandidates();
+            await importService.AuditRecentDuplicates(default);
 
             using var scope = serviceProvider.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<DsstatsContext>();
-            var replay = await context.Replays.SingleAsync();
-            var stored = await context.ReplaySpawnPlaybacks.SingleAsync();
+            Assert.AreEqual(2, await context.Replays.CountAsync());
+            var stored = await context.ReplaySpawnPlaybacks.Include(x => x.Replay).SingleAsync();
 
-            Assert.AreEqual("Keeper Title", replay.Title);
+            Assert.AreEqual("Duplicate Title", stored.Replay!.Title);
             CollectionAssert.AreEqual(duplicateSidecar.Payload, stored.Payload);
         }
         finally

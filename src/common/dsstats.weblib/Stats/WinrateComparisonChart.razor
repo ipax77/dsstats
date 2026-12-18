@@ -1,7 +1,9 @@
 @using dsstats.shared
 @using pax.BlazorChartJs
 
-<ChartComponent ChartJsConfig="chartJsConfig" OnEventTriggered="EventTriggered" />
+<ChartErrorBoundary ChartName="Winrate comparison">
+    <ChartComponent ChartJsConfig="chartJsConfig" OnEventTriggered="EventTriggered" />
+</ChartErrorBoundary>
 
 @code {
     [Parameter, EditorRequired]

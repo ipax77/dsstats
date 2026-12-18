@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeDB, DB_NAME, openDB, STORES } from '../db-core';
-import { exportUnuploadedReplays, exportUnuploadedReplays10, getReplayByHash, getReplaySpawnPlayback, markReplaysAsUploaded, saveReplayFull } from '../dsstatsDb';
+import { acceptedDigest, confirmMetadata, metadataBatch, metadataCheckpoint, metadataInventory, saveConfig, saveMetadata, exportUnuploadedReplays, exportUnuploadedReplays10, getReplayByHash, getReplaySpawnPlayback, markReplaysAsUploaded, saveReplayFull } from '../dsstatsDb';
+import { shareLink } from '../../../../common/dsstats.weblib/wwwroot/js/replayShare.js';
 import { getTestReplay, getTestReplayList, getTestReplayMeta } from './replays.test';
 
 vi.mock("pako", () => ({
@@ -29,6 +30,73 @@ describe("dsstats IndexedDb Upload Flow", () => {
         });
     });
 
+
+    it("skips missing or invalid timestamps and preserves fractional UTC ticks", async () => {
+        const db = await openDB();
+        const store = db.transaction(STORES.replays, "readwrite").objectStore(STORES.replays);
+        const precise = "2026-07-26T22:25:34.08452Z";
+        store.put({ replayHash: "missing" });
+        store.put({ replayHash: "invalid", gametime: "invalid" });
+        store.put({ replayHash: "valid", gametime: precise });
+        expect(await getReplayByHash("missing")).toBeUndefined();
+        expect(await getReplayByHash("invalid")).toBeUndefined();
+        expect((await getReplayByHash("valid"))?.gametime).toBe(precise);
+    });
+
+    it("keeps per-hash receipts across reload and never infers old share keys", async () => {
+        const first = getTestReplay(1), other = getTestReplay(2);
+        const digest = "a".repeat(64);
+        for (const replay of [first, other]) {
+            await saveReplayFull(replay.compatHash, replay, getTestReplayList(replay),
+                { ...getTestReplayMeta(replay), matchVersion: 1, matchDigest: digest });
+        }
+        expect(await acceptedDigest(first.compatHash)).toBeNull();
+        await markReplaysAsUploaded([first.compatHash]);
+        closeDB();
+        expect(await acceptedDigest(first.compatHash)).toBe(digest);
+        expect(await acceptedDigest(other.compatHash)).toBeNull();
+    });
+
+    it("backfills in place, treats zero as a seed and retries only unconfirmed metadata", async () => {
+        const first = getTestReplay(1), other = getTestReplay(2);
+        for (const replay of [first, other]) {
+            await saveReplayFull(replay.compatHash, replay, getTestReplayList(replay), getTestReplayMeta(replay));
+        }
+        await markReplaysAsUploaded([first.compatHash]);
+        expect((await metadataInventory([first.fileName])).eligible).toHaveLength(0);
+        expect((await metadataInventory([])).uploaded).toBe(1);
+        for (const replay of [first, other]) {
+            expect(await saveMetadata(replay.compatHash,
+                { gametime: replay.gametime, randomSeed: 0, recordingDurationMs: 900000 }, null)).toBe(true);
+        }
+        await metadataCheckpoint({ lastHash: first.compatHash });
+        closeDB();
+        const state = await metadataInventory([]);
+        expect(state.eligible).toEqual([]);
+        expect(state.pending).toEqual([first.compatHash]);
+        expect(state.progress.lastHash).toBe(first.compatHash);
+        expect((await getReplayByHash(first.compatHash))?.gametime).toBe(first.gametime);
+        expect((await getReplayByHash(first.compatHash))?.players).toEqual(first.players);
+        const hashes = [first.compatHash, other.compatHash];
+        await saveConfig({ uploadCredential: false } as any);
+        expect(await metadataBatch(hashes)).toEqual([]);
+        await saveConfig({ uploadCredential: true } as any);
+        const batch = await metadataBatch(hashes);
+        expect(batch).toEqual([{ hash: first.compatHash, gametime: first.gametime, randomSeed: 0, recordingDurationMs: 900000 }]);
+        await confirmMetadata([{ ...batch[0], digest: "b".repeat(64) }]);
+        expect(await metadataBatch(hashes)).toEqual([]);
+        expect((await exportUnuploadedReplays()).hashes).toEqual([other.compatHash]);
+    });
+
+    it("respects cancelled device shares and handles unavailable clipboards", async () => {
+        const share = vi.fn().mockRejectedValue({ name: "AbortError" });
+        vi.stubGlobal("navigator", { share });
+        try {
+            expect(await shareLink("https://example.test", false)).toBe("cancelled");
+            expect(await shareLink("https://example.test", true)).toBe("manual");
+            expect(share).toHaveBeenCalledOnce();
+        } finally { vi.unstubAllGlobals(); }
+    });
 
     it("should export only unuploaded replays", async () => {
         const replay1 = getTestReplay();

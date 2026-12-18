@@ -8,7 +8,7 @@
         <div class="modal-content">
             @if (ReplayDetails is not null)
             {
-                <ReplayComponent ReplayDetails="ReplayDetails" ModalPresentation="true" TitleId="@titleId"
+                <ReplayComponent ShareActions="ShareActions" ReplayDetails="ReplayDetails" ModalPresentation="true" TitleId="@titleId"
                                  IsScrollable="IsScrollable" IsCloseable="true" OnScrollRequest="OnScrollRequest" OnPlayerRequest="OnPlayerRequest"
                                  OnPlayerProfileRequest="OnPlayerProfileRequest" OnClose="Close" />
             }
@@ -26,6 +26,7 @@
     private bool showPending;
     private bool disposed;
 
+    [Parameter] public RenderFragment<ReplayDetails>? ShareActions { get; set; }
     [Parameter] public bool IsScrollable { get; set; }
     [Parameter] public bool IsCloseable { get; set; }
     [Parameter] public EventCallback<PlayerStatsResponse> OnPlayerRequest { get; set; }

@@ -42,6 +42,7 @@ builder.Services.AddMemoryCache();
 builder.Services.Configure<dsstats.shared.HostOptions>(options =>
 {
     options.Kind = HostAppKind.BlazorServer;
+    options.WebOrigin = builder.Configuration["ReplaySharing:WebOrigin"] ?? options.WebOrigin;
 });
 builder.Services.Configure<ReplayUserRatingClientOptions>(options =>
 {

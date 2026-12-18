@@ -26,6 +26,13 @@ public class StagingDsstatsContext : DsstatsContext
 public class DsstatsContext : DbContext
 {
     public DbSet<Replay> Replays { get; set; }
+    public DbSet<ReplayShare> ReplayShares { get; set; }
+    public DbSet<ReplayShareConflict> ReplayShareConflicts { get; set; }
+    public DbSet<ReplayRecording> ReplayRecordings { get; set; }
+    public DbSet<ReplayRatingWork> ReplayRatingQueue { get; set; }
+    public DbSet<ReplayMetadataAudit> ReplayMetadataAudits { get; set; }
+    public DbSet<ReplayHashAlias> ReplayHashAliases { get; set; }
+    public DbSet<ReplayImportConflict> ReplayImportConflicts { get; set; }
     public DbSet<ReplayPlayer> ReplayPlayers { get; set; }
     public DbSet<Player> Players { get; set; }
     public DbSet<Spawn> Spawns { get; set; }
@@ -50,6 +57,8 @@ public class DsstatsContext : DbContext
     public DbSet<UploadJob> UploadJobs { get; set; }
     public DbSet<ReplayUploadJob> ReplayUploadJobs { get; set; }
     public DbSet<DsUnit> DsUnits { get; set; }
+    public DbSet<UpgradeImpactDay> UpgradeImpactDays { get; set; }
+    public DbSet<UpgradeImpactTotal> UpgradeImpactTotals { get; set; }
     public DbSet<DsWeapon> DsWeapons { get; set; }
     public DbSet<BonusDamage> BonusDamages { get; set; }
     public DbSet<DsAbility> DsAbilities { get; set; }
@@ -80,6 +89,12 @@ public class DsstatsContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<ReplayIdentityLock>().HasData(new ReplayIdentityLock { Id = 1 });
+        modelBuilder.Entity<Replay>().Property(r => r.GameStartTimeSource).HasDefaultValue(GameStartTimeSource.Unknown);
+        modelBuilder.Entity<ReplayShare>().HasIndex(s => s.ReplayId);
+        modelBuilder.Entity<ReplayRecording>().HasOne<Replay>().WithMany().HasForeignKey(r => r.ReplayId);
+        modelBuilder.Entity<ReplayRatingWork>().HasOne<Replay>().WithMany().HasForeignKey(r => r.ReplayId);
+
         // No FK: this snapshot is replaced atomically with the rating tables, and may
         // temporarily contain players removed since its source snapshot was taken.
         modelBuilder.Entity<PlayerReplayCounts>().HasKey(x => x.PlayerId);
@@ -104,6 +119,7 @@ public class DsstatsContext : DbContext
         {
             entity.HasIndex(i => i.ReplayHash).IsUnique();
             entity.HasIndex(i => i.CompatHash);
+            entity.HasIndex(i => new { i.RegionId, i.RandomSeed, i.Gametime });
             entity.HasIndex(i => i.Gametime);
             entity.HasIndex(i => new { i.Gametime, i.ReplayId });
             entity.HasIndex(i => new { i.Gametime, i.Duration, i.WinnerTeam, i.PlayerCount, i.GameMode, i.TE });

@@ -55,6 +55,12 @@ The solution is divided into several projects:
     dotnet run
     ```
 
+## Replay identity and duplicate detection
+
+Apply the replay identity migration before deploying the matching API.
+Cross-hash consolidation defaults to off. See the [replay identity plan](../../PLAN.md)
+for the read-only audit commands, benchmark, conflict handling and rollout checklist.
+
 ## Rolling out replay random seeds on MySQL
 
 Apply `20261212060500_ReplayRandomSeed` with the [server migration bundle](../../DEPLOY.md#ef-migration-and-downgrade-policy)

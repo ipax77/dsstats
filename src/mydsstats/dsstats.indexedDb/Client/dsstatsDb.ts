@@ -1,4 +1,5 @@
 // dsstatsDb.ts v1.5
+export * from "./replay-backfill";
 import { openDB, STORES } from "./db-core";
 import { ExportedReplays, FileInfoRecord, PlayerDto, ProfileCandidateDto, PwaConfig, ReplayDto, ReplayFilter, ReplayListDto, ReplayMeta, TrackedProfileDto, UploadRequestDto, ExportResult, ReplayRatingDto, SessionWindowSettingsDto, TableOrder, RequestNames, SpawnPlaybackExportDto } from "./dtos";
 import { getReplaysFromFolder, readFileContentStream } from "./pick-replays";
@@ -11,6 +12,7 @@ import { replayListMatchesDetailProjection, replayListNeedsFullDetailCheck, repl
 const CONFIG_KEYS = {
     app: "app",
     trackedProfiles: "trackedProfiles",
+    dismissedProfileKeys: "dismissedProfileKeys",
     sessionWindowSettings: "sessionWindowSettings",
     inHouseSession: "inHouseSession"
 } as const;
@@ -124,8 +126,14 @@ export async function getReplayByHash(hash: string): Promise<ReplayDto | undefin
 
         request.onsuccess = () => {
             const result = request.result as ReplayDto | undefined;
+            // Preserve .NET's fractional UTC ticks for original-file verification.
             if (result) {
-                result.gametime = new Date(result.gametime).toISOString();
+                const time = new Date(result.gametime);
+                if (result.gametime == null || !Number.isFinite(time.getTime())) {
+                    resolve(undefined);
+                    return;
+                }
+                if (typeof result.gametime !== "string") result.gametime = time.toISOString();
             }
             resolve(result);
         };
@@ -489,13 +497,30 @@ function getPayloadType(value: unknown): string {
     return typeof value;
 }
 
+export async function acceptedDigest(hash: string): Promise<string | null> {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+        const get = db.transaction(STORES.meta).objectStore(STORES.meta).get(hash);
+        get.onsuccess = () => {
+            const meta = get.result as ReplayMeta | undefined;
+            resolve(meta?.uploaded === 1 && meta.matchVersion === 1 ? meta.matchDigest ?? null : null);
+        };
+        get.onerror = () => reject(get.error);
+    });
+}
+
 export async function markReplaysAsUploaded(hashes: string[]): Promise<void> {
     const database = await openDB();
     const tx = database.transaction(STORES.meta, "readwrite");
     const store = tx.objectStore(STORES.meta);
 
-    await Promise.all(
-        hashes.map(
+    const committed = new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+    });
+    await Promise.all([
+        committed,
+        ...hashes.map(
             (hash) =>
                 new Promise<void>((res, rej) => {
                     const getReq = store.get(hash);
@@ -513,7 +538,7 @@ export async function markReplaysAsUploaded(hashes: string[]): Promise<void> {
                     getReq.onerror = () => rej(getReq.error);
                 })
         )
-    );
+    ]);
 }
 
 export async function pickDirectoryInit(
@@ -576,7 +601,37 @@ export async function getTrackedProfiles(): Promise<TrackedProfileDto[]> {
 export async function saveTrackedProfiles(
     profiles: TrackedProfileDto[],
 ): Promise<void> {
-    await saveConfigEntry(CONFIG_KEYS.trackedProfiles, profiles);
+    await updateTrackedProfiles((previous, dismissed) => {
+        // A manual removal must survive the refresh immediately after Save.
+        for (const profile of previous) dismissed.add(toonKey(profile.toonId));
+        for (const profile of profiles) dismissed.delete(toonKey(profile.toonId));
+        return profiles;
+    });
+}
+
+async function updateTrackedProfiles(
+    update: (profiles: TrackedProfileDto[], dismissed: Set<string>) => TrackedProfileDto[]
+): Promise<TrackedProfileDto[]> {
+    const database = await openDB();
+    return new Promise((resolve, reject) => {
+        // Home and upload can both refresh. Merge with the latest choices in one transaction.
+        const tx = database.transaction(STORES.config, "readwrite");
+        const store = tx.objectStore(STORES.config);
+        const saved = store.get(CONFIG_KEYS.trackedProfiles);
+        const removed = store.get(CONFIG_KEYS.dismissedProfileKeys);
+        let profiles: TrackedProfileDto[];
+        removed.onsuccess = () => {
+            const previous: TrackedProfileDto[] = saved.result ?? [];
+            const dismissed = new Set<string>(removed.result);
+            profiles = update(previous, dismissed);
+            if (profiles !== previous) {
+                store.put(profiles, CONFIG_KEYS.trackedProfiles);
+                store.put([...dismissed], CONFIG_KEYS.dismissedProfileKeys);
+            }
+        };
+        tx.oncomplete = () => resolve(profiles);
+        tx.onabort = () => reject(tx.error);
+    });
 }
 
 export async function getSessionWindowSettings(): Promise<SessionWindowSettingsDto | undefined> {
@@ -982,36 +1037,79 @@ export async function getPlayerStats(player: PlayerDto): Promise<MyPlayerStats> 
     return await statsService.generateStats(player);
 }
 
-export async function detectTrackedProfileCandidates(limit: number = 10): Promise<ProfileCandidateDto[]> {
+type RegionalCandidates = {
+    region: number;
+    replayCount: number;
+    candidates: ProfileCandidateDto[];
+};
+
+const PROFILE_SAMPLE_SIZE = 10;
+
+export async function refreshTrackedProfiles() {
+    const regions = await detectRegionalCandidates();
+    const profiles = await updateTrackedProfiles((previous, dismissed) => {
+        const additions: TrackedProfileDto[] = [];
+        for (const { region, replayCount, candidates } of regions) {
+            if (previous.some(p => p.toonId.region === region)) continue;
+
+            const [leader, runnerUp] = candidates;
+            if (!leader || replayCount < 5 || dismissed.has(toonKey(leader.toonId))) continue;
+
+            // Compare integer counts to keep both percentage thresholds inclusive.
+            const lead = leader.count - (runnerUp?.count ?? 0);
+            if (leader.count * 100 < replayCount * 80 || lead * 100 < replayCount * 20) continue;
+
+            additions.push({ name: leader.name, toonId: leader.toonId, active: true, autoDetected: true });
+        }
+        return additions.length ? previous.concat(additions) : previous;
+    });
+    return { profiles, regions };
+}
+
+async function detectRegionalCandidates(): Promise<RegionalCandidates[]> {
     const database = await openDB();
 
     return new Promise((resolve, reject) => {
         const tx = database.transaction(STORES.replays, "readonly");
-        const store = tx.objectStore(STORES.replays);
-        const index = store.index("gametime");
+        const index = tx.objectStore(STORES.replays).index("regionGametime");
         const request = index.openCursor(null, "prev");
+        const regions: RegionalCandidates[] = [];
         const counts = new Map<string, ProfileCandidateDto>();
-        let replaysVisited = 0;
+        let current: RegionalCandidates | undefined;
 
-        request.onsuccess = (event) => {
-            const cursor = (event.target as IDBRequest<IDBCursorWithValue>).result;
-            if (!cursor || replaysVisited >= limit) {
-                const candidates = Array.from(counts.values())
-                    .sort((left, right) => right.count - left.count || left.name.localeCompare(right.name));
-                resolve(candidates);
+        request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor) {
+                for (const group of regions) {
+                    group.candidates.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+                }
+                resolve(regions);
                 return;
             }
 
             const replay = cursor.value as ReplayDto;
-            replaysVisited += 1;
+            const region = replay.regionId;
+            if (!Number.isInteger(region) || region <= 0) {
+                cursor.continue([region]);
+                return;
+            }
+            if (current?.region !== region) {
+                current = { region, replayCount: 0, candidates: [] };
+                regions.push(current);
+                counts.clear();
+            }
+            current.replayCount++;
+            const seen = new Set<string>();
 
             for (const replayPlayer of replay.players) {
                 const toonId = replayPlayer.player?.toonId;
-                if (!toonId || toonId.id <= 0) {
+                if (!toonId || toonId.region !== region || !(toonId.realm > 0) || !(toonId.id > 0)) {
                     continue;
                 }
 
                 const key = toonKey(toonId);
+                if (seen.has(key)) continue;
+                seen.add(key);
                 const existing = counts.get(key);
 
                 if (existing) {
@@ -1019,17 +1117,21 @@ export async function detectTrackedProfileCandidates(limit: number = 10): Promis
                     continue;
                 }
 
-                counts.set(key, {
+                const candidate = {
                     count: 1,
                     name: replayPlayer.player?.name || replayPlayer.name,
                     toonId: { ...toonId }
-                });
+                };
+                counts.set(key, candidate);
+                current.candidates.push(candidate);
             }
 
-            cursor.continue();
+            // [region] sorts before all [region, gametime] keys. Skip the older games.
+            if (current.replayCount === PROFILE_SAMPLE_SIZE) cursor.continue([region]);
+            else cursor.continue();
         };
 
-        request.onerror = () => reject(request.error);
+        tx.onabort = () => reject(tx.error);
     });
 }
 

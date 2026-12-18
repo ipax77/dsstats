@@ -1,6 +1,7 @@
 ﻿using dsstats.shared;
 using dsstats.shared.Interfaces;
 using dsstats.shared.Units;
+using dsstats.shared.UpgradeImpact;
 using System.Net.Http.Json;
 
 namespace dsstats.apiServices;
@@ -8,6 +9,30 @@ namespace dsstats.apiServices;
 public class BuildsService(IHttpClientFactory httpClientFactory) : IBuildsService
 {
     private readonly HttpClient _httpClient = httpClientFactory.CreateClient("api");
+
+    public async Task<UpgradePriorityResult> GetUpgradePriorities(UpgradePriorityRequest request, CancellationToken token = default)
+    {
+        using var response = await _httpClient.PostAsJsonAsync("api10/Builds/upgrade-impact/priorities", request, token);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<UpgradePriorityResult>(cancellationToken: token)
+            ?? throw new InvalidDataException("Missing upgrade priorities.");
+    }
+
+    public async Task<List<ImpactUnit>> GetUpgradeImpactRosters(UpgradeImpactRequest request, CancellationToken token = default)
+    {
+        using var response = await _httpClient.PostAsJsonAsync("api10/Builds/upgrade-impact/rosters", request, token);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<List<ImpactUnit>>(cancellationToken: token)
+            ?? throw new InvalidDataException("Missing upgrade impact rosters.");
+    }
+
+    public async Task<UpgradeBreakpointResponse> GetUpgradeBreakpoints(UpgradeBreakpointRequest request, CancellationToken token = default)
+    {
+        using var response = await _httpClient.PostAsJsonAsync("api10/Builds/upgrade-breakpoints", request, token);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<UpgradeBreakpointResponse>(cancellationToken: token)
+            ?? throw new InvalidDataException("Missing upgrade breakpoint response.");
+    }
 
     public async Task<BuildsResponse> GetBuildResponse(BuildsRequest request, CancellationToken token = default)
     {

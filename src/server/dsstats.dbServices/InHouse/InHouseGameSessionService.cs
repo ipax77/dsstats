@@ -149,46 +149,40 @@ public sealed class InHouseGameSessionService(
         InHouseReplayUploadRequest request,
         CancellationToken token)
     {
-        if (request.Replay.Players.Count == 0)
+        if (!request.Replay.IsValid())
         {
-            throw new InvalidOperationException("The uploaded replay has no players.");
+            throw new InvalidOperationException("The uploaded replay is invalid.");
         }
 
         var session = await LoadSessionAsync(sessionId, token)
             ?? throw new InvalidOperationException("Unknown InHouse session.");
-        var replayHash = request.Replay.ComputeHash();
-        var compatHash = request.Replay.ComputeCandidateHash();
-        var fingerprint = InHouseReplayFingerprint.FromReplay(request.Replay);
+        session.State.ThrowIfClosed();
+        var result = await importService.ImportBatchAsync([new(request.Replay, null)], $"inhouse/{sessionId}", token);
+        if (result.Conflicts > 0) throw new InvalidOperationException("Replay identity conflict. Recording held for review.");
+        var replayHash = result.CanonicalHashes.Values.Single();
 
         await session.Gate.WaitAsync(token);
         try
         {
             session.State.ThrowIfClosed();
-            if (session.State.IsDuplicate(replayHash, compatHash, fingerprint))
+            var replay = await LoadReplayAsync(replayHash, token)
+                ?? throw new InvalidOperationException("The uploaded replay could not be imported.");
+            var index = session.State.ReplayIds.IndexOf(replay.ReplayId);
+            if (index >= 0)
             {
-                return new(session.State.ToDetailDto(userId), false);
-            }
-        }
-        finally
-        {
-            session.Gate.Release();
-        }
+                var previous = session.State.Replays[index];
+                if (previous.Duration == replay.Duration && previous.WinnerTeam == replay.WinnerTeam
+                    && previous.Gametime == replay.Gametime)
+                    return new(session.State.ToDetailDto(userId), false);
 
-        await importService.InsertReplays([request.Replay]);
-        var replay = await LoadReplayAsync(replayHash, token)
-            ?? throw new InvalidOperationException("The uploaded replay could not be imported.");
-
-        await session.Gate.WaitAsync(token);
-        try
-        {
-            session.State.ThrowIfClosed();
-            if (session.State.IsDuplicate(replay.ReplayHash, replay.CompatHash, fingerprint))
-            {
-                return new(session.State.ToDetailDto(userId), false);
+                var current = await LoadReplaysAsync(session.State.ReplayIds, token);
+                session.State.ReplaceReplay(index, current);
+                await PersistStateAsync(session.State, replayId: null, observerPlayerIds: null, token);
+                return new(session.State.ToDetailDto(userId), true);
             }
 
             var observerPlayers = await GetObserverPlayersAsync(request.Observers, token);
-            session.State.AddReplay(replay, request.Observers, observerPlayers, fingerprint);
+            session.State.AddReplay(replay, request.Observers, observerPlayers);
             await RefreshPendingRatingsCoreAsync(session.State, token);
             await PersistStateAsync(session.State, replay.ReplayId, observerPlayers.Select(player => player.PlayerId).ToArray(), token);
             return new(session.State.ToDetailDto(userId), true);
@@ -222,6 +216,7 @@ public sealed class InHouseGameSessionService(
                 throw new UnauthorizedAccessException("Only the session creator or an InHouse admin can delete replays from this session.");
             }
 
+            replayHash = (await LoadReplayAsync(replayHash, token))?.ReplayHash ?? replayHash;
             var remainingReplayIds = session.State.GetReplayIdsAfterRemoving(replayHash);
             var remainingReplays = remainingReplayIds.Count == 0
                 ? []
@@ -577,9 +572,7 @@ public sealed class InHouseGameSessionService(
     private async Task<ReplayRuntimeState?> LoadReplayAsync(string replayHash, CancellationToken token)
     {
         await using var context = await contextFactory.CreateDbContextAsync(token);
-        return await ProjectReplayQuery(context.Replays
-                .AsNoTracking()
-                .Where(replay => replay.ReplayHash == replayHash))
+        return await ProjectReplayQuery(context.ByReplayHash(replayHash).AsNoTracking())
             .FirstOrDefaultAsync(token);
     }
 
@@ -597,7 +590,6 @@ public sealed class InHouseGameSessionService(
         {
             ReplayId = replay.ReplayId,
             ReplayHash = replay.ReplayHash,
-            CompatHash = replay.CompatHash,
             Gametime = replay.Gametime,
             GameMode = replay.GameMode,
             TE = replay.TE,
@@ -734,9 +726,6 @@ public sealed class InHouseGameSessionService(
         public DateTime LastActivityAt { get; set; }
         public long Revision { get; set; } = 1;
         public List<int> ReplayIds { get; set; } = [];
-        public List<string> ReplayHashes { get; set; } = [];
-        public List<string> CompatHashes { get; set; } = [];
-        public List<InHouseReplayFingerprint> ReplayFingerprints { get; set; } = [];
         public List<RosterPlayerState> RosterPlayers { get; set; } = [];
         public List<PlayerSummaryState> Players { get; set; } = [];
         public List<ReplayState> Replays { get; set; } = [];
@@ -778,8 +767,7 @@ public sealed class InHouseGameSessionService(
         public void AddReplay(
             ReplayRuntimeState replay,
             IReadOnlyCollection<InHouseReplayObserverDto> observers,
-            IReadOnlyCollection<ObserverPlayerState> observerPlayers,
-            InHouseReplayFingerprint fingerprint)
+            IReadOnlyCollection<ObserverPlayerState> observerPlayers)
         {
             var replayCountBefore = Replays.Count;
             var observerPlayerIds = observerPlayers.ToDictionary(player => new ToonKey(player.Region, player.Realm, player.Id), player => player.PlayerId);
@@ -836,13 +824,17 @@ public sealed class InHouseGameSessionService(
             }
 
             ReplayIds.Add(replay.ReplayId);
-            ReplayHashes.Add(replay.ReplayHash);
-            if (!string.IsNullOrWhiteSpace(replay.CompatHash))
-            {
-                CompatHashes.Add(replay.CompatHash);
-            }
-            ReplayFingerprints.Add(fingerprint);
             Replays.Add(ReplayState.FromReplay(replay, participants, rating));
+            Touch();
+        }
+
+        public void ReplaceReplay(int index, IReadOnlyCollection<ReplayRuntimeState> current)
+        {
+            var replay = current.Single(r => r.ReplayId == ReplayIds[index]);
+            var participants = replay.Players.Select(p => ParticipantState.FromReplayPlayer(p, observer: false))
+                .Concat(Replays[index].Players.Where(p => p.Observer)).ToList();
+            Replays[index] = ReplayState.FromReplay(replay, participants, GetBestRating(replay));
+            RebuildDerivedState(current);
             Touch();
         }
 
@@ -912,16 +904,6 @@ public sealed class InHouseGameSessionService(
 
             Replays.RemoveAt(replayIndex);
             ReplayIds = remainingReplayIds.ToList();
-            ReplayHashes = Replays.Select(replay => replay.ReplayHash).ToList();
-            CompatHashes = remainingRuntimeReplays
-                .Select(replay => replay.CompatHash)
-                .Where(hash => !string.IsNullOrWhiteSpace(hash))
-                .ToList();
-            if (replayIndex < ReplayFingerprints.Count)
-            {
-                ReplayFingerprints.RemoveAt(replayIndex);
-            }
-
             RebuildDerivedState(remainingRuntimeReplays);
             Touch();
         }
@@ -1003,11 +985,6 @@ public sealed class InHouseGameSessionService(
                 throw new InvalidOperationException("This InHouse session is closed.");
             }
         }
-
-        public bool IsDuplicate(string replayHash, string compatHash, InHouseReplayFingerprint fingerprint)
-            => ReplayHashes.Contains(replayHash)
-                || (!string.IsNullOrWhiteSpace(compatHash) && CompatHashes.Contains(compatHash))
-                || ReplayFingerprints.Contains(fingerprint);
 
         public InHouseGameSessionListDto ToListDto()
             => new()
@@ -1540,7 +1517,6 @@ public sealed class InHouseGameSessionService(
     {
         public int ReplayId { get; set; }
         public string ReplayHash { get; set; } = string.Empty;
-        public string CompatHash { get; set; } = string.Empty;
         public DateTime Gametime { get; set; }
         public GameMode GameMode { get; set; }
         public bool TE { get; set; }
@@ -1581,31 +1557,6 @@ public sealed class InHouseGameSessionService(
     }
 
     private sealed record ObserverPlayerState(int PlayerId, int Region, int Realm, int Id);
-
-    private sealed record InHouseReplayFingerprint(
-        DateTime GametimeBucket,
-        GameMode GameMode,
-        int Duration,
-        int WinnerTeam,
-        string Players)
-    {
-        public static InHouseReplayFingerprint FromReplay(ReplayDto replay)
-        {
-            var players = string.Join('|', replay.Players
-                .OrderBy(player => player.GamePos)
-                .Select(player =>
-                {
-                    var toonId = player.Player?.ToonId ?? new();
-                    return $"{player.GamePos}:{player.TeamId}:{(int)player.Race}:{(int)player.Result}:{toonId.Region}:{toonId.Realm}:{toonId.Id}";
-                }));
-            return new(
-                ReplayDtoExtensions.FloorToBucketMinutes(replay.Gametime, 3),
-                replay.GameMode,
-                replay.Duration,
-                replay.WinnerTeam,
-                players);
-        }
-    }
 
     private readonly record struct ToonKey(int Region, int Realm, int Id)
     {

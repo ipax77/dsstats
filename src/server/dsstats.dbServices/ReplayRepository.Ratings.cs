@@ -1,4 +1,4 @@
-﻿using dsstats.db;
+using dsstats.db;
 using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,8 +7,10 @@ namespace dsstats.dbServices;
 public partial class ReplayRepository
 {
     internal static IQueryable<ReplayRatingDto> QueryRatings(DsstatsContext context, string replayHash)
-        => context.ReplayRatings
-            .Where(x => x.Replay!.ReplayHash == replayHash)
+    {
+        var ids = context.ReplayIdsForHash(replayHash);
+        return context.ReplayRatings
+            .Where(x => ids.Contains(x.ReplayId))
             .Select(s => new ReplayRatingDto()
             {
                 RatingType = s.RatingType,
@@ -30,6 +32,7 @@ public partial class ReplayRepository
                     }
                 }).ToList(),
             });
+    }
 
     public async Task<ReplayRatingDto?> GetReplayRating(string replayHash)
     {

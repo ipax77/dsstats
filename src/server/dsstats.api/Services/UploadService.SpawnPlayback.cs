@@ -296,6 +296,7 @@ public partial class UploadService
         context.UploadJobs.Add(uploadJob);
         await context.SaveChangesAsync(token);
 
+        logger.LogInformation("Accepted upload/{JobId} at {Utc}", uploadJob.UploadJobId, DateTime.UtcNow);
         await uploadChannel.Writer.WriteAsync(uploadJob, token);
     }
 

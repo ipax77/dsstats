@@ -1,6 +1,5 @@
 using CommunityToolkit.Maui.Alerts;
 using CommunityToolkit.Maui.Core;
-using dsstats.db;
 using dsstats.maui.Services;
 using dsstats.shared.Maui;
 using Microsoft.AspNetCore.Components;
@@ -14,41 +13,41 @@ public partial class ConfigPage : IDisposable
     [Inject]
     private DatabaseService DatabaseService { get; set; } = null!;
 
-    [Inject]
-    private NavigationManager NavigationManager { get; set; } = null!;
-
     private MauiConfigDto? mauiConfig;
     private EditContext? editContext;
-    private bool isLoading;
+    private bool isSaving;
+    private bool saveFailed;
     private bool hasChanges;
+    private bool maintenanceBusy;
+
+    private static string DataDirectory => FileSystem.Current.AppDataDirectory;
 
     private static Page? CurrentPage =>
         Application.Current?.Windows.FirstOrDefault()?.Page;
 
-
-    protected override async Task OnInitializedAsync()
-    {
-        NavigationManager.LocationChanged += LocationChanged;
-        await LoadConfig();
-    }
+    protected override Task OnInitializedAsync() => LoadConfig();
 
     private async Task LoadConfig()
     {
-        isLoading = true;
-        StateHasChanged();
-
         mauiConfig = await DsstatsService.GetConfigDto();
+        editContext?.OnFieldChanged -= FieldChanged;
         editContext = new EditContext(mauiConfig);
         editContext.OnFieldChanged += FieldChanged;
-
-        isLoading = false;
-        StateHasChanged();
+        hasChanges = false;
+        saveFailed = false;
     }
+
+    private void MarkChanged() => hasChanges = true;
 
     private void FieldChanged(object? sender, FieldChangedEventArgs e)
     {
-        hasChanges = true;
-        if (mauiConfig != null && e.FieldIdentifier.FieldName == nameof(MauiConfig.AutoDecode))
+        if (!hasChanges)
+        {
+            MarkChanged();
+            StateHasChanged();
+        }
+
+        if (mauiConfig != null && e.FieldIdentifier.FieldName == nameof(MauiConfigDto.AutoDecode))
         {
             if (mauiConfig.AutoDecode)
             {
@@ -63,18 +62,43 @@ public partial class ConfigPage : IDisposable
 
     private async Task SaveConfig()
     {
-        if (mauiConfig is null)
+        if (mauiConfig is null || editContext is null || isSaving)
             return;
 
-        isLoading = true;
-        StateHasChanged();
-
-        await DsstatsService.SaveConfig(mauiConfig);
-
-        isLoading = false;
-        StateHasChanged();
-        hasChanges = false;
+        isSaving = true;
+        saveFailed = false;
+        try
+        {
+            await DsstatsService.SaveConfig(mauiConfig);
+            editContext.MarkAsUnmodified();
+            hasChanges = false;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+            saveFailed = true;
+            return;
+        }
+        finally
+        {
+            isSaving = false;
+            StateHasChanged();
+        }
         await Toast.Make(Loc["Configuration saved successfully"]).Show();
+    }
+
+    private async Task CopyDataDirectory()
+    {
+        try
+        {
+            await Clipboard.Default.SetTextAsync(DataDirectory);
+        }
+        catch (Exception)
+        {
+            await Toast.Make(Loc["Could not copy the path."]).Show();
+            return;
+        }
+        await Toast.Make(Loc["Path copied."]).Show();
     }
 
     private void AddManualReplayFolder()
@@ -123,7 +147,6 @@ public partial class ConfigPage : IDisposable
             new FieldIdentifier(mauiConfig, nameof(mauiConfig.Sc2Profiles)));
     }
 
-
     private async Task BackupDatabase()
     {
         try
@@ -133,7 +156,7 @@ public partial class ConfigPage : IDisposable
             if (!string.IsNullOrEmpty(backupPath))
             {
                 await Toast.Make(
-                    $"{Loc["Backup successful."]}\nSaved to:\n{backupPath}",
+                    $"{Loc["Backup successful."]}\n{backupPath}",
                     ToastDuration.Long)
                     .Show();
             }
@@ -144,10 +167,9 @@ public partial class ConfigPage : IDisposable
         }
         catch (Exception ex)
         {
-            await Toast.Make($"Backup error: {ex.Message}", ToastDuration.Long).Show();
+            await Toast.Make($"{Loc["Backup failed."]}\n{ex.Message}", ToastDuration.Long).Show();
         }
     }
-
 
     private async Task RestoreDatabase()
     {
@@ -155,7 +177,7 @@ public partial class ConfigPage : IDisposable
         {
             var filePickerResult = await FilePicker.Default.PickAsync(new PickOptions
             {
-                PickerTitle = "Select a database backup to restore"
+                PickerTitle = Loc["Select a database backup to restore"]
             });
 
             if (filePickerResult is null)
@@ -166,11 +188,11 @@ public partial class ConfigPage : IDisposable
                 return;
 
             var confirmed = await page.DisplayAlertAsync(
-                Loc[Loc["Restore Database?"]],
-                Loc[Loc["Are you sure you want to restore the database?"]] + "\n\n" +
-                Loc[Loc["The current data will be overwritten."]],
-                Loc[Loc["Restore"]],
-                Loc[Loc["Cancel"]]);
+                Loc["Restore Database?"],
+                Loc["Are you sure you want to restore the database?"] + "\n\n" +
+                Loc["The current data will be overwritten."],
+                Loc["Restore"],
+                Loc["Cancel"]);
 
             if (!confirmed)
                 return;
@@ -179,11 +201,7 @@ public partial class ConfigPage : IDisposable
 
             if (success)
             {
-                editContext?.OnFieldChanged -= FieldChanged;
-                mauiConfig = await DsstatsService.GetConfigDto();
-                editContext = new EditContext(mauiConfig);
-                editContext.OnFieldChanged += FieldChanged;
-                await InvokeAsync(StateHasChanged);
+                await LoadConfig();
                 await Toast.Make(
                     Loc["Backup restore successful."],
                     ToastDuration.Long)
@@ -196,12 +214,17 @@ public partial class ConfigPage : IDisposable
         }
         catch (Exception ex)
         {
-            await Toast.Make($"Restore error: {ex.Message}", ToastDuration.Long).Show();
+            await Toast.Make($"{Loc["Backup restore failed."]}\n{ex.Message}", ToastDuration.Long).Show();
         }
     }
 
-    private async void LocationChanged(object? sender, LocationChangedEventArgs e)
+    private async Task BeforeNavigation(LocationChangingContext context)
     {
+        if (isSaving)
+        {
+            context.PreventNavigation();
+            return;
+        }
         if (!hasChanges)
         {
             return;
@@ -216,15 +239,18 @@ public partial class ConfigPage : IDisposable
             Loc["Would you like to save the changes, now?"],
             Loc["Save"],
             Loc["Cancel"]);
-        if (confirmed)
+        if (confirmed && !context.CancellationToken.IsCancellationRequested)
         {
-            await SaveConfig();
+            if (editContext?.Validate() == true)
+                await SaveConfig();
+
+            if (hasChanges)
+                context.PreventNavigation();
         }
     }
 
     protected override void Dispose(bool disposing)
     {
-        NavigationManager.LocationChanged -= LocationChanged;
         editContext?.OnFieldChanged -= FieldChanged;
         base.Dispose(disposing);
     }

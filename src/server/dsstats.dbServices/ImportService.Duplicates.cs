@@ -22,6 +22,7 @@ public partial class ImportService
                 {
                     SetUploaders(keeper, duplicate);
                     keeper.RandomSeed ??= duplicate.RandomSeed;
+                    KeepTiming(keeper, duplicate);
                 }
                 return keeper;
             })
@@ -54,6 +55,7 @@ public partial class ImportService
 
                     SetUploaders(replay, dbReplay);
                     replay.RandomSeed = dbReplay.RandomSeed ?? replay.RandomSeed;
+                    KeepTiming(replay, dbReplay, preferOtherOnTie: true);
                     await DeleteReplay(dbReplay.ReplayHash, context);
                     result.ReplaysToImport.Add(replay);
                     if (sidecarToSave is not null)
@@ -65,6 +67,7 @@ public partial class ImportService
                 else
                 {
                     SetUploaders(dbReplay, replay);
+                    KeepTiming(dbReplay, replay);
                     if (dbReplay.RandomSeed == null && replay.RandomSeed.HasValue)
                     {
                         dbReplay.RandomSeed = replay.RandomSeed;
@@ -89,6 +92,19 @@ public partial class ImportService
         }
 
         return result;
+    }
+
+    private static void KeepTiming(Replay selected, Replay other, bool preferOtherOnTie = false)
+    {
+        if (selected.Gametime == other.Gametime && selected.Duration == other.Duration)
+            selected.RecordingDurationMs ??= other.RecordingDurationMs;
+        if (other.GameStartTimeSource > selected.GameStartTimeSource ||
+            (preferOtherOnTie && selected.GameStartTimeSource == other.GameStartTimeSource))
+        {
+            selected.GameStartTime = other.GameStartTime;
+            selected.GameStartTimeSource = other.GameStartTimeSource;
+            selected.GameStartHash = other.GameStartHash;
+        }
     }
 
     private static void SetUploaders(Replay keepReplay, Replay dupReplay)
@@ -160,7 +176,7 @@ public partial class ImportService
             .FirstOrDefaultAsync();
     }
 
-    private static async Task SaveSpawnPlaybackSidecars(List<SpawnPlaybackSidecarSave> sidecars, DsstatsContext context)
+    private static async Task SaveSpawnPlaybackSidecars(List<SpawnPlaybackSidecarSave> sidecars, DsstatsContext context, CancellationToken token = default)
     {
         var replayIds = sidecars
             .Select(sidecar => sidecar.Replay?.ReplayId ?? sidecar.ReplayId.GetValueOrDefault())
@@ -174,7 +190,7 @@ public partial class ImportService
 
         var existingByReplayId = await context.ReplaySpawnPlaybacks
             .Where(x => replayIds.Contains(x.ReplayId))
-            .ToDictionaryAsync(k => k.ReplayId);
+            .ToDictionaryAsync(k => k.ReplayId, token);
 
         bool changed = false;
         foreach (var sidecar in sidecars)
@@ -211,7 +227,7 @@ public partial class ImportService
 
         if (changed)
         {
-            await context.SaveChangesAsync();
+            await context.SaveChangesAsync(token);
         }
     }
 

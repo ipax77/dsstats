@@ -1,0 +1,242 @@
+@using dsstats.shared.UpgradeImpact
+@using static dsstats.shared.UpgradeImpact.ImpactAxis
+
+<section class="duel" aria-label="Upgrade comparison">
+    <h3>Upgrade impact <span>@Own.Name <span>vs</span> @Enemy.Name</span></h3>
+    <div class="settings">
+        @foreach (var option in OpponentLevels)
+        {
+            string label = $"{Enemy.Name} {option.ToString().ToLowerInvariant()}";
+            <div>
+                <div class="label"><i class="bi @Icon(option)" aria-hidden="true"></i> @label</div>
+                <div class="steps" role="group" aria-label="@label">
+                    @for (int i = 0; i <= 3; i++)
+                    {
+                        int level = i;
+                        <button type="button" aria-pressed="@(opponent[option] == level ? "true" : "false")"
+                                @onclick="() => opponent = opponent.Set(option, level)">
+                            @(level == 0 ? "0" : $"+{level}")
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    @if (reverse.Length > 1)
+    {
+        <label class="picker">@reverse[0].Attacker.Name weapon
+            <select class="form-select form-select-sm" @bind="selected">
+                @for (int i = 0; i < reverse.Length; i++)
+                {
+                    var attack = reverse[i];
+                    <option value="@i">@attack.Weapon.Name @attack.Form</option>
+                }
+            </select>
+        </label>
+    }
+
+    <table aria-label="@Own.Name upgrade impact in volleys">
+        <thead>
+            <tr><th scope="col">@Own.Name</th><th scope="col">Base</th><th scope="col">+1</th><th scope="col">+2</th><th scope="col">+3</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var upgrade in OwnUpgrades)
+            {
+                var attack = upgrade == Weapons ? Outgoing : Incoming;
+                var fixedLevels = FixedLevels(upgrade);
+                <tr>
+                    <th scope="row">
+                        <i class="bi @Icon(upgrade)" aria-hidden="true"></i> @upgrade
+                        <small>@(upgrade == Weapons ? $"Volleys to kill {Enemy.Name}" : $"{Enemy.Name} volleys to kill you")</small>
+                        @if (Own.Shields > 0 && upgrade != Weapons)
+                        {
+                            <small>@(upgrade == Armor ? $"Shields +{fixedLevels.Shields}" : $"Armor +{fixedLevels.Armor}")</small>
+                        }
+                    </th>
+                    @if (attack?.Calculator is { } calculator)
+                    {
+                        long previous = 0;
+                        @for (int level = 0; level <= 3; level++)
+                        {
+                            long count = calculator.Volleys(fixedLevels.Set(upgrade, level));
+                            <td>
+                                <strong>@count</strong>
+                                @if (level == 0 || count == previous)
+                                {
+                                    <small>@(level == 0 ? "Base" : "Same")</small>
+                                }
+                                else
+                                {
+                                    <span class="delta">@VolleyChangeText.Signed(previous, count)</span>
+                                    <small class="percent">@VolleyChangeText.Relative(previous, count)</small>
+                                }
+                            </td>
+                            previous = count;
+                        }
+                    }
+                    else
+                    {
+                        <td colspan="4" class="missing">@missing</td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+    <details class="combat">
+        <summary>Combat Impact</summary>
+        @if (Incoming?.Calculator != null)
+        {
+            var defense = defenseStep < 3 ? Armor : Shields;
+            var from = FixedLevels(defense).Set(defense, defenseStep % 3);
+            var outgoingLevels = FixedLevels(Weapons).Set(Weapons, ownWeapons);
+            var impact = CombatImpact.Compare(Incoming, Outgoing, defense, from, outgoingLevels);
+            <div class="combat-options">
+                <label>@Own.Name defense
+                    <select class="form-select form-select-sm" @bind="defenseStep">
+                        @foreach (var option in OwnUpgrades.Where(a => a != Weapons))
+                        {
+                            @for (int i = 0; i < 3; i++)
+                            {
+                                <option value="@((option == Armor ? 0 : 3) + i)">@option @i → @(i + 1)</option>
+                            }
+                        }
+                    </select>
+                </label>
+                @if (Outgoing != null)
+                {
+                    <label>@Own.Name weapons
+                        <select class="form-select form-select-sm" @bind="ownWeapons">
+                            @for (int i = 0; i <= 3; i++)
+                            {
+                                <option value="@i">@(i == 0 ? "Base" : $"+{i}")</option>
+                            }
+                        </select>
+                    </label>
+                }
+            </div>
+            <table aria-label="@Own.Name combat impact" aria-live="polite">
+                <thead>
+                    <tr>
+                        <th scope="col">Volleys to kill</th>
+                        <th scope="col">Extra survival</th>
+                        <th scope="col">Expected extra attacks</th>
+                        <th scope="col">Potential extra damage</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>@impact.Before → @impact.After</td>
+                        <td>@Gain(impact.ExtraSurvival, "0.00", " s")</td>
+                        <td>@Gain(impact.ExtraAttacks, "0.00")</td>
+                        <td>@Gain(impact.ExtraDamage, "0.0")</td>
+                    </tr>
+                </tbody>
+            </table>
+            <div class="combat-note">
+                @if (impact.SecondsBefore.HasValue)
+                {
+                    <div>@Enemy.Name time to kill @Own.Name <b>@($"{impact.SecondsBefore:0.00} → {impact.SecondsAfter:0.00} s")</b> · first hit at 0 s</div>
+                }
+                @if (impact.ExtraAttacks.HasValue)
+                {
+                    <div>Assumes continuous fire at @($"{Incoming.Weapon.IntervalSeconds:0.###}") s per enemy volley
+                        and @($"{Outgoing!.Weapon.IntervalSeconds:0.###}") s per return volley.
+                        Damage uses the enemy’s starting defenses.</div>
+                }
+                else
+                {
+                    <div>@(Outgoing == null ? missing : "Weapon timing unavailable.")</div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="combat-note">@missing</div>
+        }
+    </details>
+    <footer>
+        Changes from the previous level · @Vitals(Own) · @Vitals(Enemy)
+        @if (Reverse != null)
+        {
+            <div>@Reverse.Attacker.Name uses @Reverse.Weapon.Name @Reverse.Form</div>
+        }
+        @foreach (var assumption in Assumptions())
+        {
+            <div class="assumed">@assumption</div>
+        }
+    </footer>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ImpactMatchup Pair { get; set; } = default!;
+    [Parameter] public ImpactAxis Axis { get; set; }
+    [Parameter] public ImpactLevels Levels { get; set; }
+
+    private ImpactUnit Own => Axis == Weapons ? Pair.Attacker : Pair.Target;
+    private ImpactUnit Enemy => Axis == Weapons ? Pair.Target : Pair.Attacker;
+    private ImpactMatchup[] reverse = [];
+    private int selected;
+    private string? missing;
+    private ImpactMatchup? Reverse => reverse.Length > 0 ? reverse[selected] : null;
+    private ImpactMatchup? Incoming => Axis == Weapons ? Reverse : Pair;
+    private ImpactMatchup? Outgoing => Axis == Weapons ? Pair : Reverse;
+    private ImpactLevels opponent;
+    private int defenseStep;
+    private int ownWeapons;
+    private ImpactLevels? previousLevels;
+    private IEnumerable<ImpactAxis> OpponentLevels
+    {
+        get
+        {
+            if (Incoming != null) yield return Weapons;
+            if (Outgoing == null) yield break;
+            yield return Armor;
+            if (Enemy.Shields > 0) yield return Shields;
+        }
+    }
+    private ImpactAxis[] OwnUpgrades => Own.Shields > 0 ? [Armor, Shields, Weapons] : [Armor, Weapons];
+
+    protected override void OnParametersSet()
+    {
+        int? weaponId = Reverse?.Weapon.Id;
+        var target = Pair.Attacker;
+        if (target.VikingMovement(Pair.Form) is { } movement)
+            target = target with { Movement = movement };
+        var attacks = ImpactMatchup.Create([Pair.Target], [target]).ToArray();
+        reverse = attacks.Where(a => a.Calculator != null).ToArray();
+        selected = Math.Max(0, Array.FindIndex(reverse, a => a.Weapon.Id == weaponId));
+        missing = attacks.FirstOrDefault()?.Unsupported ??
+            (Pair.Target.Weapons.Count == 0 ? $"No weapon data for {Pair.Target.Name}." : $"{Pair.Target.Name} cannot target {Pair.Attacker.Name}.");
+
+        // Follow changes to the main controls without discarding local choices on unrelated renders.
+        foreach (var option in OpponentLevels)
+        {
+            if ((Axis == Weapons) == (option == Weapons)) continue;
+            if (previousLevels == null || previousLevels.Value[option] != Levels[option])
+                opponent = opponent.Set(option, Levels[option]);
+        }
+        if (previousLevels == null || (Axis != Weapons && previousLevels.Value[Axis] != Levels[Axis]))
+            defenseStep = Axis == Weapons ? 0 : (Axis == Armor ? 0 : 3) + Levels[Axis];
+        if (Own.Shields == 0 && defenseStep >= 3) defenseStep = 0;
+        previousLevels = Levels;
+    }
+
+    private static string Gain(decimal? value, string format, string unit = "") =>
+        value is decimal amount ? (amount > 0 ? "+" : "") + amount.ToString(format) + unit : "—";
+
+    private ImpactLevels FixedLevels(ImpactAxis upgrade) => upgrade == Weapons
+        ? new(0, opponent.Armor, opponent.Shields)
+        : new(opponent.Weapons, Axis == Weapons ? 0 : Levels.Armor, Axis == Weapons ? 0 : Levels.Shields);
+
+    private IEnumerable<string> Assumptions() => OwnUpgrades
+        .Select(a => (a == Weapons ? Outgoing : Incoming)?.Assumption(FixedLevels(a), a))
+        .OfType<string>().Distinct();
+
+    private static string Vitals(ImpactUnit unit) =>
+        $"{unit.Life:0.#} HP {unit.Name}" + (unit.Shields > 0 ? $" (+{unit.Shields} shields)" : "");
+    private static string Icon(ImpactAxis axis) => axis switch
+    {
+        Weapons => "bi-crosshair", Armor => "bi-shield", _ => "bi-shield-shaded"
+    };
+}

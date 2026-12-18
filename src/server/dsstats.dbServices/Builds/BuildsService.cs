@@ -10,7 +10,8 @@ namespace dsstats.dbServices.Builds;
 public partial class BuildsService(
     IDbContextFactory<DsstatsContext> contextFactory,
     IMemoryCache memoryCache,
-    IUnitLifeCostService unitLifeCostService) : IBuildsService
+    IUnitLifeCostService unitLifeCostService,
+    BreakpointThresholds? thresholds = null) : IBuildsService
 {
     private readonly IUnitLifeCostService _unitLifeCostService = unitLifeCostService;
     private const string VanadiumPlatingControllerUpgrade = "VanadiumPlatingController";
@@ -19,21 +20,31 @@ public partial class BuildsService(
     public async Task<BuildsResponse> GetBuildResponse(BuildsRequest request, CancellationToken token = default)
     {
         NormalizeRequest(request);
-        var memKey = $"{request.GetMemKey()}_spawn_{request.WithSpawnInfo}";
         try
         {
-            return await memoryCache.GetOrCreateAsync(memKey, async entry =>
+            // Cache raw replay observations only. Apply life and cost on a fresh
+            // copy so a balance edit never leaves a stale derived composition.
+            var memKey = $"{request.GetMemKey()}_spawn_{request.WithSpawnInfo}";
+            var raw = await memoryCache.GetOrCreateAsync(memKey, async entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(24);
                 await using var context = await contextFactory.CreateDbContextAsync(token);
                 var response = await CreateBuildsResponse(request, context, token);
-                await SetBuildResponseLifeAndCost(response, request.Interest, token);
                 if (request.WithSpawnInfo)
                 {
                     response.Replays = await GetBuildReplays(request, context, token);
                 }
                 return response;
             }) ?? new();
+            var result = new BuildsResponse
+            {
+                Stats = raw.Stats,
+                Replays = raw.Replays,
+                SampleReplay = raw.SampleReplay,
+                Units = raw.Units.Select(u => new BuildUnit { Name = u.RawName, RawName = u.RawName, Count = u.Count }).ToList()
+            };
+            await SetBuildResponseLifeAndCost(result, request.Interest, token);
+            return result;
         }
         catch (OperationCanceledException)
         {
@@ -105,26 +116,10 @@ public partial class BuildsService(
             return new();
         }
 
-        var noMinRating = request.FromRating <= Data.MinBuildRating;
-        var noMaxRating = request.ToRating >= Data.MaxBuildRating;
-        var playerIds = request.Players.Select(s => s.PlayerId).ToHashSet();
-        var noPlayers = playerIds.Count == 0;
-
-        var unitsquery = from rp in context.ReplayPlayers
-                         join rr in context.ReplayRatings on rp.ReplayId equals rr.ReplayId
-                         join cpr in context.ReplayPlayerRatings on rp.ReplayPlayerId equals cpr.ReplayPlayerId
-                         from sp in rp.Spawns
+        var unitsquery = from rating in MatchingRatings(request, timeInfo, context)
+                         from sp in rating.ReplayPlayer!.Spawns
+                         where sp.Breakpoint == request.Breakpoint
                          from su in sp.Units
-                         where rp.Race == request.Interest
-                          && rp.Replay!.Gametime >= timeInfo.Start
-                          && (!timeInfo.HasEnd || rp.Replay!.Gametime < timeInfo.End)
-                          && rr.LeaverType == LeaverType.None
-                          && rr.RatingType == request.RatingType
-                          && sp.Breakpoint == request.Breakpoint
-                          && (request.Versus == Commander.None || rp.OppRace == request.Versus)
-                          && (!noPlayers || noMinRating || cpr.RatingBefore > request.FromRating)
-                          && (!noPlayers || noMaxRating || cpr.RatingBefore < request.ToRating)
-                          && (noPlayers || playerIds.Contains(rp.PlayerId))
                          group su by new { su.UnitId, su.Unit!.Name } into g
                          select new
                          {
@@ -143,6 +138,7 @@ public partial class BuildsService(
             Stats = buildStats,
             Units = result.Select(s => new BuildUnit()
             {
+                RawName = s.Name,
                 Name = s.Name,
                 Count = buildStats.CmdrCount == 0 ? s.UnitCount : Math.Round(s.UnitCount / (double)buildStats.CmdrCount, 2)
             }).ToList()
@@ -152,24 +148,11 @@ public partial class BuildsService(
 
     private async Task<BuildStats> CreateBuildStats(BuildsRequest request, TimePeriodInfo timeInfo, DsstatsContext context, CancellationToken token)
     {
-        var playerIds = request.Players.Select(s => s.PlayerId).ToHashSet();
-        var noPlayers = playerIds.Count == 0;
-
-        var query = from rp in context.ReplayPlayers
-                    join sp in context.Spawns on rp.ReplayPlayerId equals sp.ReplayPlayerId
-                    join r in context.Replays on rp.ReplayId equals r.ReplayId
-                    join rr in context.ReplayRatings on r.ReplayId equals rr.ReplayId
-                    join rpr in context.ReplayPlayerRatings on rp.ReplayPlayerId equals rpr.ReplayPlayerId
-                    where rr.LeaverType == LeaverType.None
-                    && rr.RatingType == request.RatingType
-                    && r.Gametime >= timeInfo.Start
-                    && (!timeInfo.HasEnd || r.Gametime < timeInfo.End)
-                    && rp.Race == request.Interest
-                    && (request.Versus == Commander.None || rp.OppRace == request.Versus)
-                    && (!noPlayers || request.FromRating <= Data.MinBuildRating || rpr.RatingBefore >= request.FromRating)
-                    && (!noPlayers || request.ToRating >= Data.MaxBuildRating || rpr.RatingBefore <= request.ToRating)
-                    && sp.Breakpoint == request.Breakpoint
-                    && (noPlayers || playerIds.Contains(rp.PlayerId))
+        var query = from rpr in MatchingRatings(request, timeInfo, context)
+                    let rp = rpr.ReplayPlayer!
+                    let r = rp.Replay!
+                    from sp in rp.Spawns
+                    where sp.Breakpoint == request.Breakpoint
                     group new { r, rp, rpr, sp } by sp.Breakpoint into g
                     select new BuildStats()
                     {
@@ -288,26 +271,27 @@ public partial class BuildsService(
         TimePeriodInfo timeInfo,
         DsstatsContext context)
     {
-        var playerIds = request.Players.Select(s => s.PlayerId).ToHashSet();
-        var noPlayers = playerIds.Count == 0;
+        return MatchingRatings(request, timeInfo, context)
+            .Select(rating => rating.ReplayPlayer!)
+            .Where(player => player.Spawns.Any(spawn => spawn.Breakpoint == request.Breakpoint));
+    }
 
-        return from rp in context.ReplayPlayers.AsNoTracking()
-               join sp in context.Spawns.AsNoTracking() on rp.ReplayPlayerId equals sp.ReplayPlayerId
-               join r in context.Replays.AsNoTracking() on rp.ReplayId equals r.ReplayId
-               join rr in context.ReplayRatings.AsNoTracking() on r.ReplayId equals rr.ReplayId
-               join rpr in context.ReplayPlayerRatings.AsNoTracking() on rp.ReplayPlayerId equals rpr.ReplayPlayerId
-               where rr.LeaverType == LeaverType.None
-               && rr.RatingType == request.RatingType
-               && rpr.RatingType == request.RatingType
-               && r.Gametime >= timeInfo.Start
-               && (!timeInfo.HasEnd || r.Gametime < timeInfo.End)
-               && rp.Race == request.Interest
-               && (request.Versus == Commander.None || rp.OppRace == request.Versus)
-               && (!noPlayers || request.FromRating <= Data.MinBuildRating || rpr.RatingBefore >= request.FromRating)
-               && (!noPlayers || request.ToRating >= Data.MaxBuildRating || rpr.RatingBefore <= request.ToRating)
-               && sp.Breakpoint == request.Breakpoint
-               && (noPlayers || playerIds.Contains(rp.PlayerId))
-               select rp;
+    private static IQueryable<ReplayPlayerRating> MatchingRatings(
+        BuildsRequest request, TimePeriodInfo period, DsstatsContext context)
+    {
+        var ids = request.Players.Select(p => p.PlayerId).Distinct().ToArray();
+        var players = ids.Length != 0;
+        return from rating in context.ReplayPlayerRatings.AsNoTracking()
+               let rr = rating.ReplayRating!
+               let rp = rating.ReplayPlayer!
+               where rating.RatingType == request.RatingType && rr.RatingType == request.RatingType
+                  && rr.ReplayId == rp.ReplayId && (request.WithLeavers || rr.LeaverType == LeaverType.None)
+                  && rp.Replay!.Gametime >= period.Start && (!period.HasEnd || rp.Replay.Gametime < period.End)
+                  && rp.Race == request.Interest && (request.Versus == Commander.None || rp.OppRace == request.Versus)
+                  && (!players || ids.Contains(rp.PlayerId))
+                  && (request.FromRating <= Data.MinBuildRating || rating.RatingBefore >= request.FromRating)
+                  && (request.ToRating >= Data.MaxBuildRating || rating.RatingBefore <= request.ToRating)
+               select rating;
     }
 
     private static int GetBreakpointSeconds(Breakpoint breakpoint)

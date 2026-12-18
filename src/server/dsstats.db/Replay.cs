@@ -21,6 +21,12 @@ public class Replay
     public DateTime Gametime { get; set; }
     public int BaseBuild { get; set; }
     public long? RandomSeed { get; set; }
+    public int? RecordingDurationMs { get; set; }
+    [Precision(3)]
+    public DateTime? GameStartTime { get; set; }
+    public GameStartTimeSource GameStartTimeSource { get; set; }
+    [MaxLength(64)]
+    public string? GameStartHash { get; set; }
     public int Duration { get; set; }
     public int Cannon { get; set; }
     public int Bunker { get; set; }

@@ -11,43 +11,19 @@ public partial class BuildsService
         DsstatsContext context,
         CancellationToken token)
     {
-        bool noOpp = request.Versus == Commander.None;
         var timeInfo = Data.GetTimePeriodInfo(request.TimePeriod);
-        var minDuration = request.Breakpoint switch
-        {
-            Breakpoint.Min5 => 5 * 60,
-            Breakpoint.Min10 => 10 * 60,
-            Breakpoint.Min15 => 15 * 60,
-            _ => 0
-        };
-        var noDuration = minDuration == 0;
-        var noMinRating = request.FromRating <= Data.MinBuildRating;
-        var noMaxRating = request.ToRating >= Data.MaxBuildRating;
-        var playerIds = request.Players.Select(s => s.PlayerId).ToHashSet();
-        var noPlayers = playerIds.Count == 0;
-
-        var replays = from r in context.Replays.AsNoTracking()
-                      where r.Gametime >= timeInfo.Start
-                        && (!timeInfo.HasEnd || r.Gametime < timeInfo.End)
-                        && (noDuration || r.Duration > minDuration)
-                        // Check that at least one player matches our interest criteria
-                        && r.Players.Any(p => p.Race == request.Interest
-                            && (noOpp || p.OppRace == request.Versus))
-                      // Join to ratings once
-                      join rr in context.Set<ReplayRating>().AsNoTracking() on r.ReplayId equals rr.ReplayId
-                      where rr.RatingType == request.RatingType
-                        && rr.LeaverType == LeaverType.None
-                        // Rating filter: only apply if we have specific players OR rating bounds
-                        && (noPlayers && noMinRating && noMaxRating
-                            || rr.ReplayPlayerRatings.Any(rpr =>
-                                rpr.ReplayPlayer!.Race == request.Interest
-                                && (noOpp || rpr.ReplayPlayer.OppRace == request.Versus)
-                                && (noPlayers || playerIds.Contains(rpr.PlayerId))
-                                && (noPlayers || noMinRating || rpr.RatingBefore >= request.FromRating)
-                                && (noPlayers || noMaxRating || rpr.RatingBefore <= request.ToRating)))
+        var breakpoint = request.Breakpoint == Breakpoint.None ? Breakpoint.All : request.Breakpoint;
+        var matching = MatchingRatings(request, timeInfo, context)
+            .Where(rating => rating.ReplayPlayer!.Spawns.Any(s => s.Breakpoint == breakpoint))
+            .GroupBy(rating => rating.ReplayRatingId)
+            .Select(g => new { RatingId = g.Key, PlayerPos = g.Min(rating => rating.ReplayPlayer!.GamePos) });
+        var replays = from rr in context.ReplayRatings.AsNoTracking()
+                      join match in matching on rr.ReplayRatingId equals match.RatingId
+                      let r = rr.Replay!
                       orderby r.Gametime descending
                       select new ReplayList()
                       {
+                          PlayerPos = match.PlayerPos,
                           ReplayHash = r.ReplayHash,
                           GameTime = r.Gametime,
                           GameMode = r.GameMode,
@@ -70,12 +46,6 @@ public partial class BuildsService
             .Take(10)
             .ToListAsync(token);
 
-        return list.Select(replay =>
-        {
-            var interestPlayer = replay.Players.FirstOrDefault(f =>
-                f.Race == request.Interest && (noOpp || f.OppRace == request.Versus));
-            replay.PlayerPos = interestPlayer?.GamePos ?? 0;
-            return replay.GetDto();
-        }).ToList();
+        return list.Select(replay => replay.GetDto()).ToList();
     }
 }

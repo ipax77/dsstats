@@ -27,7 +27,8 @@ public sealed class UnitLifeCostService(IHttpClientFactory httpClientFactory) : 
                 token);
 
             var result = response ?? Empty;
-            cache[commander] = result;
+            if (commander is not (Commander.Horner or Commander.Nova))
+                cache[commander] = result;
             return result;
         }
         catch (Exception)

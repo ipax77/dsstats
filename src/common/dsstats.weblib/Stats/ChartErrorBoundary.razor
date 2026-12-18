@@ -1,0 +1,25 @@
+@inject NavigationManager Navigation
+
+<ErrorBoundary>
+    <ChildContent>
+        @ChildContent
+    </ChildContent>
+    <ErrorContent>
+        <div class="d-flex flex-column align-items-center justify-content-center h-100 gap-2 p-3 text-center"
+             style="max-width: 100vw;">
+            <i class="bi bi-exclamation-triangle fs-2 text-warning" aria-hidden="true"></i>
+            <p class="mb-1" role="alert">@ChartName chart unavailable</p>
+            <button type="button" class="btn btn-sm btn-outline-info" @onclick="() => Navigation.Refresh(forceReload: true)">
+                <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Reload page
+            </button>
+        </div>
+    </ErrorContent>
+</ErrorBoundary>
+
+@code {
+    [Parameter, EditorRequired]
+    public string ChartName { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public RenderFragment ChildContent { get; set; } = default!;
+}
