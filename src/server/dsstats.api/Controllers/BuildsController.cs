@@ -1,6 +1,7 @@
 using dsstats.shared;
 using dsstats.shared.Interfaces;
 using dsstats.shared.Units;
+using dsstats.shared.UpgradeImpact;
 using Microsoft.AspNetCore.Mvc;
 
 namespace dsstats.api.Controllers;
@@ -17,6 +18,16 @@ public class BuildsController(
     {
         var response = await buildsService.GetBuildResponse(request, token);
         return Ok(response);
+    }
+
+    [HttpPost("upgrade-impact/rosters")]
+    public async Task<ActionResult<List<ImpactUnit>>> GetUpgradeImpactRosters(
+        [FromBody] UpgradeImpactRequest request, CancellationToken token = default)
+    {
+        if (!UpgradeImpactRequest.IsSelectable(request.Attacker) || !UpgradeImpactRequest.IsSelectable(request.Defender))
+            return BadRequest("Choose two commanders or standard races.");
+
+        return Ok(await buildsService.GetUpgradeImpactRosters(request, token));
     }
 
     [HttpPost("upgrade-breakpoints")]

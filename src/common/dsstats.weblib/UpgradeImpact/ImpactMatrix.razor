@@ -1,0 +1,81 @@
+@using dsstats.shared.UpgradeImpact
+@using static dsstats.shared.UpgradeImpact.ImpactAxis
+
+<div class="matrix">
+    <div class="legend">
+        <span><strong>@Pair.Attacker.Name → @Pair.Target.Name</strong> · @Pair.Target.Life HP
+            @if (Pair.Target.Shields > 0)
+            {
+                <span> + @Pair.Target.Shields shields</span>
+            }
+        </span>
+        <span><i class="before"></i> Before <i class="after"></i> After</span>
+    </div>
+
+    <table aria-label="Volleys to kill by weapons and @Defense level">
+        <thead>
+            <tr>
+                <th scope="col">@Defense ↓</th>
+                @for (int w = 0; w <= 3; w++)
+                {
+                    <th scope="col">@($"W{w}")</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @for (int d = 0; d <= 3; d++)
+            {
+                <tr>
+                    <th scope="row">@(d == 0 ? "0" : $"+{d}")</th>
+                    @for (int w = 0; w <= 3; w++)
+                    {
+                        var cell = Levels.Set(Weapons, w).Set(Defense, d);
+                        string? mark = cell == Levels ? "before" : cell == After ? "after" : null;
+                        <td class="@mark">
+                            @if (mark != null)
+                            {
+                                <span class="visually-hidden">@mark </span>
+                            }
+                            @Pair.Calculator!.Volleys(cell)
+                        </td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <div class="insight"><i class="bi bi-arrow-return-right me-1" aria-hidden="true"></i>
+        @Axis +@Next @Effect
+    </div>
+    @if (Pair.Assumption(Levels.Set(Weapons, 3).Set(Defense, 3), Axis) is { } assumption)
+    {
+        <div class="warning">@assumption</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ImpactMatchup Pair { get; set; } = default!;
+    [Parameter] public ImpactAxis Axis { get; set; }
+    [Parameter] public ImpactLevels Levels { get; set; }
+
+    private ImpactAxis Defense => Axis == Shields ? Shields : Armor;
+    private int Next => Levels[Axis] + 1;
+    private ImpactLevels After => Levels.Set(Axis, Next);
+    private string Effect
+    {
+        get
+        {
+            var before = Pair.Calculator!.Volleys(Levels);
+            var after = Pair.Calculator.Volleys(After);
+            if (before != after) return $"changes the count from {before} to {after} volleys.";
+            var other = Axis == Weapons ? Defense : Weapons;
+            for (int i = 0; i <= 3; i++)
+            {
+                var a = Pair.Calculator.Volleys(Levels.Set(other, i));
+                var b = Pair.Calculator.Volleys(After.Set(other, i));
+                if (a != b) return $"has no effect here. At {other.ToString().ToLowerInvariant()} +{i}, the count changes from {a} to {b} volleys.";
+            }
+            return $"leaves the count at {before} {(before == 1 ? "volley" : "volleys")}.";
+        }
+    }
+}

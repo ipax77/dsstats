@@ -1,0 +1,133 @@
+using dsstats.shared;
+using dsstats.shared.UpgradeImpact;
+using dsstats.weblib.UpgradeImpact;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace dsstats.tests;
+
+[TestClass]
+public sealed class UpgradeImpactCalculatorTests
+{
+    private static readonly ImpactWeapon Rifle = new(1, "C-14 Gauss Rifle", 1,
+        WeaponTarget.Ground | WeaponTarget.Air, 6, 1, []);
+    private static readonly ImpactUnit Zergling = new(1, Commander.Zerg, "Zergling", 35, 0,
+        0, 0, DsUnitType.Light | DsUnitType.Biological, WeaponTarget.Ground, []);
+    private static readonly ImpactUnit Zealot = Zergling with
+        { Commander = Commander.Protoss, Name = "Zealot", Life = 100, Armor = 1, Shields = 50 };
+
+    private static UpgradeImpactCalculator Resolve(ImpactWeapon weapon, ImpactUnit target)
+    {
+        var (calculator, reason) = UpgradeImpactCalculator.Resolve(weapon, target);
+        Assert.IsNotNull(calculator, reason);
+        return calculator;
+    }
+
+    [TestMethod]
+    public void MarineMatrixAndBanelingBreakpoint()
+    {
+        var attack = Resolve(Rifle, Zergling);
+        long[,] expected = { { 6, 5, 5, 4 }, { 7, 6, 5, 5 }, { 9, 7, 6, 5 }, { 12, 9, 7, 6 } };
+        for (int armor = 0; armor < 4; armor++)
+        for (int weapon = 0; weapon < 4; weapon++)
+            Assert.AreEqual(expected[armor, weapon], attack.Volleys(new(weapon, armor, 0)));
+
+        var baneling = Resolve(Rifle, Zergling with { Life = 30 });
+        Assert.AreEqual(5L, baneling.Volleys(new(1, 0, 0)));
+        Assert.AreEqual(4L, baneling.Volleys(new(2, 0, 0)));
+    }
+
+    [TestMethod]
+    public void ShieldAndHealthArmorAreIndependent()
+    {
+        var attack = Resolve(Rifle, Zealot);
+        CollectionAssert.AreEqual(new long[] { 29, 34, 42, 59 },
+            Enumerable.Range(0, 4).Select(a => attack.Volleys(new(0, a, 0))).ToArray());
+        CollectionAssert.AreEqual(new long[] { 29, 30, 33, 37 },
+            Enumerable.Range(0, 4).Select(s => attack.Volleys(new(0, 0, s))).ToArray());
+        Assert.AreEqual(24L, attack.Volleys(new(1, 0, 0)));
+        var sentry = Resolve(Rifle with { Name = "Disruption Beam (+4 vs shields)" }, Zealot);
+        Assert.AreEqual(22L, sentry.Volleys(new(1, 0, 0)));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => attack.Volleys(new(0, 0, 4)));
+    }
+
+    [TestMethod]
+    public void ShieldBreakAndPartialFinalVolley()
+    {
+        var pair = Rifle with { Hits = 2 };
+        // Hit 1 exactly removes six shields. Hit 2 does five to life. A third hit is needed.
+        Assert.AreEqual(2L, Resolve(pair, Zealot with { Shields = 6, Life = 6 }).Volleys(default));
+        // Hit 1 now carries two points across the shield, reduced to one by health armor.
+        Assert.AreEqual(1L, Resolve(pair, Zealot with { Shields = 4, Life = 6 }).Volleys(default));
+        Assert.AreEqual(2L, Resolve(pair, Zealot with { Shields = 4, Life = 6, ShieldArmor = 1 }).Volleys(default));
+    }
+
+    [TestMethod]
+    public void ApplyArmorToEachHitAndUseBonusTotals()
+    {
+        var reaper = Resolve(Rifle with { Damage = 4, Hits = 2 }, Zergling with { Life = 500, Armor = 2 });
+        CollectionAssert.AreEqual(new long[] { 500, 500, 250, 125 },
+            Enumerable.Range(0, 4).Select(w => reaper.Volleys(new(w, 3, 0))).ToArray());
+        var weapon = Rifle with { Scaling = 0, Bonuses = [new(DsUnitType.Light, 10, 2)] };
+        Assert.AreEqual(3L, Resolve(weapon, Zergling).Volleys(new(1, 0, 0)));
+        Assert.AreEqual(6L, Resolve(weapon, Zergling with { Attributes = DsUnitType.Armored }).Volleys(new(3, 0, 0)));
+        var ambiguous = weapon with { Bonuses = [.. weapon.Bonuses, new(DsUnitType.Biological, 9, 1)] };
+        Assert.IsNull(UpgradeImpactCalculator.Resolve(ambiguous, Zergling).Calculator);
+        Assert.IsNull(UpgradeImpactCalculator.Resolve(Rifle with { Hits = 0 }, Zergling).Calculator);
+        Assert.IsNull(UpgradeImpactCalculator.Resolve(Rifle with { Targets = WeaponTarget.Air }, Zergling).Calculator);
+    }
+
+    [TestMethod]
+    public async Task MatrixLabelsAndHighlightsFollowEachAxis()
+    {
+        await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        var attacker = Zergling with { Commander = Commander.Terran, Name = "Marine", Weapons = [Rifle] };
+        var pair = ImpactMatchup.Create([attacker], [Zealot]).Single();
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            foreach (var axis in Enum.GetValues<ImpactAxis>())
+            {
+                var rendered = await renderer.RenderComponentAsync<ImpactMatrix>(
+                    ParameterView.FromDictionary(new Dictionary<string, object?>
+                    {
+                        [nameof(ImpactMatrix.Pair)] = pair,
+                        [nameof(ImpactMatrix.Axis)] = axis,
+                        [nameof(ImpactMatrix.Levels)] = new ImpactLevels(1, 0, 0)
+                    }));
+                var html = System.Net.WebUtility.HtmlDecode(rendered.ToHtmlString());
+                for (int w = 0; w <= 3; w++) StringAssert.Contains(html, $">W{w}</th>");
+                StringAssert.Contains(html, axis == ImpactAxis.Shields ? "Shields ↓" : "Armor ↓");
+                var after = axis switch { ImpactAxis.Weapons => 21, ImpactAxis.Armor => 28, _ => 26 };
+                StringAssert.Contains(html, $"from 24 to {after} volleys");
+                StringAssert.Contains(html, "<td class=\"before\"");
+                StringAssert.Contains(html, "<td class=\"after\"");
+            }
+        });
+    }
+
+    [TestMethod]
+    public void MatchupsFilterTargetsAndFlagUncertainOrUnsupportedCases()
+    {
+        var marine = Zergling with { Commander = Commander.Terran, Name = "Marine",
+            Weapons = [Rifle, Rifle with { Targets = WeaponTarget.Air }] };
+        var nova = Zergling with { Commander = Commander.Nova, Name = "Nova" };
+        var row = ImpactMatchup.Create([marine], [nova]).Single();
+        Assert.AreEqual("Infantry weapons", row.Upgrade(ImpactAxis.Weapons));
+        Assert.IsNull(row.Assumption(default, ImpactAxis.Weapons));
+        Assert.IsNotNull(row.Assumption(default, ImpactAxis.Armor));
+        var tank = marine with
+        {
+            Name = "Siege Tank",
+            Weapons = [Rifle with { Name = "90mm Cannons" }, Rifle with { Name = "Crucio Shock Cannon" }]
+        };
+        CollectionAssert.AreEqual(new[] { "Tank mode", "Siege mode" },
+            ImpactMatchup.Create([tank], [nova]).Select(p => p.Form).ToArray());
+        var strike = marine with { Weapons = [Rifle with { Name = "Precision Strike" }] };
+        var unsupported = ImpactMatchup.Create([strike], [Zergling]).Single();
+        Assert.IsNull(unsupported.Calculator);
+        Assert.IsNotNull(unsupported.Unsupported);
+    }
+}
