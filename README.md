@@ -39,7 +39,19 @@ We really like people helping us with the project. Nevertheless, take your time 
 
 ## ChangeLog
 
-<details open="open"><summary>v3.2.0</summary>
+<details open="open"><summary>v3.3.0</summary>
+
+>- Added **TE → Upgrade Impact** on the website. Compare units to see when an upgrade changes the number of volleys needed for a kill and how much extra time a defender gains to fire back.
+>- **Builds** now ranks weapon, armor, and shield upgrades by their estimated impact. Select an opponent to see rankings for the whole matchup or for the average armies at a specific point in the game.
+>- You can now copy or share links to eligible uploaded replays from the website and MAUI. Existing replay links still work.
+>- The parser now reads recording length from replay headers when available. The server uses it to estimate game start times and help identify duplicate recordings.
+>- MAUI’s redesigned **Settings** page warns about unsaved changes. Use **Backfill replay metadata** to recover missing random seeds and recording lengths from your original files without uploading them.
+>- mydsstats now detects profiles separately for each region and skips players you previously removed.
+>- If a stats chart fails to load, the rest of the page stays available and you can reload to try again.
+
+</details>
+
+<details><summary>v3.2.0</summary>
 
 >- Added weapon stats, bonus damage, abilities, and upgrades for 48 Protoss, Terran, and Zerg units in Standard mode.
 >- Newly decoded replays now include the game's random seed when available. Uploading the same replay again can fill in a missing seed without changing the replay hash.
