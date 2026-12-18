@@ -37,7 +37,7 @@ public partial class BuildsService
         // Bump Rules when scoring, replay mappings or unit normalization change.
         var revision = PilotBalance.Hash(new
         {
-            Rules = 3, Units = units,
+            Rules = 4, Units = units,
             Research = units.GroupBy(u => u.Commander).Select(g => ImpactResearch.Available(g.ToList()))
         });
         if (balance?.Revision != revision)
@@ -136,7 +136,7 @@ public partial class BuildsService
         {
             Ready = g.All(d => d.Revision == balance.Revision), Updated = g.Max(d => d.RefreshedUtc),
             Days = g.Count()
-        }).FirstOrDefaultAsync(token);
+        }).SingleOrDefaultAsync(token);
         var key = $"general_{balance.Revision}_{builds.GetMemKey()}_{status?.Updated?.Ticks}_{status?.Ready}_{status?.Days}";
         return (await memoryCache.GetOrCreateAsync(key, async entry =>
         {

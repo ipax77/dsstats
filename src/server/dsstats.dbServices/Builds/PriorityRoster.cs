@@ -25,6 +25,8 @@ internal sealed class PriorityRoster
     public Commander Commander { get; }
     public IReadOnlyList<ImpactUnit> Units { get; }
     public UnitLines[] Lines { get; }
+    // Keep unit research in the recorded state, but only offer level upgrades in Builds.
+    public UpgradeOption[] LevelOptions { get; }
     public UpgradeOption[] Options { get; }
 
     public PriorityRoster(IReadOnlyList<ImpactUnit> units)
@@ -38,7 +40,8 @@ internal sealed class PriorityRoster
             return new UnitLines(weapons, armor, u.Shields > 0 && IsProtoss
                 ? Family("Shields", "ProtossShields") : -1);
         }).ToArray();
-        firstResearch = options.Count;
+        LevelOptions = [.. options];
+        firstResearch = LevelOptions.Length;
         offensive = Enumerable.Range(0, firstResearch).Select(i => Lines.Any(l => l.Weapons == i)).ToArray();
         research = ImpactResearch.Available(units);
         researchMasks = units.Select(unit => research.Select((item, i) =>
@@ -90,31 +93,15 @@ internal sealed class PriorityRoster
         return state;
     }
 
-    public bool CanBuy(int line, char[] state)
-    {
-        if (Options[line].ActiveAbility || state[line] == Unknown || state[line] - '0' >= Options[line].MaxLevel)
-            return false;
-        if (line < firstResearch || research[line - firstResearch].Requires is not { } id) return true;
-        int required = Array.FindIndex(research, r => r.Id == id);
-        return required >= 0 && state[firstResearch + required] == '1';
-    }
+    public bool IsWeapon(int line) => offensive[line];
 
-    public (bool Offense, bool Defense) Directions(int line)
-    {
-        // Research can change both weapon speed and health. A conventional level
-        // affects only one direction, so reuse the opposite baseline.
-        if (line >= firstResearch) return (true, true);
-        return (offensive[line], !offensive[line]);
-    }
-
-    public bool Affects(int line, ArmyUnit unit) => line < firstResearch
-            ? Lines[unit.Index].Weapons == line || Lines[unit.Index].Armor == line || Lines[unit.Index].Shields == line
-            : (researchMasks[unit.Index] & (1 << (line - firstResearch))) != 0;
+    public bool Affects(int line, ArmyUnit unit) =>
+        Lines[unit.Index].Weapons == line || Lines[unit.Index].Armor == line || Lines[unit.Index].Shields == line;
 
     public ImpactAxis? Axis(string name)
     {
-        int line = Array.FindIndex(Options, o => o.Name == name);
-        if (line < 0 || line >= firstResearch) return null;
+        int line = Array.FindIndex(LevelOptions, o => o.Name == name);
+        if (line < 0) return null;
         if (offensive[line]) return ImpactAxis.Weapons;
         return Lines.Any(l => l.Shields == line) ? ImpactAxis.Shields : ImpactAxis.Armor;
     }

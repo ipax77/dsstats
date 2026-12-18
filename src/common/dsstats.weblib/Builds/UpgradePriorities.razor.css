@@ -1,41 +1,30 @@
 .priorities { container-type: inline-size; }
-.heading, .settings label {
+.settings label {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: .5rem;
 }
-.heading { margin: 1rem 0 .4rem; }
 .rank { border-top: 1px solid var(--bs-border-color); }
 .rank summary { list-style: none; }
 .rank summary::-webkit-details-marker { display: none; }
 .rank summary:hover { background-color: var(--bs-tertiary-bg); }
-.score, .level {
+.score {
     display: grid;
-    grid-template-columns: minmax(0, 1.5fr) minmax(3rem, 1fr) 4.8rem;
+    grid-template-columns: minmax(0, 1fr) minmax(6rem, 34%) 4.8rem;
     align-items: center;
-    gap: .2rem .5rem;
+    gap: .5rem;
     padding: .6rem 0 .6rem 1rem;
     font-variant-numeric: tabular-nums;
 }
-.name { position: relative; font-weight: 600; }
-.metrics {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    gap: .15rem 1rem;
-    font-size: .8rem;
-}
-.metrics > span { white-space: nowrap; }
-.metrics b { font-weight: 500; color: var(--bs-body-color); }
+.heading { margin-top: .75rem; line-height: 1.2; }
+.score > :not(:first-child) { text-align: right; }
+.name { position: relative; font-weight: 600; overflow-wrap: anywhere; }
+.frequency { color: var(--bs-secondary-color); cursor: help; }
+.rank .frequency { font-size: .9rem; }
+.heading .frequency { text-decoration: underline dotted; text-underline-offset: .2em; }
 summary .name::before { content: '▸'; position: absolute; left: -1rem; }
 details[open] > summary .name::before { content: '▾'; }
-strong { text-align: right; }
-.track, .fill { display: block; height: .45rem; border-radius: .5rem; }
-.track { background-color: var(--bs-secondary-bg); }
-.level { padding: .35rem 0 .35rem 1.25rem; grid-template-columns: 1fr 4.8rem; }
-.level:last-child { padding-bottom: .75rem; }
-.no-pairs { grid-column: 1 / -1; color: var(--bs-secondary-color); font-size: .8rem; }
 .settings { margin: .7rem 0; }
 .settings summary { margin-bottom: .5rem; font-weight: 600; }
 .armies { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
@@ -44,11 +33,7 @@ strong { text-align: right; }
 @container (max-width: 34rem) {
     .armies { grid-template-columns: 1fr; }
 }
-@container (max-width: 26rem) {
-    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: .25rem; }
-    .metrics b { display: block; }
-}
-@container (max-width: 22rem) {
-    .score { grid-template-columns: minmax(0, 1fr) 4.6rem; }
-    .track { grid-row: 2; grid-column: 1 / -1; margin-block: .2rem; }
+@container (max-width: 23rem) {
+    .score { grid-template-columns: minmax(0, 1fr) 5.3rem 3.8rem; gap: .25rem; font-size: .86rem; }
+    .heading { font-size: .76rem; }
 }

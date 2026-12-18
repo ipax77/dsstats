@@ -23,13 +23,18 @@ public sealed record UpgradeVolleyChange(int AttackerId, string Attacker, string
     string TargetForm, bool HasShields, int WeaponId, string Weapon, bool Incoming, ImpactAxis? Axis,
     long Before, long After, int Changed, int Comparable, VolleyCondition[] Conditions);
 
+public sealed record UpgradeContribution(int AttackerId, string Attacker, int TargetId, string Target,
+    bool Incoming, double Points);
+
 public sealed record UpgradeGain(int Level, double Percent, int Samples, int Relevant, int Effective)
 {
+    public UpgradeContribution[] Contributions { get; init; } = [];
     public UpgradeVolleyChange[] Changes { get; init; } = [];
 }
 public sealed record UpgradeRanking(string Name, double Percent, int Samples, UpgradeGain[] Levels,
     int Relevant, int Effective)
 {
+    public UpgradeContribution[] Contributions { get; init; } = [];
     public UpgradeVolleyChange[] Changes { get; init; } = [];
 }
 

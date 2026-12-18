@@ -14,6 +14,7 @@ internal sealed class VolleyStatistics
     private sealed class Counts
     {
         public int Comparable;
+        public double Points;
         public Dictionary<Scenario, int> Changes { get; } = [];
     }
 
@@ -27,6 +28,7 @@ internal sealed class VolleyStatistics
         [property: JsonPropertyName("g")] string TargetForm,
         [property: JsonPropertyName("i")] bool Incoming,
         [property: JsonPropertyName("n")] int Comparable,
+        [property: JsonPropertyName("p")] double Points,
         [property: JsonPropertyName("c")] DailyChange[] Changes);
     public sealed record DailyChange(
         [property: JsonPropertyName("id")] int Weapon,
@@ -43,7 +45,7 @@ internal sealed class VolleyStatistics
     public DailyPair[] Daily
     {
         get => pairs.Select(p => new DailyPair(p.Key.Attacker.Index, p.Key.Attacker.Form,
-            p.Key.Target.Index, p.Key.Target.Form, p.Key.Incoming, p.Value.Comparable,
+            p.Key.Target.Index, p.Key.Target.Form, p.Key.Incoming, p.Value.Comparable, p.Value.Points,
             p.Value.Changes.Select(c => new DailyChange(c.Key.WeaponId, c.Key.Before, c.Key.After,
                 c.Key.Levels.Weapons, c.Key.Levels.Armor, c.Key.Levels.Shields,
                 c.Key.AttackerResearch, c.Key.TargetResearch, c.Value)).ToArray())).ToArray();
@@ -51,7 +53,7 @@ internal sealed class VolleyStatistics
         {
             foreach (var row in value)
             {
-                var counts = new Counts { Comparable = row.Comparable };
+                var counts = new Counts { Comparable = row.Comparable, Points = row.Points };
                 pairs.Add(new(new(row.Attacker, row.Form), new(row.Target, row.TargetForm), row.Incoming), counts);
                 foreach (var c in row.Changes)
                     counts.Changes.Add(new(c.Weapon, c.Before, c.After, new(c.Weapons, c.Armor, c.Shields),
@@ -60,10 +62,11 @@ internal sealed class VolleyStatistics
         }
     }
 
-    public void Add(Pair pair, int weight, Scenario? change)
+    public void Add(Pair pair, int weight, Scenario? change, double points)
     {
         if (!pairs.TryGetValue(pair, out var counts)) pairs[pair] = counts = new();
         counts.Comparable += weight;
+        counts.Points += points;
         if (change is { } key)
             counts.Changes[key] = counts.Changes.GetValueOrDefault(key) + weight;
     }
@@ -76,10 +79,32 @@ internal sealed class VolleyStatistics
             else
             {
                 target.Comparable += source.Comparable;
+                target.Points += source.Points;
                 foreach (var (key, weight) in source.Changes)
                     target.Changes[key] = target.Changes.GetValueOrDefault(key) + weight;
             }
         }
+    }
+
+    // Sum over forms and levels before ranking. A pair's contribution is a share
+    // of the upgrade mean, so use all eligible samples, including zero gains.
+    public static UpgradeContribution[] Contributions(IEnumerable<PriorityScores.Gain> gains, int samples,
+        PriorityRoster own, PriorityRoster enemy)
+    {
+        if (samples == 0) return [];
+        return gains.Where(g => g.Volleys != null).SelectMany(g => g.Volleys!.pairs)
+            .GroupBy(p => (Attacker: p.Key.Attacker.Index, Target: p.Key.Target.Index, p.Key.Incoming))
+            .Select(group =>
+            {
+                var (a, t, incoming) = group.Key;
+                var attacker = (incoming ? enemy : own).Units[a];
+                var target = (incoming ? own : enemy).Units[t];
+                return new UpgradeContribution(attacker.Id, attacker.Name, target.Id, target.Name,
+                    incoming, group.Sum(p => p.Value.Points) / samples);
+            })
+            .Where(p => Math.Abs(p.Points) > 1e-10)
+            .OrderByDescending(p => p.Points).ThenBy(p => p.Incoming)
+            .ThenBy(p => p.AttackerId).ThenBy(p => p.TargetId).ToArray();
     }
 
     public UpgradeVolleyChange[] Results(PriorityRoster own, PriorityRoster enemy, ImpactAxis? axis)

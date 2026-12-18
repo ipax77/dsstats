@@ -38,7 +38,7 @@
         {
             <details class="settings">
                 <summary>Upgrade settings @(own.Count + enemy.Count > 0 ? $"({own.Count + enemy.Count} changed)" : "")</summary>
-                <p class="small mb-2">Historical uses the levels recorded together in each replay. Enabled abilities assume continuous use.</p>
+                <p class="small mb-2">Historical uses the levels recorded together in each replay.</p>
                 <div class="armies">
                     @Settings($"You · {Request.Interest}", result.Own, own)
                     @Settings($"Opponent · {Request.Versus}", result.Enemy, enemy)
@@ -74,15 +74,17 @@
                     <li><b>Eligible</b> counts scored snapshots where the upgrade can still be researched.</li>
                     <li><b>Relevant</b> counts eligible snapshots with units that benefit from it.</li>
                     <li><b>Effective</b> counts relevant snapshots where at least one attacker needs a different number of volleys to kill a target.</li>
+                    <li><b>Breakpoint frequency</b> is Effective divided by Eligible. Hover over the percentage or a level for all three counts.</li>
+                    <li><b>Contribution</b> measures how much each pair adds to impact in percentage points (pp).
+                        It accounts for army size, target cost and attack speed. The four largest contributions appear first.</li>
                     <li>One volley is one attack, even if it fires several shots. Each pair counts once per snapshot.
                         Frequency uses only comparable snapshots with that pair. Overall uses all eligible snapshots for the upgrade step.</li>
                 </ul>
-                <p class="mb-2">Faster attacks can improve impact without changing volley counts.
-                    @if (distribution)
-                    {
-                        <span>Composition uses the same average armies for every upgrade scenario.</span>
-                    }
-                </p>
+                @if (distribution)
+                {
+                    <p class="mb-2">Composition uses average armies for impact and breakpoint frequency.
+                        Individual matchup frequencies use observed pairs. Effects without a comparable observed pair appear under other modeled effects.</p>
+                }
                 @if (result.Warnings.Length > 0)
                 {
                     <b>Model notes</b>
@@ -94,39 +96,36 @@
                     </ul>
                 }
             </details>
-            @if (result.Rankings.Length == 0)
+            @if (!result.Rankings.Any(row => row.Levels.Length > 0))
             {
                 <p class="my-2" role="status">@(result.Snapshots == 0 ? "No paired snapshots available." : "No upgrades available to rank for these armies and levels.")</p>
             }
             else
             {
-                <div class="heading small text-body-secondary"><span>Next upgrade</span><span>Estimated impact</span></div>
-                @foreach (var row in result.Rankings)
+                <div class="score heading small text-body-secondary">
+                    <span>Upgrade</span>
+                    <span class="frequency" title="@BreakpointDefinition">Breakpoint frequency</span>
+                    <span>Impact</span>
+                </div>
+                @foreach (var row in result.Rankings.Where(row => row.Levels.Length > 0))
                 {
-                    @if (row.Levels.Length == 0)
-                    {
-                        <div class="rank">
-                            @Rank(row)
-                            @Changes(row.Changes, row.Samples, row.Effective)
-                        </div>
-                    }
-                    else
-                    {
-                        <details class="rank" @key="row.Name">
-                            <summary>@Rank(row)</summary>
-                            @foreach (var step in row.Levels)
-                            {
-                                <div class="level small">
-                                    <span>@(step.Level - 1) → +@step.Level</span>
-                                    <strong>@(step.Samples == 0 ? "—" : Signed(step.Percent))</strong>
-                                    @Metrics(step.Samples, step.Relevant, step.Effective)
-                                    @Changes(step.Changes, step.Samples, step.Effective)
-                                </div>
-                            }
-                        </details>
-                    }
+                    var counts = VolleyChanges.Counts(row.Samples, row.Relevant, row.Effective);
+                    <details class="rank" @key="row.Name">
+                        <summary>
+                            <span class="score">
+                                <span class="name">@row.Name</span>
+                                <span class="frequency" title="@($"{counts}\n{BreakpointDefinition}")">
+                                    @VolleyChanges.Percent(row.Effective, row.Samples)
+                                    <span class="visually-hidden">@counts</span>
+                                </span>
+                                <strong>@VolleyChanges.Impact(row.Percent)</strong>
+                            </span>
+                        </summary>
+                        <VolleyChanges @key="row" Ranking="row" Modeled="distribution"
+                                       Own="Request.Interest" Enemy="Request.Versus" />
+                    </details>
                 }
-                <p class="small text-body-secondary mb-0 mt-2">Expand a family to see each level. A dash means no eligible samples.</p>
+                <p class="small text-body-secondary mb-0 mt-2">Expand an upgrade to see what contributes to its impact. A dash means no eligible samples.</p>
             }
         }
     </div>
@@ -139,6 +138,8 @@
     private CancellationTokenSource? active;
     private BuildsRequest? previous;
     private bool distribution, loading, failed;
+    private const string BreakpointDefinition =
+        "Percentage of eligible snapshots where the next upgrade changes the volleys needed to kill at least one target in either direction. Each snapshot counts once.";
     private string Snapshot => Request.Breakpoint switch
     {
         Breakpoint.Min5 => "5 min", Breakpoint.Min10 => "10 min", Breakpoint.Min15 => "15 min",
@@ -146,68 +147,22 @@
     };
     private string Button(bool mode) => mode == distribution ? "btn-primary" : "btn-outline-info";
     private string Pressed(bool mode) => mode == distribution ? "true" : "false";
-    private static string Signed(double gain) => gain is > 0 and < 0.1
-        ? "<0.1%" : gain.ToString("+0.0;-0.0;0.0") + "%";
-
-    private static RenderFragment Metrics(int eligible, int relevant, int effective) =>
-        @<span class="metrics text-body-secondary">
-            <span>Eligible <b>@eligible.ToString("N0")</b></span>
-            <span>Relevant <b>@relevant.ToString("N0")</b></span>
-            <span>Effective <b>@effective.ToString("N0")</b></span>
-        </span>;
-
-    private RenderFragment Changes(UpgradeVolleyChange[] changes, int samples, int effective) =>
-        @<text>
-            @if (changes.Length > 0)
-            {
-                <VolleyChanges @key="changes" Rows="changes" Eligible="samples" Modeled="distribution"
-                               Own="Request.Interest" Enemy="Request.Versus" />
-            }
-            else if (effective > 0 && distribution)
-            {
-                <span class="no-pairs">The average armies show a change, but no observed pair has a comparable change.</span>
-            }
-        </text>;
-
-    private RenderFragment Rank(UpgradeRanking row) => @<div class="score">
-        <span class="name">@row.Name</span>
-        <span class="track" aria-hidden="true">
-            <span class="fill @(row.Percent < 0 ? "bg-danger" : "bg-info")"
-                  style="width: @Width(row.Percent)%"></span>
-        </span>
-        <strong>@Signed(row.Percent)</strong>
-        @Metrics(row.Samples, row.Relevant, row.Effective)
-    </div>;
-
-    private string Width(double value)
-    {
-        double largest = result!.Rankings.Max(r => Math.Abs(r.Percent));
-        return (largest == 0 ? 0 : 100 * Math.Abs(value) / largest).ToString("F2", CultureInfo.InvariantCulture);
-    }
 
     private RenderFragment Settings(string team, UpgradeOption[] options, Dictionary<string, int> levels) =>
         @<fieldset>
             <legend class="fs-6 fw-bold">@team</legend>
-            @foreach (var option in options)
+            @foreach (var option in options.Where(o => o.MaxLevel > 1))
             {
                 <label class="small">
                     <span>@option.Name</span>
-                    @if (option.ActiveAbility)
-                    {
-                        <input type="checkbox" class="form-check-input" checked="@levels.ContainsKey(option.Name)"
-                               @onchange="e => Set(levels, option.Name, e.Value is true ? 1 : -1)" />
-                    }
-                    else
-                    {
-                        <select class="form-select form-select-sm" value="@levels.GetValueOrDefault(option.Name, -1)"
-                                @onchange="e => Set(levels, option.Name, Convert.ToInt32(e.Value))">
-                            <option value="-1">@(option.ManualOnly ? "Unknown" : "Historical")</option>
-                            @for (int i = 0; i <= option.MaxLevel; i++)
-                            {
-                                <option value="@i">@(option.MaxLevel == 1 ? (i == 0 ? "Off" : "On") : i == 0 ? "Base" : $"+{i}")</option>
-                            }
-                        </select>
-                    }
+                    <select class="form-select form-select-sm" value="@levels.GetValueOrDefault(option.Name, -1)"
+                            @onchange="e => Set(levels, option.Name, Convert.ToInt32(e.Value))">
+                        <option value="-1">@(option.ManualOnly ? "Unknown" : "Historical")</option>
+                        @for (int i = 0; i <= option.MaxLevel; i++)
+                        {
+                            <option value="@i">@(i == 0 ? "Base" : $"+{i}")</option>
+                        }
+                    </select>
                 </label>
             }
         </fieldset>;
