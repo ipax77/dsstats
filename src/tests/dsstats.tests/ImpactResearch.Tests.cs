@@ -47,6 +47,29 @@ public class ImpactResearchTests
     }
 
     [TestMethod]
+    public void ActiveStimpackChargesLifeOnceAndShortensBothWeaponIntervals()
+    {
+        var marine = Marine with { Weapons = [Rifle with { IntervalSeconds = 0.61m }] };
+        var marauder = Marine with { Name = "Marauder", Id = 2, Life = 125,
+            UpgradeNames = ["Stimpack"], Weapons = [Rifle with { IntervalSeconds = 1.07m }] };
+        var army = new ImpactArmy([marine, marauder], []);
+        var stim = army.Research.Single(x => x.ActiveAbility);
+        Assert.IsFalse(army.Enabled(stim));
+        army.Set(stim, true);
+        army.Set(stim, true);
+        Assert.AreEqual(45m, army.Units[0].Life);
+        Assert.AreEqual(105m, army.Units[1].Life);
+        Assert.AreEqual(0.61m / 1.5m, army.Units[0].Weapons.Single().IntervalSeconds);
+        Assert.AreEqual(1.07m / 1.5m, army.Units[1].Weapons.Single().IntervalSeconds);
+        Assert.AreEqual(6, Attack(army.Units[0], Marine).Damage);
+        army.Set(army.Research.Single(x => x.Name == "Combat Shield"), false);
+        Assert.AreEqual(35m, army.Units[0].Life);
+        army.Reset();
+        Assert.AreEqual(55m, army.Units[0].Life);
+        Assert.AreEqual(0.61m, army.Units[0].Weapons.Single().IntervalSeconds);
+    }
+
+    [TestMethod]
     public void OnePurchaseUsesDifferentBonusesAndPreservesExistingTotals()
     {
         var car = Marine with

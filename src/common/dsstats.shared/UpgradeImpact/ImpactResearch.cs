@@ -5,7 +5,7 @@ namespace dsstats.shared.UpgradeImpact;
 
 // A purchase can affect several units. Only its stable Id is saved with the player's army.
 public sealed record ImpactResearch(string Id, string Name, string Description, bool DefaultEnabled,
-    ImpactEffect[] Effects, string? Requires = null)
+    ImpactEffect[] Effects, string? Requires = null, bool ActiveAbility = false)
 {
     private static readonly Dictionary<Commander, ImpactResearch[]> Catalog = Load();
 
@@ -24,7 +24,7 @@ public sealed record ImpactResearch(string Id, string Name, string Description, 
         if (roster.Count == 0 || !Catalog.TryGetValue(roster[0].Commander, out var research)) return [];
         var names = roster.SelectMany(u => u.UpgradeNames).ToHashSet(StringComparer.Ordinal);
         return research.Where(r => names.Contains(r.Name) && r.Effects.All(e => roster.Any(e.Matches)))
-            .OrderBy(r => r.Name, StringComparer.Ordinal).ToArray();
+            .OrderBy(r => r.ActiveAbility).ThenBy(r => r.Name, StringComparer.Ordinal).ToArray();
     }
 }
 
@@ -37,6 +37,7 @@ public sealed record ImpactEffect(string Unit)
     public int ArmorBelowHalf { get; init; }
     public int DamageCap { get; init; }
     public int DamageReductionPercent { get; init; }
+    public int AttackSpeedPercent { get; init; }
     public string? Weapon { get; init; }
     public DsUnitType Against { get; init; }
     public int Damage { get; init; }
@@ -132,6 +133,14 @@ public sealed class ImpactArmy
                     DamageCap = unit.DamageCap + effect.DamageCap,
                     DamageReductionPercent = unit.DamageReductionPercent + effect.DamageReductionPercent
                 };
+                if (effect.AttackSpeedPercent > 0)
+                    unit = unit with
+                    {
+                        Weapons = unit.Weapons.Select(w => w with
+                        {
+                            IntervalSeconds = w.IntervalSeconds * 100 / (100 + effect.AttackSpeedPercent)
+                        }).ToList()
+                    };
                 if (effect.Weapon != null)
                     unit = unit with
                     {

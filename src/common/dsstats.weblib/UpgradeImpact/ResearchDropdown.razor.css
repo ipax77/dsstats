@@ -34,6 +34,7 @@ label:has(:disabled) { opacity: .65; cursor: default; }
 label:hover, label:focus-within { background: #203450; }
 input { flex: none; width: 1.05rem; height: 1.05rem; margin-top: .13rem; accent-color: var(--primary); }
 small { display: block; margin-top: .1rem; }
+.abilities { border-top: 1px solid var(--edge); padding: .5rem .6rem 0; color: var(--blue); font-size: .79rem; }
 @media (max-width: 575px) {
     button { padding: .4rem; font-size: .8rem; }
     button span { font-size: .74rem; }

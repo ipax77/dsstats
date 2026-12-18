@@ -18,10 +18,16 @@ public partial class BuildsService
                     .Select(w => new ImpactWeapon(w.DsWeaponId, w.Name, w.Attacks, w.CanTarget,
                         w.Damage, w.DamagePerUpgrade,
                         w.BonusDamages.Select(b => new ImpactBonus(b.UnitType, b.Damage, b.PerUpgrade))
-                            .ToList())).ToList())
+                            .ToList())
+                    {
+                        IntervalSeconds = ToIntervalSeconds(w.AttackSpeed)
+                    }).ToList())
             {
                 UpgradeNames = u.Upgrades.Select(upgrade => upgrade.Upgrade).ToList()
             })
             .ToListAsync(token);
     }
+
+    // Convert the stored single in .NET so providers don't widen it to a double before casting.
+    private static decimal ToIntervalSeconds(float seconds) => (decimal)seconds;
 }

@@ -130,6 +130,55 @@ public sealed class UpgradeImpactCalculatorTests
     }
 
     [TestMethod]
+    public async Task CombatImpactMatchesMarineAndHydraliskTimingsFromEitherPerspective()
+    {
+        var marine = Zergling with { Id = 2, Commander = Commander.Terran, Name = "Marine", Life = 55,
+            Weapons = [Rifle with { IntervalSeconds = 0.61m }] };
+        var hydra = Zergling with { Name = "Hydralisk", Life = 90,
+            Weapons = [Rifle with { Id = 3, Damage = 12, IntervalSeconds = 0.59m }] };
+        var incoming = ImpactMatchup.Create([marine], [hydra]).Single();
+        var outgoing = ImpactMatchup.Create([hydra], [marine]).Single();
+        var result = CombatImpact.Compare(incoming, outgoing, ImpactAxis.Armor, default, default);
+        Assert.AreEqual(15L, result.Before);
+        Assert.AreEqual(18L, result.After);
+        Assert.AreEqual(8.54m, result.SecondsBefore);
+        Assert.AreEqual(10.37m, result.SecondsAfter);
+        Assert.AreEqual(1.83m, result.ExtraSurvival);
+        Assert.AreEqual(3.10m, decimal.Round(result.ExtraAttacks!.Value, 2));
+        Assert.AreEqual(37.2m, decimal.Round(result.ExtraDamage!.Value, 1));
+        foreach (var html in new[] { await RenderComparison(incoming, ImpactAxis.Armor),
+                                     await RenderComparison(outgoing, ImpactAxis.Weapons) })
+        {
+            StringAssert.Contains(html, ">Combat Impact</summary>");
+            StringAssert.Contains(html, "15 → 18");
+            StringAssert.Contains(html, $"+{1.83m:0.00} s");
+            StringAssert.Contains(html, $"+{3.1m:0.00}");
+            StringAssert.Contains(html, $"+{37.2m:0.0}");
+        }
+    }
+
+    [TestMethod]
+    public void CombatImpactAccountsForMultiHitAttacksShieldsAndMissingIntervals()
+    {
+        var enemy = Zergling with { Weapons = [Rifle with { IntervalSeconds = 1 }], Armor = 1 };
+        var own = Zealot with { Weapons = [Rifle with { IntervalSeconds = 0.5m, Hits = 2 }] };
+        var incoming = ImpactMatchup.Create([enemy], [own]).Single();
+        var outgoing = ImpactMatchup.Create([own], [enemy]).Single();
+        var result = CombatImpact.Compare(incoming, outgoing, ImpactAxis.Shields, default, new(2, 1, 0));
+        // Two hits of 6 per volley, two volleys per second.
+        Assert.IsTrue(result.ExtraSurvival > 0);
+        Assert.AreEqual(result.ExtraSurvival * 2, result.ExtraAttacks);
+        Assert.AreEqual(result.ExtraSurvival * 24, result.ExtraDamage);
+        var oneWay = CombatImpact.Compare(incoming, null, ImpactAxis.Shields, default, default);
+        Assert.AreEqual(result.ExtraSurvival, oneWay.ExtraSurvival);
+        Assert.IsNull(oneWay.ExtraAttacks);
+        Assert.IsNull(oneWay.ExtraDamage);
+        var unknown = CombatImpact.Compare(incoming with { Weapon = Rifle }, outgoing, ImpactAxis.Shields, default, default);
+        Assert.IsNull(unknown.ExtraSurvival);
+        Assert.IsNull(unknown.ExtraDamage);
+    }
+
+    [TestMethod]
     public async Task ComparisonRetainsSupportedDirectionWhenOpponentCannotFireBack()
     {
         var marine = Zergling with { Id = 2, Commander = Commander.Terran, Name = "Marine", Weapons = [Rifle] };

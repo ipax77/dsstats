@@ -1,5 +1,27 @@
 {
+  "Protoss": [
+    {
+      "Id": "glaives",
+      "Name": "Resonating Glaives",
+      "Description": "Adept · +45% attack speed",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Adept", "AttackSpeedPercent": 45 }
+      ]
+    }
+  ],
   "Terran": [
+    {
+      "Id": "stim",
+      "Name": "Stimpack",
+      "Description": "+50% attack speed · Marine −10 life, Marauder −20 life",
+      "DefaultEnabled": false,
+      "ActiveAbility": true,
+      "Effects": [
+        { "Unit": "Marine", "BaseLife": 45, "Life": -10, "AttackSpeedPercent": 50 },
+        { "Unit": "Marauder", "BaseLife": 125, "Life": -20, "AttackSpeedPercent": 50 }
+      ]
+    },
     {
       "Id": "combat-shield",
       "Name": "Combat Shield",
@@ -185,6 +207,25 @@
   ],
   "Kerrigan": [
     {
+      "Id": "adrenal",
+      "Name": "Adrenal Glands",
+      "Description": "Raptorling · +40% attack speed",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Raptorling", "AttackSpeedPercent": 40 }
+      ]
+    },
+    {
+      "Id": "frenzy",
+      "Name": "Frenzy",
+      "Description": "Hydralisk · +50% attack speed",
+      "DefaultEnabled": false,
+      "ActiveAbility": true,
+      "Effects": [
+        { "Unit": "Hydralisk", "AttackSpeedPercent": 50 }
+      ]
+    },
+    {
       "Id": "hardened",
       "Name": "Hardened Carapace",
       "Description": "Raptorling · +10 life",
@@ -254,6 +295,16 @@
   ],
   "Nova": [
     {
+      "Id": "super-stim",
+      "Name": "Super Stimpack",
+      "Description": "Elite Marine · +50% attack speed, healing excluded",
+      "DefaultEnabled": false,
+      "ActiveAbility": true,
+      "Effects": [
+        { "Unit": "Elite Marine", "AttackSpeedPercent": 50 }
+      ]
+    },
+    {
       "Id": "infernal",
       "Name": "Infernal Pre-Igniter",
       "Description": "Hellbat Ranger · +15 damage vs Light",
@@ -293,6 +344,16 @@
     }
   ],
   "Stetmann": [
+    {
+      "Id": "adrenal",
+      "Name": "Synthetic Adrenal Pumps",
+      "Description": "Mecha Zergling · +100% attack speed while powered",
+      "DefaultEnabled": false,
+      "ActiveAbility": true,
+      "Effects": [
+        { "Unit": "Mecha Zergling", "AttackSpeedPercent": 100 }
+      ]
+    },
     {
       "Id": "chitanium",
       "Name": "Chitanium Plating",
@@ -402,6 +463,16 @@
   ],
   "Tychus": [
     {
+      "Id": "stim",
+      "Name": "Secret Stash Stimpack",
+      "Description": "Rattlesnake · +50% attack speed, healing excluded",
+      "DefaultEnabled": false,
+      "ActiveAbility": true,
+      "Effects": [
+        { "Unit": "Kev \"Rattlesnake\" West", "AttackSpeedPercent": 50 }
+      ]
+    },
+    {
       "Id": "frame",
       "Name": "Umojan Turret Frame",
       "Description": "Warhound Turret · +112.5 life, +14 damage",
@@ -430,6 +501,15 @@
     }
   ],
   "Zagara": [
+    {
+      "Id": "adrenal",
+      "Name": "Adrenal Glands",
+      "Description": "Swarmling · +40% attack speed",
+      "DefaultEnabled": false,
+      "Effects": [
+        { "Unit": "Swarmling", "AttackSpeedPercent": 40 }
+      ]
+    },
     {
       "Id": "hardened",
       "Name": "Hardened Carapace",

@@ -127,25 +127,42 @@ public sealed record UpgradeImpactCalculator(int Damage, int Scaling, int Hits, 
         while (life > 0)
         {
             hits++;
-            if (ExtraHit > 0) Hit(ExtraHit, ExtraIgnoresArmor, 0);
-            if (life > 0) Hit(damage, IgnoresArmor, ShieldBonus);
+            ApplyHit(ref life, ref shields, damage, armor, shieldArmor);
         }
         return RoundUp(hits, Hits);
+    }
 
-        void Hit(decimal amount, bool bypassArmor, int shieldBonus)
+    // Measure one full volley against starting defenses, including any overkill.
+    public decimal PotentialDamage(ImpactLevels levels)
+    {
+        decimal life = Life, shields = Shields;
+        long damage = Damage + (long)Scaling * levels.Weapons;
+        for (int i = 0; i < Hits; i++)
+            ApplyHit(ref life, ref shields, damage, Armor + (long)levels.Armor, ShieldArmor + levels.Shields);
+        return Life - life + Shields - shields;
+    }
+
+    private void ApplyHit(ref decimal life, ref decimal shields, long damage, long armor, int shieldArmor)
+    {
+        if (ExtraHit > 0)
+            Deal(ref life, ref shields, ExtraHit, ExtraIgnoresArmor, 0, armor, shieldArmor);
+        Deal(ref life, ref shields, damage, IgnoresArmor, ShieldBonus, armor, shieldArmor);
+    }
+
+    private void Deal(ref decimal life, ref decimal shields, decimal amount, bool bypassArmor,
+        int shieldBonus, long armor, int shieldArmor)
+    {
+        if (shields > 0)
         {
-            if (shields > 0)
-            {
-                var dealt = Math.Max(0.5m, amount + shieldBonus - (bypassArmor ? 0 : shieldArmor));
-                amount = dealt - shields;
-                shields = Math.Max(0, shields - dealt);
-                if (amount <= 0) return;
-                amount -= shieldBonus;
-            }
-            if (!bypassArmor) amount -= armor + (life * 2 < Life ? ArmorBelowHalf : 0);
-            amount = Math.Max(0.5m, amount) * (100 - DamageReductionPercent) / 100;
-            life -= DamageCap > 0 ? Math.Min(amount, DamageCap) : amount;
+            var dealt = Math.Max(0.5m, amount + shieldBonus - (bypassArmor ? 0 : shieldArmor));
+            amount = dealt - shields;
+            shields = Math.Max(0, shields - dealt);
+            if (amount <= 0) return;
+            amount -= shieldBonus;
         }
+        if (!bypassArmor) amount -= armor + (life * 2 < Life ? ArmorBelowHalf : 0);
+        amount = Math.Max(0.5m, amount) * (100 - DamageReductionPercent) / 100;
+        life -= DamageCap > 0 ? Math.Min(amount, DamageCap) : amount;
     }
 
     private static long RoundUp(long value, long divisor) => 1 + (value - 1) / divisor;

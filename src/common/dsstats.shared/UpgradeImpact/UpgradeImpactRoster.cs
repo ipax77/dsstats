@@ -19,6 +19,8 @@ public sealed record ImpactUnit(int Id, Commander Commander, string Name, decima
 public sealed record ImpactWeapon(int Id, string Name, int Hits, WeaponTarget Targets,
     int Damage, int Scaling, List<ImpactBonus> Bonuses)
 {
+    // DsWeapon.AttackSpeed stores seconds per volley. Zero means timing is unavailable.
+    public decimal IntervalSeconds { get; init; }
     public ImpactEffect[] Research { get; init; } = [];
 }
 

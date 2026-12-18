@@ -4,17 +4,27 @@ The two dropdowns represent separate armies. A purchase applies to all of its li
 
 The [rules](../common/dsstats.shared/UpgradeImpact/research-v1.json) apply to the existing full-health, single-target volley model. The [roster query](../server/dsstats.dbServices/Builds/BuildsService.UpgradeImpact.cs) supplies the linked upgrade names. A purchase appears once when its commander has the link and all affected units, weapons and specified base values match. The base checks help avoid counting a bonus twice. Each change starts from the original roster.
 
+## Combat Impact
+
+The expandable section compares adjacent armor or shield levels. It uses the two selected weapons and the opponent levels from the comparison. The return weapon has its own level selector. Weapon intervals come from `DsWeapon.AttackSpeed`, in seconds per volley at Faster speed.
+
+The first hit lands at zero. Time to kill equals the number of intervals between hits multiplied by the incoming interval. Divide extra survival by the return interval to estimate extra attacks, keeping fractional attacks until display. Potential damage multiplies that estimate by the damage of one complete volley against the enemy’s starting defenses. It includes all hits and can exceed the enemy's remaining life. The estimate assumes continuous fire with a target available.
+
+For example, against a Marine firing every 0.61 seconds, a Hydralisk with armor +1 takes 18 volleys instead of 15. The extra 1.83 seconds allow an estimated 3.10 attacks at 0.59 seconds per attack, worth 37.2 damage against a Marine with base armor.
+
+Active abilities start disabled. Enabling one models a single activation with the speed effect maintained for the comparison. Stimpack spends 10 Marine life or 20 Marauder life once and divides the firing interval by 1.5. Healing, expiration and resource drain are excluded. Rate changes alone leave the volley counts unchanged. Missing timing or a missing counterattack leaves the corresponding estimate blank.
+
 ## Coverage review
 
 Reviewed the local development database and Direct Strike package `2cf9848cb9d2d99f6429b759a5449052705769555927fda7c78bd35b7c58ad03` on 18 December 2026. This is the October package identified in the [breakpoint review](upgrade-breakpoints-review.md). The check used UnitData, UpgradeData, WeaponData, EffectData, BehaviorData and AbilData. The package contains overrides and inherits other game data. Standard upgrades also use [StandardUnitDetails](../server/dsstats.migrations.mysql/Migrations/20261211000000_StandardUnitDetails.Data.cs). No live combat trial was performed.
 
-Of 596 database upgrade rows, 320 had unit links. All 276 unlinked rows duplicated a linked commander, name and description. The 21 selectable rosters produced 46 purchase rules. Linked rows count unit associations, so the two Terran Infernal Pre-Igniter rows produce one toggle.
+Of 596 database upgrade rows, 320 had unit links. All 276 unlinked rows duplicated a linked commander, name and description. The 21 selectable rosters produced 54 toggles including active abilities. Linked rows count unit associations, so the two Terran Infernal Pre-Igniter rows produce one toggle.
 
 | Roster | Linked rows | Toggles | Coverage and exceptions |
 | --- | ---: | ---: | --- |
-| Protoss | 9 | 0 | Speed, range, movement and ability unlocks do not change direct volley counts. |
-| Terran | 20 | 2 | Combat Shield and Infernal Pre-Igniter. Lock On is a separate ability. |
-| Zerg | 15 | 1 | Chitinous Plating. Adrenal Glands changes attack speed. |
+| Protoss | 9 | 1 | Resonating Glaives increases Adept attack speed by 45%. |
+| Terran | 20 | 3 | Combat Shield, Infernal Pre-Igniter and active Stimpack. Lock On is a separate ability. |
+| Zerg | 15 | 1 | Chitinous Plating. The standard Adrenal Glands description lacks a verified rate. |
 | Abathur | 14 | 4 | Roach armor and Light damage, Locust air targeting and Mutalisk Armored damage. Bounces are secondary hits. |
 | Alarak | 16 | 4 | Supplicant shields and shield armor, Vanguard mortars and Wrathwalker air targeting. Sacrifice stacks require combat history. |
 | Artanis | 14 | 1 | Dragoon life. Recharge and temporary barriers are excluded. |
@@ -22,16 +32,16 @@ Of 596 database upgrade rows, 320 had unit links. All 276 unlinked rows duplicat
 | Fenix | 18 | 1 | Purifier Armaments affects all three suits. Champion abilities and summoned attacks depend on other units or casts. |
 | Horner | 16 | 1 | Overcharged Reactor exposes Mini Yamato as a separate weapon. Analyze Weakness requires a lock. |
 | Karax | 11 | 1 | Fire Beam adds 5 to the direct hit in UpgradeData. Ground burn is excluded. |
-| Kerrigan | 18 | 5 | Four life upgrades and Torrasque armor. Shredding Claws requires a timed debuff. |
+| Kerrigan | 18 | 7 | Four life upgrades, Torrasque armor, Adrenal Glands and active Frenzy. Shredding Claws requires a timed debuff. |
 | Mengsk | 14 | 2 | Neosteel affects three structures. Scatter Veil grants 100 shields. Nearby armor auras are excluded. |
-| Nova | 16 | 1 | Hellbat Ranger only. Magrail Munitions has its own cooldown. |
+| Nova | 16 | 2 | Hellbat Ranger damage and active Super Stimpack. Magrail Munitions has its own cooldown. |
 | Raynor | 13 | 3 | Combat Shield, Firebat life and armor, and siege armor. Advanced Siege Tech assumes a sieged target and restricts the tank to its siege weapon. |
-| Stetmann | 20 | 2 | Chitanium Plating and base Erudition Missiles. Egonergy expenditure needs a resource model. |
+| Stetmann | 20 | 3 | Chitanium Plating, base Erudition Missiles and powered Synthetic Adrenal Pumps. Egonergy expenditure needs a resource model. |
 | Stukov | 13 | 4 | Bunker armor, Banshee life, Acidic Enzymes and Viral Contamination. Delayed plague damage is excluded. |
 | Swann | 14 | 5 | Two Hellbat upgrades, both drill levels and Maelstrom Rounds. The roster has no separate Hellion. |
-| Tychus | 36 | 3 | Turret Frame, Cannonball damage and Blaze damage cap. Proximity, repeated attacks and other temporary effects are excluded. |
+| Tychus | 36 | 4 | Turret Frame, Cannonball damage, Blaze damage cap and active Secret Stash Stimpack. Proximity and stacking attack boosts are excluded. |
 | Vorazun | 13 | 0 | The available shield effects are temporary or require activating an ability. |
-| Zagara | 13 | 3 | Swarmling life, Splitterling primary damage and Zagara life. Spawned units and splash are excluded. |
+| Zagara | 13 | 4 | Swarmling life and Adrenal Glands, Splitterling primary damage and Zagara life. Spawned units and splash are excluded. |
 | Zeratul | 0 | 0 | No purchase links in this snapshot. Artifact tiers need a verified mapping before inclusion. |
 
 ## Evidence and limits

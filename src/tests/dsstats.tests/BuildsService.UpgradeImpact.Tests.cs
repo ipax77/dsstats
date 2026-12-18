@@ -19,7 +19,7 @@ public sealed partial class BuildsServiceTests
                 Life = 70, Shields = 70, Armor = 1, ShieldArmor = 2,
                 Weapons = [new DsWeapon
                 {
-                    Name = "Glaive Cannon", Damage = 10, Attacks = 1, DamagePerUpgrade = 1,
+                    Name = "Glaive Cannon", Damage = 10, Attacks = 1, DamagePerUpgrade = 1, AttackSpeed = 1.61f,
                     CanTarget = WeaponTarget.Ground,
                     BonusDamages = [new BonusDamage { UnitType = DsUnitType.Light, Damage = 22, PerUpgrade = 2 }]
                 }]
@@ -36,6 +36,7 @@ public sealed partial class BuildsServiceTests
         var adept = units.Single(u => u.Name == "Adept");
         Assert.AreEqual(2, adept.ShieldArmor);
         Assert.AreEqual(70, adept.Shields);
+        Assert.AreEqual(1.61m, adept.Weapons.Single().IntervalSeconds);
         Assert.AreEqual(new ImpactBonus(DsUnitType.Light, 22, 2), adept.Weapons.Single().Bonuses.Single());
         Assert.IsEmpty(units.Single(u => u.Name == "Zergling").Weapons);
         var terran = await service.GetUpgradeImpactRosters(new(Commander.Terran, Commander.Terran));
