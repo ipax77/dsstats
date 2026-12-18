@@ -14,19 +14,27 @@
         <h3 class="h5">Database maintenance</h3>
         <h4 class="h6">Backfill replay metadata</h4>
         <p>Recover missing random seeds and recording lengths from your original replay files.
-            This can improve duplicate detection and enable sharing for older games. Your replay files stay on this device.</p>
+            Your replay files stay on this device.</p>
+        @if (!SyncEnabled)
+        {
+            <p>Backfill only updates your local library. It won’t create new share links for games you already uploaded.</p>
+        }
         <button type="button" class="btn btn-outline-light" disabled="@busy" @onclick="Check">Check eligibility</button>
         @if (inventory != null)
         {
             <p class="mt-2">@inventory.Eligible.Length eligible, @inventory.Uploaded already uploaded.
-                @inventory.Pending.Length waiting to sync.</p>
+                @if (SyncEnabled)
+                {
+                    <span>@inventory.Pending.Length waiting to sync.</span>
+                }
+            </p>
             @foreach (var root in inventory.Roots)
             {
                 <button type="button" class="btn btn-link" disabled="@busy" @onclick="() => Database.SelectMetadataFolder(root)">
                     Reselect folder @root
                 </button>
             }
-            @if (Settings.GetValue<bool>("ReplaySharing:MetadataSync"))
+            @if (SyncEnabled)
             {
                 <label class="d-block mb-2">
                     <input type="checkbox" @bind="send" disabled="@(!Config.UploadCredential || busy)" />
@@ -55,7 +63,11 @@
             </div>
             <div role="status">
                 <strong>@message</strong>
-                <div>Scanned @progress.Scanned, enriched locally @progress.Enriched, synced @progress.Synced,
+                <div>Scanned @progress.Scanned, enriched locally @progress.Enriched,
+                    @if (SyncEnabled)
+                    {
+                        <span>synced @progress.Synced,</span>
+                    }
                     unchanged @progress.Unchanged, skipped @progress.Skipped, conflicting @progress.Conflicts, failed @progress.Failed.</div>
             </div>
         }
@@ -68,7 +80,8 @@
     private MetadataProgress progress = new();
     private bool send, busy, paused, pause, cancel, disposed;
     private string? message;
-    private bool CanSend => send && Config.UploadCredential && Settings.GetValue<bool>("ReplaySharing:MetadataSync");
+    private bool SyncEnabled => Settings.GetValue<bool>("ReplaySharing:MetadataSync");
+    private bool CanSend => send && Config.UploadCredential && SyncEnabled;
     private bool Stop => pause || cancel || disposed;
 
     private async Task Check()
