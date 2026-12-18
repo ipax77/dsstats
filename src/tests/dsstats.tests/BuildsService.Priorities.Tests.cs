@@ -1,6 +1,8 @@
 using dsstats.api.Controllers;
+using dsstats.api.Services;
 using dsstats.db;
 using dsstats.db.UnitModels;
+using dsstats.dbServices;
 using dsstats.dbServices.Builds;
 using dsstats.shared;
 using dsstats.shared.Interfaces;
@@ -12,8 +14,10 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -408,6 +412,39 @@ public sealed partial class BuildsServiceTests
         Assert.AreNotSame(direct, published);
         Assert.AreEqual(direct.Snapshots, published.Snapshots);
         Assert.AreSame(published, await f.Service.GetUpgradePriorities(request));
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task DailyUpgradeRefreshRequiresSuccessfulRatingPublication(bool success)
+    {
+        await using var f = await TestFixture.CreateAsync();
+        await SeedPriorityMatch(f, 1, DateTime.UtcNow.Date.AddDays(-1));
+        await using var services = new ServiceCollection()
+            .AddScoped(_ => f.Service)
+            .BuildServiceProvider(validateScopes: true);
+        var scopes = services.GetRequiredService<IServiceScopeFactory>();
+        var publication = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ratings = new Mock<IRatingService>();
+        ratings.Setup(r => r.CreateRatings()).Returns(publication.Task);
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            { ["SC2Arcade:CrawlEnabled"] = "false" }).Build();
+        var arcade = new ArcadeJobService(scopes, Mock.Of<IImportService>(), ratings.Object,
+            NullLogger<ArcadeJobService>.Instance, config);
+        var scheduler = new TimedHostedService(arcade, scopes, ratings.Object, null!, null!, null!, null!,
+            NullLogger<TimedHostedService>.Instance);
+
+        var daily = scheduler.RunDailyRatingsAsync(default);
+        ratings.Verify(r => r.CreateRatings(), Times.Once);
+        Assert.IsFalse(daily.IsCompleted);
+        Assert.IsFalse(await f.Context.UpgradeImpactDays.AnyAsync());
+
+        if (success) publication.SetResult();
+        else publication.SetException(new InvalidOperationException("Rating publication failed."));
+        await daily;
+        await scheduler.UpgradeRefresh;
+        Assert.AreEqual(success, await f.Context.UpgradeImpactDays.AnyAsync(d => d.RefreshedUtc != null));
     }
 
     [TestMethod]

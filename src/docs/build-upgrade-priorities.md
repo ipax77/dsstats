@@ -53,10 +53,12 @@ The [scorer](../server/dsstats.dbServices/Builds/PriorityScoring.cs) uses curren
 
 ## Refresh and deployment
 
-Apply the provider's `UpgradeImpactDaily` EF migration before deploying the API. It creates `UpgradeImpactDays` and `UpgradeImpactTotals`. The production worker runs independently at 03:30 UTC. It aggregates by UTC game day, matchup and rating type, storing sums and sample counts so period averages remain weighted. Checkpoints use non-leaver rating counts and the sum of their IDs. New or late ratings trigger a rebuild of the affected game day. Each day is saved atomically, newest first.
+Apply the provider's `UpgradeImpactDaily` EF migration before deploying the API. It creates `UpgradeImpactDays` and `UpgradeImpactTotals`. In production, [TimedHostedService](../server/dsstats.api/Services/TimedHostedService.cs) starts the refresh after the 03:30 UTC arcade job successfully publishes ratings. It skips the refresh if the job fails, is skipped, or a previous refresh is still running. A long backfill can continue alongside hourly work.
+
+The refresh aggregates by UTC game day, matchup and rating type, storing sums and sample counts so period averages remain weighted. Checkpoints use non-leaver rating counts and the sum of their IDs. New or late ratings trigger a rebuild of the affected game day. Each day is saved atomically, newest first.
 
 Scoring revision 4 adds summed pair contributions alongside counts and grouped conditions in the existing `Scores` JSON. Rebuild historical days through the normal refresh. Include days with zero changes when merging comparable counts. Calculate percentages and mean contributions after merging. Roster indices and research masks are valid only within one balance revision.
 
 The API caches efficiency tables by balance revision and paired distribution samples for three hours. It checks roster data every 15 minutes and at daily refresh. Changes to unit data or available research invalidate the revision. Bump `Rules` in [GetBalance](../server/dsstats.dbServices/Builds/BuildsService.Priorities.cs) after changes to mappings or calculation logic. An in-place replay correction that leaves the rating signature unchanged requires invalidating the affected day's revision.
 
-Before the first refresh, during a balance rebuild or in development without the worker, the API can compute General directly for the requested matchup. It caches that fallback for 15 minutes. An initial request over a long history can therefore cost more than a request against published totals.
+Before the first refresh, during a balance rebuild or in development without the scheduled refresh, the API can compute General directly for the requested matchup. It caches that fallback for 15 minutes. An initial request over a long history can therefore cost more than a request against published totals.

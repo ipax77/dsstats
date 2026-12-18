@@ -151,7 +151,6 @@ builder.Services.AddOptions<ReplayUserRatingOptions>()
 if (builder.Environment.IsProduction())
 {
     builder.Services.AddHostedService<TimedHostedService>();
-    builder.Services.AddHostedService<UpgradePriorityWorker>();
 }
 
 builder.Services.AddSignalR();
