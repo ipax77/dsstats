@@ -200,7 +200,10 @@
     protected override void OnParametersSet()
     {
         int? weaponId = Reverse?.Weapon.Id;
-        var attacks = ImpactMatchup.Create([Pair.Target], [Pair.Attacker]).ToArray();
+        var target = Pair.Attacker;
+        if (target.VikingMovement(Pair.Form) is { } movement)
+            target = target with { Movement = movement };
+        var attacks = ImpactMatchup.Create([Pair.Target], [target]).ToArray();
         reverse = attacks.Where(a => a.Calculator != null).ToArray();
         selected = Math.Max(0, Array.FindIndex(reverse, a => a.Weapon.Id == weaponId));
         missing = attacks.FirstOrDefault()?.Unsupported ??

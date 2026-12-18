@@ -352,6 +352,32 @@ public sealed partial class BuildsServiceTests
     }
 
     [TestMethod]
+    public async Task ReplayPreviewRequiresTheSelectedPlayersSpawnAndKeepsTheirSlot()
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+        await fixture.SeedReplayPlayerAsync(1, 1001, Commander.Abathur, Commander.Alarak,
+            leaverType: LeaverType.OneLeaver);
+        fixture.Context.ReplayPlayers.Local.Single().Duration = 350;
+        var teammate = AddPosition(fixture, 1, 2, Commander.Abathur, "Roach");
+        teammate.OppRace = Commander.Alarak;
+        teammate.Spawns.Add(new() { Breakpoint = Breakpoint.Min10 });
+        await fixture.Context.SaveChangesAsync();
+
+        var request = CreateRequest(Breakpoint.Min10);
+        request.WithSpawnInfo = true;
+        request.WithLeavers = true;
+        request.Players = [CreatePlayerDto(1001)];
+        var missing = await fixture.Service.GetBuildResponse(request);
+        Assert.AreEqual(0, missing.Stats.Count);
+        Assert.IsEmpty(missing.Replays);
+
+        request.Players.Clear();
+        var present = await fixture.Service.GetBuildResponse(request);
+        Assert.AreEqual(1, present.Stats.Count);
+        Assert.AreEqual(2, present.Replays.Single().PlayerPos);
+    }
+
+    [TestMethod]
     public async Task GetBuildResponse_ReplayPreview_AppliesFiltersOrderAndLimit()
     {
         await using var fixture = await TestFixture.CreateAsync();
@@ -389,6 +415,10 @@ public sealed partial class BuildsServiceTests
             ratingBefore: 1800,
             duration: 500,
             gametime: now.AddMinutes(3));
+
+        foreach (var player in fixture.Context.ReplayPlayers.Local.Where(p => p.Duration >= 600))
+            player.Spawns.Add(new() { Breakpoint = Breakpoint.Min10 });
+        await fixture.Context.SaveChangesAsync();
 
         var request = CreateRequest(Breakpoint.Min10);
         request.TimePeriod = TimePeriod.Last90Days;

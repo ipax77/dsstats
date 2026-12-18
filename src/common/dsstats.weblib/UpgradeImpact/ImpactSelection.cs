@@ -48,8 +48,7 @@ public sealed record ImpactSelection(int Attacker, int Weapon, int Target, strin
 
         if (s.TargetForm is "Assault mode" or "Fighter mode")
         {
-            if (!target.Name.Contains("Viking", StringComparison.Ordinal)) return null;
-            var movement = s.TargetForm == "Assault mode" ? WeaponTarget.Ground : WeaponTarget.Air;
+            if (target.VikingMovement(s.TargetForm) is not { } movement) return null;
             defenders = defenders.Select(u => u.Id == s.Target ? u with { Movement = movement } : u).ToList();
             b = new ImpactArmy(defenders, new(s.Defense));
         }

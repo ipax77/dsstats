@@ -114,8 +114,8 @@ internal sealed class PriorityScoring(PriorityRoster own, PriorityRoster enemy)
     {
         var (unit, form, target, targetForm) = key;
         // The same Viking profile can be present in both forms in a single army.
-        if (targetForm == "Assault mode") target = target with { Movement = WeaponTarget.Ground };
-        if (targetForm == "Fighter mode") target = target with { Movement = WeaponTarget.Air };
+        if (target.VikingMovement(targetForm) is { } movement)
+            target = target with { Movement = movement };
         if (target.Cost <= 0) return new([], $"Missing mineral cost for {target.Name}.");
         if (target.Movement == WeaponTarget.None) return new([], $"Unknown movement type for {target.Name}.");
         if (unit.Weapons.Count == 0) return new([], $"No direct weapon recorded for {unit.Name}.");

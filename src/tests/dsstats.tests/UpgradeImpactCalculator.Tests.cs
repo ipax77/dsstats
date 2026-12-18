@@ -153,6 +153,29 @@ public sealed class UpgradeImpactCalculatorTests
     }
 
     [TestMethod]
+    [DataRow("Twin Gatling Cannon", WeaponTarget.Ground, "Ground gun", "Air gun")]
+    [DataRow("Lanzer Torpedoes", WeaponTarget.Air, "Air gun", "Ground gun")]
+    public async Task ComparisonRestrictsCounterattacksToTheFiringVikingForm(
+        string weapon, WeaponTarget movement, string expected, string excluded)
+    {
+        var viking = Zergling with
+        {
+            Commander = Commander.Terran, Name = "Viking", Movement = WeaponTarget.Air | WeaponTarget.Ground,
+            Weapons = [Rifle with { Name = weapon, Targets = movement }]
+        };
+        var enemy = Zergling with
+        {
+            Id = 2, Movement = movement,
+            Weapons = [Rifle with { Id = 2, Name = "Ground gun", Targets = WeaponTarget.Ground },
+                       Rifle with { Id = 3, Name = "Air gun", Targets = WeaponTarget.Air }]
+        };
+        var pair = ImpactMatchup.Create([viking], [enemy]).Single();
+        var html = await RenderComparison(pair, ImpactAxis.Weapons);
+        StringAssert.Contains(html, $"uses {expected}");
+        Assert.IsFalse(html.Contains(excluded));
+    }
+
+    [TestMethod]
     public async Task CombatImpactMatchesMarineAndHydraliskTimingsFromEitherPerspective()
     {
         var marine = Zergling with { Id = 2, Commander = Commander.Terran, Name = "Marine", Life = 55,

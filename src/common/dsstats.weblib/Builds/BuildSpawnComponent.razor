@@ -53,7 +53,7 @@
     public BuildsRequest Request { get; set; }
 
     [Parameter, EditorRequired]
-    public string ReplayHash { get; set; } = string.Empty;
+    public ReplayListDto? Preview { get; set; }
 
     bool isLoading;
 
@@ -79,21 +79,22 @@
         await base.OnInitializedAsync();
     }
 
-    public void Update(string replayHash, BuildsRequest request)
+    public void Update(ReplayListDto? preview, BuildsRequest request)
     {
-        ReplayHash = replayHash;
+        Preview = preview;
         Request = request;
         loadVersion++;
         replayDetails = null;
         buildSpawn.Clear();
-        isLoading = !string.IsNullOrEmpty(ReplayHash);
+        isLoading = !string.IsNullOrEmpty(Preview?.ReplayHash);
         InvokeAsync(StateHasChanged);
         _ = LoadData(loadVersion);
     }
 
     private async Task LoadData(int version)
     {
-        if (string.IsNullOrEmpty(ReplayHash))
+        var preview = Preview;
+        if (string.IsNullOrEmpty(preview?.ReplayHash))
         {
             isLoading = false;
             buildSpawn.Clear();
@@ -107,14 +108,14 @@
             replayDetails = null;
             buildSpawn.Clear();
             await InvokeAsync(StateHasChanged);
-            var loadedReplayDetails = await ReplayRepository.GetReplayDetails(ReplayHash);
+            var loadedReplayDetails = await ReplayRepository.GetReplayDetails(preview.ReplayHash);
             if (version != loadVersion)
             {
                 return;
             }
 
             replayDetails = loadedReplayDetails;
-            var mybuildSpawn = GetBuildSpawn(loadedReplayDetails);
+            var mybuildSpawn = GetBuildSpawn(loadedReplayDetails, preview.PlayerPos);
             buildSpawn.Update(mybuildSpawn);
         }
         finally
@@ -128,15 +129,13 @@
         }
     }
 
-    private BuildSpawn? GetBuildSpawn(ReplayDetails? replay)
+    private BuildSpawn? GetBuildSpawn(ReplayDetails? replay, int playerPos)
     {
         if (replay == null)
         {
             return null;
         }
-        var players = replay.Replay.Players.Where(x => x.Race == Request.Interest);
-        var player = Request.Versus == Commander.None ? players.FirstOrDefault() :
-            players.Where(x => replay.Replay.Players.FirstOrDefault(f => f.GamePos == GetOppPos(x.GamePos))?.Race == Request.Versus).FirstOrDefault();
+        var player = replay.Replay.Players.FirstOrDefault(x => x.GamePos == playerPos);
         if (player == null)
         {
             return null;
@@ -146,10 +145,9 @@
         {
             return null;
         }
-        var playerSpawn = player.Spawns.FirstOrDefault(f => f.Breakpoint == Request.Breakpoint)
-            ?? player.Spawns.FirstOrDefault(f => f.Breakpoint == Breakpoint.All);
-        var oppSpawn = oppPlayer.Spawns.FirstOrDefault(f => f.Breakpoint == Request.Breakpoint)
-            ?? oppPlayer.Spawns.FirstOrDefault(f => f.Breakpoint == Breakpoint.All);
+        var breakpoint = Request.Breakpoint == Breakpoint.None ? Breakpoint.All : Request.Breakpoint;
+        var playerSpawn = player.Spawns.FirstOrDefault(f => f.Breakpoint == breakpoint);
+        var oppSpawn = oppPlayer.Spawns.FirstOrDefault(f => f.Breakpoint == breakpoint);
         if (playerSpawn == null || oppSpawn == null)
         {
             return null;

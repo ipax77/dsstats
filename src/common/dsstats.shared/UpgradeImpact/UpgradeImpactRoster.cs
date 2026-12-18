@@ -15,6 +15,19 @@ public sealed record ImpactUnit(int Id, Commander Commander, string Name, decima
     public int ArmorBelowHalf { get; init; }
     public int DamageCap { get; init; }
     public int DamageReductionPercent { get; init; }
+
+    // The catalog combines both Viking forms. Other units (e.g. Liberators)
+    // also have a Fighter mode but do not switch between ground and air.
+    public WeaponTarget? VikingMovement(string? form)
+    {
+        if (Name is not ("Viking" or "Deimos Viking" or "Sky Fury")) return null;
+        return form switch
+        {
+            "Assault mode" => WeaponTarget.Ground,
+            "Fighter mode" => WeaponTarget.Air,
+            _ => null
+        };
+    }
 }
 
 public sealed record ImpactWeapon(int Id, string Name, int Hits, WeaponTarget Targets,

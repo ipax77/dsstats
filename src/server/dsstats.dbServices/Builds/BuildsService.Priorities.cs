@@ -137,7 +137,9 @@ public partial class BuildsService
             Ready = g.All(d => d.Revision == balance.Revision), Updated = g.Max(d => d.RefreshedUtc),
             Days = g.Count()
         }).SingleOrDefaultAsync(token);
-        var key = $"general_{balance.Revision}_{builds.GetMemKey()}_{status?.Updated?.Ticks}_{status?.Ready}_{status?.Days}";
+        // Partial publications do not change the direct calculation.
+        var source = status?.Ready == true ? $"published_{status.Updated?.Ticks}_{status.Days}" : "direct";
+        var key = $"general_{balance.Revision}_{builds.GetMemKey()}_{source}";
         return (await memoryCache.GetOrCreateAsync(key, async entry =>
         {
             var scores = new PriorityScores();

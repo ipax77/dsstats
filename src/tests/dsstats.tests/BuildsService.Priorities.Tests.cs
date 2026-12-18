@@ -257,6 +257,33 @@ public sealed partial class BuildsServiceTests
     }
 
     [TestMethod]
+    [DataRow("VikingMengskFighter", WeaponTarget.Air)]
+    [DataRow("VikingMengskAssault", WeaponTarget.Ground)]
+    public void SkyFuryTargetLinksReproduceRecordedMovement(string raw, WeaponTarget movement)
+    {
+        var attacker = Hydra with { Weapons = [Hydra.Weapons[0] with { Targets = movement }] };
+        var target = Marine with
+        {
+            Commander = Commander.Mengsk, Name = "Sky Fury", Movement = WeaponTarget.Air | WeaponTarget.Ground,
+            Life = 90, UpgradeNames = []
+        };
+        var own = new PriorityRoster([attacker]);
+        var enemy = new PriorityRoster([target]);
+        var scores = new PriorityScores();
+        new PriorityScoring(own, enemy).Score(scores,
+            new() { [new(0, "")] = 1 }, new() { [enemy.Resolve(raw)!.Value] = 1 },
+            own.Observe([new("ZergMissileWeaponsLevel1", 350)], 300).ToCharArray(), []);
+        var row = scores.Result(null, own, enemy).Rankings.Single(r => r.Name == "Missile Weapons")
+            .Levels[0].Changes.Single();
+        var url = ImpactSelection.Comparison(own.Commander, enemy.Commander, row, row.Conditions.Single());
+        var query = Uri.UnescapeDataString(url.Split("&compare=")[1]);
+        var selected = ImpactSelection.Open(query, [attacker], [target], out _, out var defense);
+        Assert.IsNotNull(selected);
+        Assert.AreEqual(movement, defense!.Units.Single().Movement);
+        Assert.IsNull(ImpactSelection.Open(query, [attacker], [target with { Name = "Aegis Guard" }], out _, out _));
+    }
+
+    [TestMethod]
     public void PrioritiesKeepFormsDistinctAndWarnAboutUnmeasurableExchanges()
     {
         var a = new PriorityRoster([Marine]);
@@ -356,6 +383,31 @@ public sealed partial class BuildsServiceTests
         {
             Assert.AreEqual(1, (await service.GetBuildResponse(PriorityBuilds())).Stats.Count);
         }
+    }
+
+    [TestMethod]
+    public async Task GeneralReusesFallbackUntilAllDaysArePublished()
+    {
+        await using var f = await TestFixture.CreateAsync();
+        var date = DateTime.UtcNow.Date.AddDays(-3);
+        await SeedPriorityMatch(f, 1, date);
+        await SeedPriorityMatch(f, 2, date.AddDays(1));
+        var request = new UpgradePriorityRequest(PriorityBuilds());
+        var direct = await f.Service.GetUpgradePriorities(request);
+        Assert.AreEqual(4, direct.Snapshots);
+
+        await f.Service.RefreshUpgradePriorities(default);
+        var pending = await f.Context.UpgradeImpactDays.SingleAsync(d => d.Day == date);
+        pending.Revision = null;
+        pending.RefreshedUtc = null;
+        await f.Context.SaveChangesAsync();
+        Assert.AreSame(direct, await f.Service.GetUpgradePriorities(request));
+
+        Assert.AreEqual(1, await f.Service.RefreshUpgradePriorities(default));
+        var published = await f.Service.GetUpgradePriorities(request);
+        Assert.AreNotSame(direct, published);
+        Assert.AreEqual(direct.Snapshots, published.Snapshots);
+        Assert.AreSame(published, await f.Service.GetUpgradePriorities(request));
     }
 
     [TestMethod]
