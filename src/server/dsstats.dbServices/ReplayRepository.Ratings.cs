@@ -6,11 +6,11 @@ namespace dsstats.dbServices;
 
 public partial class ReplayRepository
 {
-    internal static IQueryable<ReplayRatingDto> QueryRatings(DsstatsContext context, string replayHash)
-    {
-        var ids = context.ReplayIdsForHash(replayHash);
-        return context.ReplayRatings
-            .Where(x => ids.Contains(x.ReplayId))
+    internal static IQueryable<ReplayRatingDto> QueryRatings(DsstatsContext context, string replayHash) =>
+        ProjectRatings(context.ByReplayHash(replayHash).SelectMany(r => r.Ratings));
+
+    private static IQueryable<ReplayRatingDto> ProjectRatings(IQueryable<ReplayRating> ratings) =>
+        ratings
             .Select(s => new ReplayRatingDto()
             {
                 RatingType = s.RatingType,
@@ -32,7 +32,6 @@ public partial class ReplayRepository
                     }
                 }).ToList(),
             });
-    }
 
     public async Task<ReplayRatingDto?> GetReplayRating(string replayHash)
     {
