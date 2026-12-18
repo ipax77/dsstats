@@ -493,7 +493,11 @@ public sealed class ImportServiceDuplicatesTests
         await db.SaveChangesAsync();
         var repository = new ReplayRepository(fixture.Factory, Mock.Of<Microsoft.Extensions.Caching.Memory.IMemoryCache>(),
             NullLogger<ReplayRepository>.Instance);
-        Assert.AreEqual(hash, (await repository.GetReplayDetails(alias))!.ReplayHash);
+        var details = await repository.GetReplayDetails(alias);
+        Assert.IsNotNull(details);
+        Assert.AreEqual(hash, details.ReplayHash);
+        Assert.AreEqual(1100, details.ReplayRatings.Single().AvgRating);
+        Assert.AreEqual(1100, (await repository.GetReplayRatings(alias)).Single().AvgRating);
         Assert.AreEqual(1100, (await repository.GetReplayRating(alias))!.AvgRating);
         Assert.IsNotNull(await repository.GetReplaySpawnPositions(alias));
         CollectionAssert.AreEqual(payload.Payload, await repository.GetReplaySpawnPlayback(alias));

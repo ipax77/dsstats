@@ -36,9 +36,9 @@ public static class ReplayLookup
         db.Replays.Where(r => r.ReplayHash == hash).Select(r => r.ReplayId)
             .Concat(db.ReplayHashAliases.Where(a => a.Hash == hash).Select(a => a.ReplayId));
 
-    public static IQueryable<Replay> ByReplayHash(this DsstatsContext db, string hash)
-    {
-        var ids = db.ReplayIdsForHash(hash);
-        return db.Replays.Where(r => ids.Contains(r.ReplayId));
-    }
+    // Union the indexed matches directly. An IN over ReplayIdsForHash can make
+    // MySQL evaluate the hash lookup for every row of Replays or ReplayRatings.
+    public static IQueryable<Replay> ByReplayHash(this DsstatsContext db, string hash) =>
+        db.Replays.Where(r => r.ReplayHash == hash)
+            .Union(db.Replays.Where(r => db.ReplayHashAliases.Any(a => a.Hash == hash && a.ReplayId == r.ReplayId)));
 }

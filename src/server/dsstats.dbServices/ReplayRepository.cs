@@ -197,17 +197,17 @@ public partial class ReplayRepository(
             })
             .FirstOrDefaultAsync(token);
 
-        replay.ReplayRatings = await QueryRatings(context, replayHash).ToListAsync(token);
+        replay.ReplayRatings = await ProjectRatings(context.ReplayRatings
+            .Where(r => r.ReplayId == replayEntity.ReplayId)).ToListAsync(token);
         return replay;
     }
 
     public async Task<byte[]?> GetReplaySpawnPlayback(string replayHash, CancellationToken token = default)
     {
         await using var context = await contextFactory.CreateDbContextAsync(token);
-        var ids = context.ReplayIdsForHash(replayHash);
         return await context.ReplaySpawnPlaybacks
             .AsNoTracking()
-            .Where(x => ids.Contains(x.ReplayId))
+            .Join(context.ReplayIdsForHash(replayHash), x => x.ReplayId, id => id, (x, _) => x)
             .Select(x => x.Payload)
             .FirstOrDefaultAsync(token);
     }

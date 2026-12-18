@@ -14,6 +14,23 @@ namespace dsstats.tests;
 public sealed class ReplayRepositoryTests
 {
     [TestMethod]
+    public void MySqlReplayLookupsAvoidDependentHashSubqueries()
+    {
+        var options = new DbContextOptionsBuilder<DsstatsContext>()
+            .UseMySql("Server=localhost;Database=dsstats", new MySqlServerVersion(new Version(8, 4, 0)));
+        using var db = new DsstatsContext(options.Options);
+        foreach (var sql in new[]
+        {
+            db.ByReplayHash("test").Take(1).ToQueryString(),
+            ReplayRepository.QueryRatings(db, "test").ToQueryString()
+        })
+        {
+            StringAssert.Contains(sql, "ReplayHashAliases");
+            Assert.IsFalse(sql.Contains("`ReplayId` IN (", StringComparison.OrdinalIgnoreCase), sql);
+        }
+    }
+
+    [TestMethod]
     [DataRow(0, 900)]
     [DataRow(1, 904)]
     [DataRow(2, 904)]
