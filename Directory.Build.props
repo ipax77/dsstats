@@ -5,7 +5,7 @@
     <DsstatsParserLine>3</DsstatsParserLine>
 
     <DsstatsParserPatch>0</DsstatsParserPatch>
-    <DsstatsMyDsstatsPatch>1</DsstatsMyDsstatsPatch>
+    <DsstatsMyDsstatsPatch>2</DsstatsMyDsstatsPatch>
     <DsstatsServicePatch>0</DsstatsServicePatch>
     <DsstatsMauiPatch>0</DsstatsMauiPatch>
     <DsstatsServerPatch>0</DsstatsServerPatch>
