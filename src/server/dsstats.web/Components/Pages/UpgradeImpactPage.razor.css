@@ -29,11 +29,27 @@ h1 { margin: 0; font-size: 1.3rem; font-weight: 650; }
 .matchup { color: #ffcb57; font-weight: 600; }
 .matchup span { font-weight: 400; color: var(--muted); margin: 0 .15rem; }
 .selectors { align-items: end; padding-bottom: .4rem; }
+.research {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .15rem 1rem;
+    padding: .5rem 1.4rem 0;
+}
+.research button {
+    grid-column: 1 / -1;
+    justify-self: end;
+    font-size: .79rem;
+    border: 0;
+    text-decoration: none;
+    padding-inline: 0;
+}
+.research button:hover { text-decoration: underline; }
 label { flex: 1; min-width: 0; color: var(--muted); font-size: .86rem; }
 select { margin-top: .35rem; background-color: var(--panel); border-color: var(--edge); }
 button { color: var(--blue); border-color: var(--edge); }
 p { padding: 1rem 1.4rem; }
 @media (max-width: 575px) {
+    .research { padding: .2rem .8rem 0; gap: .15rem .5rem; }
     .impact-page { margin: 0 -1rem 2rem; }
     header, .selectors { padding: .8rem; gap: .5rem; }
     select { font-size: .86rem; padding-left: .4rem; padding-right: 1.45rem; background-position: right .35rem center; }

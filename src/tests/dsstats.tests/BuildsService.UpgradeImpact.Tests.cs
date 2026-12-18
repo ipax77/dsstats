@@ -25,7 +25,8 @@ public sealed partial class BuildsServiceTests
                 }]
             },
             new DsUnit { Commander = Commander.Zerg, Name = "Zergling", Life = 35 },
-            new DsUnit { Commander = Commander.Terran, Name = "Marine", Life = 45 });
+            new DsUnit { Commander = Commander.Terran, Name = "Marine", Life = 45,
+                Upgrades = [new DsUpgrade { Commander = Commander.Terran, Upgrade = "Combat Shield" }] });
         await fixture.Context.SaveChangesAsync();
 
         var service = fixture.Service;
@@ -37,6 +38,9 @@ public sealed partial class BuildsServiceTests
         Assert.AreEqual(70, adept.Shields);
         Assert.AreEqual(new ImpactBonus(DsUnitType.Light, 22, 2), adept.Weapons.Single().Bonuses.Single());
         Assert.IsEmpty(units.Single(u => u.Name == "Zergling").Weapons);
+        var terran = await service.GetUpgradeImpactRosters(new(Commander.Terran, Commander.Terran));
+        Assert.AreEqual("Combat Shield", terran.Single().UpgradeNames.Single());
+        Assert.AreEqual(55m, new ImpactArmy(terran, []).Units.Single().Life);
         Assert.AreEqual(1, (await service.GetUpgradeImpactRosters(new(Commander.Zerg, Commander.Zerg))).Count);
         await Assert.ThrowsAsync<OperationCanceledException>(() =>
             service.GetUpgradeImpactRosters(request, new CancellationToken(true)));

@@ -1,0 +1,46 @@
+@using dsstats.shared.UpgradeImpact
+
+<div class="dropdown">
+    <button class="dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside"
+            aria-expanded="false" disabled="@(Army.Research.Length == 0)">
+        <span>@Side upgrades</span>
+        <strong>@Summary</strong>
+    </button>
+    <div class="dropdown-menu @(AlignEnd ? "dropdown-menu-end" : "")" role="group" aria-label="@Side upgrades">
+        @foreach (var item in Army.Research)
+        {
+            <label @key="item.Id">
+                <input type="checkbox" checked="@Army.Enabled(item)" disabled="@(!Army.CanSelect(item))"
+                       @onchange="e => Toggle(item, e.Value is true)" />
+                <span>@item.Name<small>@item.Description</small></span>
+            </label>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Side { get; set; } = "";
+    [Parameter, EditorRequired] public ImpactArmy Army { get; set; } = default!;
+    [Parameter] public bool AlignEnd { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private string Summary
+    {
+        get
+        {
+            var active = Army.Research.Where(Army.Enabled).ToArray();
+            return active.Length switch
+            {
+                0 => Army.Research.Length == 0 ? "None available" : "None active",
+                1 => active[0].Name,
+                _ => $"{active.Length} active"
+            };
+        }
+    }
+
+    private Task Toggle(ImpactResearch item, bool enabled)
+    {
+        Army.Set(item, enabled);
+        return Changed.InvokeAsync();
+    }
+}

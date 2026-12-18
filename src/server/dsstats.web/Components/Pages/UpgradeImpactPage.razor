@@ -4,8 +4,11 @@
 @using dsstats.shared.Interfaces
 @using dsstats.shared.UpgradeImpact
 @using dsstats.weblib.UpgradeImpact
+@using Microsoft.JSInterop
+@using System.Text.Json
 @implements IDisposable
 @inject IBuildsService Builds
+@inject IJSRuntime JS
 @inject ILogger<UpgradeImpactPage> Logger
 
 <PageTitle>Upgrade impact · dsstats</PageTitle>
@@ -47,7 +50,17 @@
     }
     else
     {
-        <UpgradeImpact @key="(attacker, defender)" Attackers="attackers" Defenders="defenders" />
+        @if (attackers.Research.Length + defenders.Research.Length > 0)
+        {
+            <div class="research">
+                <ResearchDropdown Side="Attacker" Army="attackers" Changed="Save" />
+                <ResearchDropdown Side="Defender" Army="defenders" Changed="Save" AlignEnd />
+                <button type="button" class="btn btn-link btn-sm" @onclick="ResetResearch">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Reset to defaults
+                </button>
+            </div>
+        }
+        <UpgradeImpact @key="(attacker, defender)" Attackers="attackers.Units" Defenders="defenders.Units" />
     }
 </section>
 
@@ -55,18 +68,64 @@
     private static readonly Commander[] Commanders = Enum.GetValues<Commander>().Where(UpgradeImpactRequest.IsSelectable).ToArray();
     private Commander attacker = Commander.Terran;
     private Commander defender = Commander.Zerg;
-    private List<ImpactUnit> attackers = [], defenders = [];
+    private const string StorageKey = "dsstats.upgrade-impact.research.v1";
+    private Dictionary<string, Dictionary<string, bool>> preferences = [];
+    private ImpactArmy attackers = new([], []), defenders = new([], []);
     private bool loading;
     private string? error;
     private CancellationTokenSource? pending;
 
-    protected override Task OnInitializedAsync() => Load();
+    protected override async Task OnInitializedAsync()
+    {
+        loading = true;
+        try
+        {
+            var stored = await JS.InvokeAsync<string?>("localStorage.getItem", StorageKey);
+            if (stored != null)
+                preferences = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, bool>>>(stored) ?? [];
+        }
+        catch (Exception ex) when (ex is JSException or JsonException)
+        {
+            // Blocked or malformed browser storage should not prevent comparisons.
+        }
+        await Load();
+    }
+
+    private Dictionary<string, bool> Choices(string key)
+    {
+        if (preferences.GetValueOrDefault(key) is not { } choices)
+            preferences[key] = choices = [];
+        return choices;
+    }
+
+    private async Task Save()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", StorageKey, JsonSerializer.Serialize(preferences));
+        }
+        catch (JSException) { } // Keep the selections in memory if storage is disabled.
+    }
+
+    private Task ResetResearch()
+    {
+        attackers.Reset();
+        defenders.Reset();
+        return Save();
+    }
 
     private Task Swap()
     {
         (attacker, defender) = (defender, attacker);
         if (loading || error != null) return Load();
         (attackers, defenders) = (defenders, attackers);
+        if (attacker == defender)
+        {
+            var first = attacker.ToString();
+            var second = $"{defender}:mirror";
+            (preferences[first], preferences[second]) = (preferences[second], preferences[first]);
+            return Save();
+        }
         return Task.CompletedTask;
     }
 
@@ -81,10 +140,11 @@
         {
             var units = await Builds.GetUpgradeImpactRosters(new(attacker, defender), request.Token);
             if (request.IsCancellationRequested) return;
-            attackers = units.Where(u => u.Commander == attacker).ToList();
-            defenders = units.Where(u => u.Commander == defender).ToList();
-            if (attackers.Count == 0 || defenders.Count == 0)
-                error = $"No units available for {(attackers.Count == 0 ? attacker : defender)}.";
+            attackers = new(units.Where(u => u.Commander == attacker).ToList(), Choices(attacker.ToString()));
+            defenders = new(units.Where(u => u.Commander == defender).ToList(),
+                Choices(attacker == defender ? $"{defender}:mirror" : defender.ToString()));
+            if (attackers.Units.Count == 0 || defenders.Units.Count == 0)
+                error = $"No units available for {(attackers.Units.Count == 0 ? attacker : defender)}.";
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (Exception ex)

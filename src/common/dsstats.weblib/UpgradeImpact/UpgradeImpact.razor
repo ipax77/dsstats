@@ -84,11 +84,11 @@
                         @foreach (var row in weapon.OrderByDescending(r => r.Before != r.After))
                         {
                             var pair = row.Pair;
-                            bool showing = details.Contains(pair);
+                            bool showing = details.Contains(pair.Key);
                             string? assumption = pair.Assumption(levels, axis);
-                            <div @key="pair" class="result">
+                            <div @key="pair.Key" class="result">
                                 <button type="button" class="columns target" aria-expanded="@Pressed(showing)"
-                                        @onclick="() => Toggle(details, pair)">
+                                        @onclick="() => Toggle(details, pair.Key)">
                                     <span>
                                         <strong>@(axis == Weapons ? pair.Target.Name : pair.Attacker.Name)</strong>
                                         @if (axis != Weapons)
@@ -128,8 +128,8 @@
             </section>
         }
         <p class="note">Full health and shields. All hits land on one target. Each weapon is shown separately.
-            Armor applies per hit, with a minimum of 0.5 damage.
-            No splash, abilities, buffs or regeneration.</p>
+            Armor normally applies per hit, with a minimum of 0.5 damage before damage reduction.
+            No splash, timed abilities, external buffs or regeneration.</p>
     }
     else if (Attackers.Count > 0 && Attackers.All(a => a.Weapons.Count == 0))
     {
@@ -158,7 +158,7 @@
     [Parameter, EditorRequired] public IReadOnlyList<ImpactUnit> Defenders { get; set; } = [];
 
     private readonly HashSet<int> expanded = [];
-    private readonly HashSet<ImpactMatchup> details = [];
+    private readonly HashSet<(int Attacker, int Weapon, int Target)> details = [];
     private readonly HashSet<string> unsupported = [];
     private readonly List<ImpactMatchup> pairs = [];
     private readonly Dictionary<ImpactAxis, string> selectedLines = [];
@@ -177,9 +177,6 @@
     {
         unsupported.Clear();
         pairs.Clear();
-        details.Clear();
-        expanded.Clear();
-        selectedLines.Clear();
         foreach (var unit in Attackers.Where(u => u.Weapons.Count == 0))
             unsupported.Add($"{unit.Name} · No direct weapon data.");
         foreach (var pair in ImpactMatchup.Create(Attackers, Defenders))
@@ -188,7 +185,8 @@
             else unsupported.Add($"{pair.Attacker.Name} · {pair.Weapon.Name} → {pair.Target.Name} · {pair.Unsupported}");
         }
         axes = pairs.Any(p => p.Target.Shields > 0) ? [Weapons, Armor, Shields] : [Weapons, Armor];
-        SelectAxis(Weapons);
+        if (!axes.Contains(Shields)) levels = levels.Set(Shields, 0);
+        SelectAxis(axes.Contains(axis) ? axis : Weapons);
     }
 
     private void SelectAxis(ImpactAxis value)
@@ -199,10 +197,11 @@
         lines = pairs.Where(Eligible).Select(p => p.Upgrade(axis)).Distinct()
             .OrderByDescending(name => name.StartsWith("Ground ") || name.StartsWith("Infantry "))
             .ThenBy(name => name).ToArray();
+        if (!lines.Contains(Line)) selectedLines.Remove(axis);
         if (switchSide)
         {
             expanded.Clear();
-            foreach (var pair in VisiblePairs().Where(details.Contains))
+            foreach (var pair in VisiblePairs().Where(p => details.Contains(p.Key)))
                 expanded.Add(GroupUnit(pair).Id);
         }
         if (!VisiblePairs().Any(p => expanded.Contains(GroupUnit(p).Id))) ResetGroups();

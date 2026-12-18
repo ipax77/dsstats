@@ -123,16 +123,15 @@
     }
     private ImpactAxis[] OwnUpgrades => Own.Shields > 0 ? [Armor, Shields, Weapons] : [Armor, Weapons];
 
-    protected override void OnInitialized()
-    {
-        var attacks = ImpactMatchup.Create([Pair.Target], [Pair.Attacker]).ToArray();
-        reverse = attacks.Where(a => a.Calculator != null).ToArray();
-        missing = attacks.FirstOrDefault()?.Unsupported ??
-            (Pair.Target.Weapons.Count == 0 ? $"No weapon data for {Pair.Target.Name}." : $"{Pair.Target.Name} cannot target {Pair.Attacker.Name}.");
-    }
-
     protected override void OnParametersSet()
     {
+        int? weaponId = Reverse?.Weapon.Id;
+        var attacks = ImpactMatchup.Create([Pair.Target], [Pair.Attacker]).ToArray();
+        reverse = attacks.Where(a => a.Calculator != null).ToArray();
+        selected = Math.Max(0, Array.FindIndex(reverse, a => a.Weapon.Id == weaponId));
+        missing = attacks.FirstOrDefault()?.Unsupported ??
+            (Pair.Target.Weapons.Count == 0 ? $"No weapon data for {Pair.Target.Name}." : $"{Pair.Target.Name} cannot target {Pair.Attacker.Name}.");
+
         // Follow changes to the main controls without discarding local choices on unrelated renders.
         foreach (var option in OpponentLevels)
         {
@@ -152,7 +151,7 @@
         .OfType<string>().Distinct();
 
     private static string Vitals(ImpactUnit unit) =>
-        $"{unit.Life} HP {unit.Name}" + (unit.Shields > 0 ? $" (+{unit.Shields} shields)" : "");
+        $"{unit.Life:0.#} HP {unit.Name}" + (unit.Shields > 0 ? $" (+{unit.Shields} shields)" : "");
     private static string Icon(ImpactAxis axis) => axis switch
     {
         Weapons => "bi-crosshair", Armor => "bi-shield", _ => "bi-shield-shaded"

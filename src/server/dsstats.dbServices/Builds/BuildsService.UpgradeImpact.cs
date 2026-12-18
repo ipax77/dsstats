@@ -9,7 +9,7 @@ public partial class BuildsService
         CancellationToken token = default)
     {
         await using var context = await contextFactory.CreateDbContextAsync(token);
-        return await context.DsUnits
+        return await context.DsUnits.AsSplitQuery()
             .Where(u => u.Commander == request.Attacker || u.Commander == request.Defender)
             .OrderBy(u => u.Name).ThenBy(u => u.DsUnitId)
             .Select(u => new ImpactUnit(u.DsUnitId, u.Commander, u.Name, u.Life, u.Armor,
@@ -18,7 +18,10 @@ public partial class BuildsService
                     .Select(w => new ImpactWeapon(w.DsWeaponId, w.Name, w.Attacks, w.CanTarget,
                         w.Damage, w.DamagePerUpgrade,
                         w.BonusDamages.Select(b => new ImpactBonus(b.UnitType, b.Damage, b.PerUpgrade))
-                            .ToList())).ToList()))
+                            .ToList())).ToList())
+            {
+                UpgradeNames = u.Upgrades.Select(upgrade => upgrade.Upgrade).ToList()
+            })
             .ToListAsync(token);
     }
 }

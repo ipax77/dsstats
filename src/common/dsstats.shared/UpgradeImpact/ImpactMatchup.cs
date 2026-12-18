@@ -3,10 +3,12 @@ namespace dsstats.shared.UpgradeImpact;
 public sealed record ImpactMatchup(ImpactUnit Attacker, ImpactWeapon Weapon, ImpactUnit Target,
     UpgradeImpactCalculator? Calculator, string? Unsupported)
 {
+    public (int Attacker, int Weapon, int Target) Key => (Attacker.Id, Weapon.Id, Target.Id);
+
     public string? Form => (Attacker.Name, Weapon.Name) switch
     {
         ("Siege Tank" or "Heavy Siege Tank", "90mm Cannons" or "90mm Cannon") => "Tank mode",
-        ("Siege Tank" or "Heavy Siege Tank", "Crucio Shock Cannon" or "Arclite Shock Cannon") => "Siege mode",
+        ("Siege Tank" or "Heavy Siege Tank", "Crucio Shock Cannon" or "Crucio Shock Cannons" or "Arclite Shock Cannon") => "Siege mode",
         ("Viking" or "Deimos Viking", "Lanzer Torpedoes" or "Lanzer Torpedos") => "Fighter mode",
         ("Viking", "Twin Gatling Cannon") => "Assault mode",
         ("Liberator" or "Raid Liberator", "Concord Cannon") => "Defender mode",

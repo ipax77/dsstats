@@ -3,7 +3,7 @@
 
 <div class="matrix">
     <div class="legend">
-        <span><strong>@Pair.Attacker.Name → @Pair.Target.Name</strong> · @Pair.Target.Life HP
+        <span><strong>@Pair.Attacker.Name → @Pair.Target.Name</strong> · @Pair.Target.Life.ToString("0.#") HP
             @if (Pair.Target.Shields > 0)
             {
                 <span> + @Pair.Target.Shields shields</span>

@@ -1,0 +1,40 @@
+.dropdown { min-width: 0; }
+button, .dropdown-menu {
+    color: #eef5ff;
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: .45rem;
+    font-size: .86rem;
+}
+button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    text-align: left;
+    width: 100%;
+    padding: .45rem .7rem;
+    white-space: normal;
+}
+button span, small { color: var(--muted); font-size: .78rem; }
+button strong { color: var(--blue); font-weight: 600; grid-column: 1; }
+button::after { grid-area: 1 / 2 / 3; }
+button:disabled { opacity: .7; }
+button:disabled strong { color: var(--muted); }
+button:hover:not(:disabled), button.show { border-color: var(--blue); }
+.dropdown-menu {
+    width: max(100%, 20rem);
+    max-width: calc(100vw - 2rem);
+    max-height: min(60vh, 26rem);
+    overflow-y: auto;
+    padding: .25rem;
+    box-shadow: 0 10px 24px #0006;
+}
+label { display: flex; gap: .65rem; padding: .6rem; cursor: pointer; border-radius: .3rem; }
+label:has(:disabled) { opacity: .65; cursor: default; }
+label:hover, label:focus-within { background: #203450; }
+input { flex: none; width: 1.05rem; height: 1.05rem; margin-top: .13rem; accent-color: var(--primary); }
+small { display: block; margin-top: .1rem; }
+@media (max-width: 575px) {
+    button { padding: .4rem; font-size: .8rem; }
+    button span { font-size: .74rem; }
+}

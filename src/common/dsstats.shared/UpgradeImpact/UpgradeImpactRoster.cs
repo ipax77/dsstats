@@ -7,10 +7,19 @@ public sealed record UpgradeImpactRequest(Commander Attacker, Commander Defender
 }
 
 // A mirror matchup only needs one copy of the roster.
-public sealed record ImpactUnit(int Id, Commander Commander, string Name, int Life, int Armor,
-    int Shields, int ShieldArmor, DsUnitType Attributes, WeaponTarget Movement, List<ImpactWeapon> Weapons);
+public sealed record ImpactUnit(int Id, Commander Commander, string Name, decimal Life, int Armor,
+    int Shields, int ShieldArmor, DsUnitType Attributes, WeaponTarget Movement, List<ImpactWeapon> Weapons)
+{
+    public List<string> UpgradeNames { get; init; } = [];
+    public int ArmorBelowHalf { get; init; }
+    public int DamageCap { get; init; }
+    public int DamageReductionPercent { get; init; }
+}
 
 public sealed record ImpactWeapon(int Id, string Name, int Hits, WeaponTarget Targets,
-    int Damage, int Scaling, List<ImpactBonus> Bonuses);
+    int Damage, int Scaling, List<ImpactBonus> Bonuses)
+{
+    public ImpactEffect[] Research { get; init; } = [];
+}
 
 public sealed record ImpactBonus(DsUnitType Attributes, int Damage, int Scaling);
