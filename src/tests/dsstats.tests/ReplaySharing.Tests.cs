@@ -6,6 +6,7 @@ using dsstats.ratings;
 using dsstats.shared;
 using dsstats.shared.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -233,6 +234,103 @@ public sealed partial class SpawnPlaybackUploadServiceTests
         session.ClosedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
         Assert.AreEqual(digest, (await repository.GetReplayDetails(replay.ReplayHash))!.PublicMatchDigest);
+    }
+
+    [TestMethod]
+    public async Task MetadataSyncBatchesLegacyAndRecordedGames()
+    {
+        await using var schema = BuildServiceProvider(out var connection);
+        await using var keepAlive = connection;
+        await VerifyMetadataBatch(o => o.UseSqlite(connection));
+    }
+
+    [TestMethod]
+    [TestCategory("LocalMySql")]
+    [DoNotParallelize]
+    public async Task MetadataSyncBatchesMySqlLookups()
+    {
+        var connection = Environment.GetEnvironmentVariable("DSS_REPLAY_TEST_MYSQL");
+        if (connection == null) Assert.Inconclusive("Set DSS_REPLAY_TEST_MYSQL to a disposable migrated loopback replay_test database.");
+        var cs = new MySqlConnector.MySqlConnectionStringBuilder(connection);
+        Assert.AreEqual("127.0.0.1", cs.Server);
+        Assert.AreEqual("replay_test", cs.Database);
+        await VerifyMetadataBatch(o => o.UseMySql(connection, new MySqlServerVersion(new Version(8, 4, 0))));
+    }
+
+    private static async Task VerifyMetadataBatch(Action<DbContextOptionsBuilder> configure)
+    {
+        List<string> reads = [];
+        await using var services = new ServiceCollection().AddLogging()
+            .AddDbContextFactory<DsstatsContext>(o =>
+            {
+                configure(o);
+                o.LogTo((id, _) => id == RelationalEventId.CommandExecuted, e =>
+                {
+                    var sql = ((CommandExecutedEventData)e).Command.CommandText;
+                    if (sql.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase)) reads.Add(sql);
+                });
+            })
+            .AddSingleton(Mock.Of<IRatingService>())
+            .AddSingleton(new ReplayMatchingOptions(MetadataSync: true))
+            .AddSingleton<IImportService, ImportService>().BuildServiceProvider();
+        var factory = services.GetRequiredService<IDbContextFactory<DsstatsContext>>();
+        var sync = new ReplayMetadataService(factory, new(MetadataSync: true));
+        int seed = Random.Shared.Next(1, int.MaxValue / 2);
+        var games = Enumerable.Range(0, 50).Select(i =>
+        {
+            var game = Recording(900, 600 * i);
+            foreach (var player in game.Players) player.Player.ToonId.Id += seed;
+            game.RandomSeed = null;
+            game.RecordingDurationMs = null;
+            return game;
+        }).ToList();
+        await services.GetRequiredService<IImportService>().ImportBatchAsync(
+            games.Select(g => new ReplayImportDto(g, null)).ToList(), "fixture", default);
+        var items = games.Select((g, i) => new ReplayMetadataUpdate(g.ComputeHash(), g.Gametime, seed + i, 900000)).ToList();
+        await using var db = await factory.CreateDbContextAsync();
+        var legacy = items.Take(25).Select(i => i.Hash).ToArray();
+        await db.ReplayRecordings.Where(r => legacy.Contains(r.Hash)).ExecuteDeleteAsync();
+
+        var run = Guid.NewGuid();
+        foreach (var expected in new[] { "synced", "unchanged" })
+        {
+            reads.Clear();
+            var watch = Stopwatch.StartNew();
+            var results = await sync.ApplyAsync(run, items, default);
+            Console.WriteLine($"{expected}: {watch.Elapsed.TotalMilliseconds:F0} ms, {reads.Count} reads");
+            CollectionAssert.AreEqual(items.Select(i => i.Hash).ToArray(), results.Select(r => r.Hash).ToArray());
+            Assert.IsTrue(results.All(r => r.Status == expected));
+            Assert.IsLessThanOrEqualTo(10, reads.Count);
+            // Resolve aliases before loading player rosters to avoid MySQL's dependent subquery.
+            Assert.IsFalse(reads.Any(s => s.Contains("ReplayHashAliases") && s.Contains("ReplayPlayers")));
+        }
+        Assert.AreEqual(50, await db.ReplayMetadataAudits.CountAsync(a => a.RunId == run && a.Status == "synced"));
+        var ids = db.ReplayMetadataAudits.Where(a => a.RunId == run).Select(a => a.ReplayId);
+        Assert.AreEqual(50, await db.ReplayShares.CountAsync(s => ids.Contains(s.ReplayId) && !s.Ambiguous));
+    }
+
+    [TestMethod]
+    public async Task MetadataBatchChecksClaimsInOrderAndSkipsUnknownRecordings()
+    {
+        await using var services = BuildServiceProvider(out var connection, new());
+        await using var keepAlive = connection;
+        var factory = services.GetRequiredService<IDbContextFactory<DsstatsContext>>();
+        var first = Recording(900);
+        var second = Recording(900, 3600);
+        first.RandomSeed = second.RandomSeed = null;
+        await services.GetRequiredService<IImportService>().ImportBatchAsync(
+            [new(first, null), new(second, null)], "fixture", default);
+        var sync = new ReplayMetadataService(factory, new(MetadataSync: true));
+        var results = await sync.ApplyAsync(Guid.NewGuid(), [
+            new("unknown", first.Gametime, 0, null),
+            new(second.ComputeHash(), second.Gametime, 0, null),
+            new(first.ComputeHash(), first.Gametime, 0, null)
+        ], default);
+        CollectionAssert.AreEqual(new[] { "skipped", "synced", "conflict" }, results.Select(r => r.Status).ToArray());
+        await using var db = await factory.CreateDbContextAsync();
+        var owner = await db.Replays.SingleAsync(r => r.RandomSeed == 0);
+        Assert.AreEqual(second.ComputeHash(), owner.ReplayHash);
+        Assert.AreEqual(owner.ReplayId, (await db.ReplayShares.SingleAsync()).ReplayId);
     }
 
     [TestMethod]
