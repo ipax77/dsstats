@@ -16,8 +16,22 @@ public sealed record UpgradePriorityRequest(BuildsRequest Builds, bool Distribut
 }
 
 public sealed record UpgradeOption(string Name, int MaxLevel, bool ActiveAbility = false, bool ManualOnly = false);
-public sealed record UpgradeGain(int Level, double Percent, int Samples);
-public sealed record UpgradeRanking(string Name, double Percent, int Samples, UpgradeGain[] Levels);
+public sealed record VolleyResearch(string Id, string Name, bool Enabled);
+public sealed record VolleyCondition(ImpactLevels Levels, VolleyResearch[] AttackerResearch,
+    VolleyResearch[] TargetResearch, int Samples);
+public sealed record UpgradeVolleyChange(int AttackerId, string Attacker, string Form, int TargetId, string Target,
+    string TargetForm, bool HasShields, int WeaponId, string Weapon, bool Incoming, ImpactAxis? Axis,
+    long Before, long After, int Changed, int Comparable, VolleyCondition[] Conditions);
+
+public sealed record UpgradeGain(int Level, double Percent, int Samples, int Relevant, int Effective)
+{
+    public UpgradeVolleyChange[] Changes { get; init; } = [];
+}
+public sealed record UpgradeRanking(string Name, double Percent, int Samples, UpgradeGain[] Levels,
+    int Relevant, int Effective)
+{
+    public UpgradeVolleyChange[] Changes { get; init; } = [];
+}
 
 public sealed record UpgradePriorityResult
 {

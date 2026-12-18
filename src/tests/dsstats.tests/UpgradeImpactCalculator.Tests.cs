@@ -80,6 +80,29 @@ public sealed class UpgradeImpactCalculatorTests
     }
 
     [TestMethod]
+    public async Task BuildsSelectionOpensTheMatchingDefensiveGroupAndMatrix()
+    {
+        await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        var marine = Zergling with { Commander = Commander.Terran, Name = "Marine", Weapons = [Rifle] };
+        var focus = new ImpactSelection(1, 1, 1, "", "", ImpactAxis.Shields, new(1, 0, 0), 24, 26, [], []);
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var rendered = await renderer.RenderComponentAsync<UpgradeImpact>(
+                ParameterView.FromDictionary(new Dictionary<string, object?>
+                {
+                    [nameof(UpgradeImpact.Attackers)] = new[] { marine },
+                    [nameof(UpgradeImpact.Defenders)] = new[] { Zealot },
+                    [nameof(UpgradeImpact.Selection)] = focus
+                }));
+            var html = System.Net.WebUtility.HtmlDecode(rendered.ToHtmlString());
+            StringAssert.Contains(html, "Shield levels");
+            StringAssert.Contains(html, "Marine → Zealot");
+            StringAssert.Contains(html, "from 24 to 26 volleys");
+        });
+    }
+
+    [TestMethod]
     public async Task MatrixLabelsAndHighlightsFollowEachAxis()
     {
         await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();

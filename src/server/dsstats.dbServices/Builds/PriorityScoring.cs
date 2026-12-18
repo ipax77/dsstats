@@ -1,6 +1,7 @@
 using dsstats.shared;
 using dsstats.shared.UpgradeImpact;
 using System.Collections.Concurrent;
+using System.Text.Json.Serialization;
 
 namespace dsstats.dbServices.Builds;
 
@@ -10,21 +11,25 @@ internal sealed class PriorityScores
     {
         public int Count { get; set; }
         public double Sum { get; set; }
-        public bool Relevant { get; set; }
+        public int Relevant { get; set; }
+        public int Effective { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public VolleyStatistics? Volleys { get; set; }
     }
 
     public Dictionary<string, Gain[]> Lines { get; set; } = [];
     public HashSet<string> Warnings { get; set; } = [];
     public int Samples { get; set; }
 
-    public void Add(UpgradeOption option, int level, double percent, int count, bool relevant)
+    public Gain Add(UpgradeOption option, int level, double percent, int count, bool relevant)
     {
         if (!Lines.TryGetValue(option.Name, out var gains))
             Lines[option.Name] = gains = Enumerable.Range(0, option.MaxLevel).Select(_ => new Gain()).ToArray();
         var gain = gains[level - 1];
         gain.Count += count;
         gain.Sum += percent * count;
-        gain.Relevant |= relevant;
+        if (relevant) gain.Relevant += count;
+        return gain;
     }
 
     public void Merge(PriorityScores other)
@@ -38,27 +43,38 @@ internal sealed class PriorityScores
             {
                 gains[i].Sum += levels[i].Sum;
                 gains[i].Count += levels[i].Count;
-                gains[i].Relevant |= levels[i].Relevant;
+                gains[i].Relevant += levels[i].Relevant;
+                gains[i].Effective += levels[i].Effective;
+                if (levels[i].Volleys is { } source)
+                    (gains[i].Volleys ??= new()).Merge(source);
             }
         }
     }
 
-    public UpgradePriorityResult Result(DateTime? updated, UpgradeOption[]? own = null, UpgradeOption[]? enemy = null)
+    public UpgradePriorityResult Result(DateTime? updated, PriorityRoster own, PriorityRoster enemy, bool composition = false)
     {
         var rankings = new List<UpgradeRanking>();
         foreach (var (name, gains) in Lines)
         {
-            if (!gains.Any(g => g.Relevant)) continue;
+            int relevant = gains.Sum(g => g.Relevant);
+            if (relevant == 0) continue;
             int samples = gains.Sum(g => g.Count);
+            var axis = own.Axis(name);
             var levels = gains.Length == 1 ? Array.Empty<UpgradeGain>() : gains
-                .Select((g, i) => new UpgradeGain(i + 1, g.Count == 0 ? 0 : g.Sum / g.Count, g.Count)).ToArray();
-            rankings.Add(new(name, gains.Sum(g => g.Sum) / samples, samples, levels));
+                .Select((g, i) => new UpgradeGain(i + 1, g.Count == 0 ? 0 : g.Sum / g.Count,
+                    g.Count, g.Relevant, g.Effective) { Changes = g.Volleys?.Results(own, enemy, axis) ?? [] }).ToArray();
+            rankings.Add(new(name, gains.Sum(g => g.Sum) / samples, samples, levels,
+                relevant, gains.Sum(g => g.Effective))
+            {
+                Changes = gains.Length == 1 ? gains[0].Volleys?.Results(own, enemy, axis) ?? [] : []
+            });
         }
         return new()
         {
             UpdatedUtc = updated, Snapshots = Samples,
             Rankings = rankings.OrderByDescending(r => r.Percent).ThenBy(r => r.Name, StringComparer.Ordinal).ToArray(),
-            Own = own ?? [], Enemy = enemy ?? [], Warnings = Warnings.Order(StringComparer.Ordinal).ToArray()
+            Own = composition ? own.Options : [], Enemy = composition ? enemy.Options : [],
+            Warnings = Warnings.Order(StringComparer.Ordinal).ToArray()
         };
     }
 }
@@ -72,7 +88,8 @@ internal sealed class PriorityScoring(PriorityRoster own, PriorityRoster enemy)
 
     // One table per balance revision and pair of researched unit profiles. Build all
     // level combinations together. Neither unit count nor observed level affects this cache.
-    private sealed record Table(double[] Rates, string? Warning);
+    private readonly record struct AttackResult(double Rate, long Volleys);
+    private sealed record Table(AttackResult[] Results, string? Warning, int WeaponId = 0);
     private readonly record struct Attack(ImpactUnit Unit, string Form, ImpactUnit Target, string TargetForm);
     private readonly ConcurrentDictionary<Attack, Table> tables = new();
 
@@ -106,18 +123,23 @@ internal sealed class PriorityScoring(PriorityRoster own, PriorityRoster enemy)
             .OrderByDescending(p => p.Weapon.Research.Any(e => e.Unlock))
             .ThenByDescending(p => p.Form == "Siege mode").ThenBy(p => p.Weapon.Id).FirstOrDefault();
         if (attack == null) return new([], $"Omitted attacks by {unit.Name} against {target.Name} due to missing or unsupported weapon data.");
-        var rates = new double[target.Shields > 0 ? 64 : 16];
-        for (int i = 0; i < rates.Length; i++)
+        var results = new AttackResult[target.Shields > 0 ? 64 : 16];
+        for (int i = 0; i < results.Length; i++)
         {
             var levels = new ImpactLevels(i % 4, i / 4 % 4, i / 16);
-            rates[i] = ArmyEfficiency.MineralsPerSecond(target.Cost,
-                attack.Calculator!.Volleys(levels), attack.Weapon.IntervalSeconds);
+            long volleys = attack.Calculator!.Volleys(levels);
+            results[i] = new(ArmyEfficiency.MineralsPerSecond(target.Cost, volleys, attack.Weapon.IntervalSeconds), volleys);
         }
-        return new(rates, pairs.Count > 1 ? $"Assumed {unit.Name} uses {attack.Weapon.Name} where multiple attacks apply." : null);
+        return new(results, pairs.Count > 1 ? $"Assumed {unit.Name} uses {attack.Weapon.Name} where multiple attacks apply." : null,
+            attack.Weapon.Id);
     }
 
-    internal double Rate(Force attackers, Force targets, HashSet<string> warnings)
+    internal double Rate(Force attackers, Force targets, HashSet<string> warnings, Span<long> volleys = default)
     {
+        // The armies stay in the same order across purchases. Reserve a slot even
+        // for unsupported pairs so unlocking a weapon cannot shift other comparisons.
+        volleys.Clear();
+        int slot = 0;
         var outgoing = attackers.Roster.Profile(attackers.State);
         var incoming = targets.Roster.Profile(targets.State);
         double total = 0;
@@ -125,10 +147,15 @@ internal sealed class PriorityScoring(PriorityRoster own, PriorityRoster enemy)
         {
             var attacker = outgoing[a.Index];
             int weapons = attackers.Level(attackers.Roster.Lines[a.Index].Weapons);
-            if (weapons > 3) continue;
+            if (weapons > 3)
+            {
+                slot += targets.Counts.Count;
+                continue;
+            }
             double validCount = 0, weightedRate = 0;
             foreach (var (t, targetCount) in targets.Counts)
             {
+                int pair = slot++;
                 var target = incoming[t.Index];
                 var line = targets.Roster.Lines[t.Index];
                 int armor = targets.Level(line.Armor);
@@ -136,27 +163,73 @@ internal sealed class PriorityScoring(PriorityRoster own, PriorityRoster enemy)
                 if (armor > 3 || shields > 3) continue;
                 var table = tables.GetOrAdd(new(attacker, a.Form, target, t.Form), Compile);
                 if (table.Warning != null) warnings.Add(table.Warning);
-                if (table.Rates.Length == 0) continue;
+                if (table.Results.Length == 0) continue;
+                var result = table.Results[weapons + 4 * armor + 16 * shields];
+                if (!volleys.IsEmpty) volleys[pair] = result.Volleys;
                 validCount += targetCount;
-                weightedRate += targetCount * table.Rates[weapons + 4 * armor + 16 * shields];
+                weightedRate += targetCount * result.Rate;
             }
             if (validCount > 0) total += count * weightedRate / validCount;
         }
         return total;
     }
 
+    private bool Collect(VolleyStatistics totals, int line, Force attackers, Force targets, bool incoming,
+        ReadOnlySpan<long> before, ReadOnlySpan<long> after, int frequency,
+        Dictionary<(ArmyUnit Own, ArmyUnit Enemy), int>? observed)
+    {
+        // Same slot order as Rate. Composition scores average armies, but only
+        // real opposing pairs contribute to the explanation of that estimate.
+        bool effective = false;
+        int slot = 0;
+        var outgoing = attackers.Roster.Profile(attackers.State);
+        var incomingUnits = targets.Roster.Profile(targets.State);
+        foreach (var a in attackers.Counts.Keys)
+        foreach (var t in targets.Counts.Keys)
+        {
+            int i = slot++;
+            if (before[i] <= 0 || after[i] <= 0) continue;
+            bool changed = before[i] != after[i];
+            effective |= changed;
+            if (!own.Affects(line, incoming ? t : a)) continue;
+            int weight = observed?.GetValueOrDefault(incoming ? (t, a) : (a, t)) ?? frequency;
+            if (weight == 0) continue;
+            int attackMask = attackers.Roster.ResearchMask(a.Index, attackers.State);
+            int targetMask = targets.Roster.ResearchMask(t.Index, targets.State);
+            if (attackMask < 0 || targetMask < 0) continue;
+            VolleyStatistics.Scenario? change = null;
+            if (changed)
+            {
+                var target = incomingUnits[t.Index];
+                var table = tables[new(outgoing[a.Index], a.Form, target, t.Form)];
+                var defense = targets.Roster.Lines[t.Index];
+                var levels = new ImpactLevels(attackers.Level(attackers.Roster.Lines[a.Index].Weapons),
+                    targets.Level(defense.Armor), target.Shields > 0 ? targets.Level(defense.Shields) : 0);
+                change = new(table.WeaponId, before[i], after[i], levels, attackMask, targetMask);
+            }
+            totals.Add(new(a, t, incoming), weight, change);
+        }
+        return effective;
+    }
+
     public void Score(PriorityScores scores, Dictionary<ArmyUnit, double> ourCounts,
-        Dictionary<ArmyUnit, double> theirCounts, char[] ours, char[] theirs, int frequency = 1)
+        Dictionary<ArmyUnit, double> theirCounts, char[] ours, char[] theirs, int frequency = 1,
+        Dictionary<(ArmyUnit Own, ArmyUnit Enemy), int>? observed = null)
     {
         scores.Samples += frequency;
         if (own.Commander > Commander.Zerg || enemy.Commander > Commander.Zerg)
             scores.Warnings.Add("Commander upgrade groups are estimates. Some unit assignments are assumed.");
         if (ours.Contains(PriorityRoster.Unknown) || theirs.Contains(PriorityRoster.Unknown))
-            scores.Warnings.Add("Unknown historical upgrades are omitted. Set levels in Unit Distribution to model them.");
+            scores.Warnings.Add("Unknown historical upgrades are omitted. Set levels in Composition to model them.");
         var a = new Force(own, ourCounts, ours);
         var b = new Force(enemy, theirCounts, theirs);
-        double outgoing = Rate(a, b, scores.Warnings);
-        double incoming = Rate(b, a, scores.Warnings);
+        int pairs = ourCounts.Count * theirCounts.Count;
+        Span<long> baselineOut = pairs <= 128 ? stackalloc long[pairs] : new long[pairs];
+        Span<long> baselineIn = pairs <= 128 ? stackalloc long[pairs] : new long[pairs];
+        Span<long> afterOut = pairs <= 128 ? stackalloc long[pairs] : new long[pairs];
+        Span<long> afterIn = pairs <= 128 ? stackalloc long[pairs] : new long[pairs];
+        double outgoing = Rate(a, b, scores.Warnings, baselineOut);
+        double incoming = Rate(b, a, scores.Warnings, baselineIn);
         if (outgoing <= 0 || incoming <= 0)
         {
             scores.Warnings.Add("Excluded snapshots where one side has no measurable direct fire.");
@@ -166,17 +239,27 @@ internal sealed class PriorityScoring(PriorityRoster own, PriorityRoster enemy)
         for (int i = 0; i < ours.Length; i++)
         {
             if (!own.CanBuy(i, ours)) continue;
-            bool affects = own.Affects(i, ourCounts.Keys);
+            bool affects = ourCounts.Keys.Any(unit => own.Affects(i, unit));
             var (offense, defense) = own.Directions(i);
             // Keep eligible zeroes in historical averages, including armies with
             // none of the relevant units. Otherwise rare units dominate the ranking.
+            double nextOut = outgoing, nextIn = incoming;
             ours[i]++;
-            double? impact = affects ? ArmyEfficiency.Impact(outgoing, incoming,
-                offense ? Rate(a, b, scores.Warnings) : outgoing,
-                defense ? Rate(b, a, scores.Warnings) : incoming) : 0;
+            if (affects && offense) nextOut = Rate(a, b, scores.Warnings, afterOut);
+            if (affects && defense) nextIn = Rate(b, a, scores.Warnings, afterIn);
             ours[i]--;
-            if (impact.HasValue) scores.Add(own.Options[i], ours[i] - '0' + 1, impact.Value, frequency, affects);
-            else scores.Warnings.Add("Some purchases left no measurable two-way exchange.");
+            var impact = ArmyEfficiency.Impact(outgoing, incoming, nextOut, nextIn);
+            if (!impact.HasValue)
+            {
+                scores.Warnings.Add("Some purchases left no measurable two-way exchange.");
+                continue;
+            }
+            var gain = scores.Add(own.Options[i], ours[i] - '0' + 1, impact.Value, frequency, affects);
+            if (!affects) continue;
+            gain.Volleys ??= new();
+            bool effective = offense && Collect(gain.Volleys, i, a, b, false, baselineOut, afterOut, frequency, observed);
+            effective |= defense && Collect(gain.Volleys, i, b, a, true, baselineIn, afterIn, frequency, observed);
+            if (effective) gain.Effective += frequency;
         }
     }
 }

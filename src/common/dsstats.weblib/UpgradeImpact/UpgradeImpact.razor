@@ -156,6 +156,8 @@
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<ImpactUnit> Attackers { get; set; } = [];
     [Parameter, EditorRequired] public IReadOnlyList<ImpactUnit> Defenders { get; set; } = [];
+    [Parameter] public ImpactSelection? Selection { get; set; }
+    private bool initialized;
 
     private readonly HashSet<int> expanded = [];
     private readonly HashSet<(int Attacker, int Weapon, int Target)> details = [];
@@ -186,6 +188,15 @@
         }
         axes = pairs.Any(p => p.Target.Shields > 0) ? [Weapons, Armor, Shields] : [Weapons, Armor];
         if (!axes.Contains(Shields)) levels = levels.Set(Shields, 0);
+        if (!initialized && Selection is { } initial && pairs.FirstOrDefault(p => p.Key == initial.Key) is { } focus)
+        {
+            axis = initial.Axis;
+            levels = initial.Levels;
+            Line = focus.Upgrade(axis);
+            expanded.Add(GroupUnit(focus).Id);
+            details.Add(focus.Key);
+        }
+        initialized = true;
         SelectAxis(axes.Contains(axis) ? axis : Weapons);
     }
 
@@ -233,7 +244,9 @@
         return VisiblePairs()
             .Select(p => new Row(p, p.Calculator!.Volleys(levels), p.Calculator.Volleys(after)))
             .Where(r => !hideUnchanged || r.Before != r.After)
-            .GroupBy(r => GroupUnit(r.Pair)).OrderBy(g => g.Key.Name).ToList();
+            .OrderByDescending(r => r.Pair.Key == Selection?.Key)
+            .GroupBy(r => GroupUnit(r.Pair)).OrderByDescending(g => g.Any(r => r.Pair.Key == Selection?.Key))
+            .ThenBy(g => g.Key.Name).ToList();
     }
 
     private string? NextChange(ImpactMatchup pair, long current)

@@ -37,7 +37,7 @@ public partial class BuildsService
         // Bump Rules when scoring, replay mappings or unit normalization change.
         var revision = PilotBalance.Hash(new
         {
-            Rules = 1, Units = units,
+            Rules = 3, Units = units,
             Research = units.GroupBy(u => u.Commander).Select(g => ImpactResearch.Available(g.ToList()))
         });
         if (balance?.Revision != revision)
@@ -81,7 +81,12 @@ public partial class BuildsService
     private sealed class Distribution
     {
         private readonly Dictionary<ArmyUnit, double> ours = [], theirs = [];
-        private readonly Dictionary<(string Own, string Enemy), int> frequencies = [];
+        private readonly Dictionary<(string Own, string Enemy), Observations> frequencies = [];
+        private sealed class Observations
+        {
+            public int Count;
+            public Dictionary<(ArmyUnit Own, ArmyUnit Enemy), int> Pairs { get; } = [];
+        }
         private readonly HashSet<string> warnings = [];
         private readonly DateTime loaded = DateTime.UtcNow;
         private int count;
@@ -92,7 +97,11 @@ public partial class BuildsService
             foreach (var (unit, number) in pair.Own.Counts) ours[unit] = ours.GetValueOrDefault(unit) + number;
             foreach (var (unit, number) in pair.Enemy.Counts) theirs[unit] = theirs.GetValueOrDefault(unit) + number;
             var key = (pair.Own.State, pair.Enemy.State);
-            frequencies[key] = frequencies.GetValueOrDefault(key) + 1;
+            if (!frequencies.TryGetValue(key, out var observed)) frequencies[key] = observed = new();
+            observed.Count++;
+            foreach (var a in pair.Own.Counts.Keys)
+            foreach (var b in pair.Enemy.Counts.Keys)
+                observed.Pairs[(a, b)] = observed.Pairs.GetValueOrDefault((a, b)) + 1;
             warnings.UnionWith(pair.Warnings);
         }
 
@@ -103,13 +112,13 @@ public partial class BuildsService
             scores.Warnings.UnionWith(warnings);
             var a = ours.ToDictionary(x => x.Key, x => x.Value / count);
             var b = theirs.ToDictionary(x => x.Key, x => x.Value / count);
-            foreach (var (levels, weight) in frequencies)
+            foreach (var (levels, observed) in frequencies)
             {
                 token.ThrowIfCancellationRequested();
                 model.Score(scores, a, b, own.Apply(levels.Own, request.Own),
-                    enemy.Apply(levels.Enemy, request.Enemy), weight);
+                    enemy.Apply(levels.Enemy, request.Enemy), observed.Count, observed.Pairs);
             }
-            return scores.Result(loaded, own.Options, enemy.Options);
+            return scores.Result(loaded, own, enemy, composition: true);
         }
     }
 
@@ -140,7 +149,7 @@ public partial class BuildsService
                         t.RatingType == builds.RatingType)
                     .Select(t => t.Scores).ToListAsync(token);
                 foreach (var row in rows) scores.Merge(JsonSerializer.Deserialize<PriorityScores>(row)!);
-                return scores.Result(status.Updated);
+                return scores.Result(status.Updated, balance.Rosters[builds.Interest], balance.Rosters[builds.Versus]);
             }
             // Development and first deployment can serve a single matchup before the
             // scheduled job has finished. Never combine different balance revisions.
@@ -148,7 +157,7 @@ public partial class BuildsService
             var ratings = MatchingRatings(builds, period, db);
             await foreach (var pair in Pairs(db, ratings, null, balance, token))
                 pair.Score(balance, scores);
-            return scores.Result(DateTime.UtcNow);
+            return scores.Result(DateTime.UtcNow, balance.Rosters[builds.Interest], balance.Rosters[builds.Versus]);
         }))!;
     }
 

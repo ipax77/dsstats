@@ -5,6 +5,7 @@ using dsstats.shared;
 using dsstats.shared.Interfaces;
 using dsstats.shared.UpgradeImpact;
 using dsstats.weblib.Builds;
+using dsstats.weblib.UpgradeImpact;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Mvc;
@@ -28,6 +29,62 @@ public sealed partial class BuildsServiceTests
         DsUnitType.Light, WeaponTarget.Ground,
         [new ImpactWeapon(2, "Spines", 1, WeaponTarget.Ground, 12, 1, []) { IntervalSeconds = 0.59m }])
         { Cost = 100 };
+
+    [TestMethod]
+    public void PrioritiesCountPairsAcrossDaysAndReproduceTheSelectedConditions()
+    {
+        var adept = Hydra with
+        {
+            Commander = Commander.Protoss, Name = "Adept", Id = 10,
+            Weapons = [new ImpactWeapon(10, "Glaive Cannon", 1, WeaponTarget.Ground, 10, 1,
+                [new(DsUnitType.Light, 22, 2)]) { IntervalSeconds = 1.61m }]
+        };
+        var stalker = adept with
+        {
+            Id = 11, Name = "Stalker",
+            Weapons = [new ImpactWeapon(11, "Particle Disruptors", 1, WeaponTarget.Ground, 13, 1,
+                [new(DsUnitType.Armored, 18, 2)]) { IntervalSeconds = 1.34m }]
+        };
+        var marauder = Marine with { Id = 12, Name = "Marauder", Life = 125, Armor = 1, Attributes = DsUnitType.Armored };
+        var a = new PriorityRoster([adept, stalker]);
+        var b = new PriorityRoster([Marine, marauder]);
+        var scoring = new PriorityScoring(a, b);
+        var left = a.Observe([new("ProtossGroundWeaponsLevel1", 350)], 300).ToCharArray();
+        var right = b.Observe([new("ShieldWall", 375)], 300);
+        ArmyUnit first = new(0, ""), second = new(1, "");
+        var army = new Dictionary<ArmyUnit, double> { [first] = 4, [second] = 7 };
+        var totals = new PriorityScores();
+        scoring.Score(totals, army, army, left, right.ToCharArray(), 150);
+        var next = new PriorityScores();
+        scoring.Score(next, army, army, left, b.Apply(right, new() { ["Combat Shield"] = 1 }), 50);
+        scoring.Score(next, new() { [second] = 3 }, new() { [second] = 5 }, left, right.ToCharArray(), 800);
+        totals.Merge(JsonSerializer.Deserialize<PriorityScores>(JsonSerializer.Serialize(next))!);
+        UpgradeGain Step(PriorityScores s) => s.Result(null, a, b).Rankings.Single(r => r.Name == "Ground Weapons").Levels[0];
+        var step = Step(totals);
+        Assert.AreEqual((1000, 1000), (step.Samples, step.Effective));
+        var change = step.Changes.Single(c => c.Attacker == "Adept" && c.Target == "Marine");
+        Assert.AreEqual((3L, 2L, 150, 200), (change.Before, change.After, change.Changed, change.Comparable));
+        var other = step.Changes.Single(c => c.Attacker == "Stalker" && c.Target == "Marauder");
+        Assert.AreEqual((8L, 7L, 1000), (other.Before, other.After, other.Changed));
+        var condition = change.Conditions.Single();
+        Assert.IsFalse(condition.TargetResearch.Single(r => r.Id == "combat-shield").Enabled);
+        var url = ImpactSelection.Comparison(a.Commander, b.Commander, change, condition);
+        StringAssert.StartsWith(url, "te/upgrade-impact?attacker=Protoss&defender=Terran&compare=");
+        var query = Uri.UnescapeDataString(url.Split("&compare=")[1]);
+        var selected = ImpactSelection.Open(query, [adept, stalker], [Marine, marauder], out _, out var defense);
+        Assert.IsNotNull(selected);
+        Assert.AreEqual(45m, defense!.Units[0].Life);
+        Assert.AreEqual(55m, new ImpactArmy([Marine, marauder], []).Units[0].Life);
+        Assert.IsNull(ImpactSelection.Open(query, [stalker], [Marine, marauder], out _, out _));
+        Assert.IsNull(ImpactSelection.Open("bad", [adept], [Marine], out _, out _));
+
+        // The average armies contain all four pairings. Only two were observed.
+        var modeled = new PriorityScores();
+        scoring.Score(modeled, army, army, left, right.ToCharArray(), 5,
+            new() { [(first, second)] = 2, [(second, first)] = 3 });
+        Assert.IsFalse(Step(modeled).Changes.Any(c => c.Attacker == "Adept" && c.Target == "Marine"));
+        Assert.IsTrue(Step(modeled).Changes.All(c => c.Comparable is 2 or 3));
+    }
 
     [TestMethod]
     public void PrioritiesWeightFractionalArmiesOnlyAcrossValidTargets()
@@ -70,9 +127,11 @@ public sealed partial class BuildsServiceTests
         model.Score(scores, counts, counts, ours.ToCharArray(), theirs.ToCharArray(), 3);
         model.Score(scores, counts, counts, a.Apply(ours, new() { ["Infantry Weapons"] = 1 }), theirs.ToCharArray());
         model.Score(scores, counts, counts, a.Apply(ours, new() { ["Infantry Weapons"] = 3 }), theirs.ToCharArray());
-        var result = scores.Result(null);
+        var result = scores.Result(null, a, b);
         var weapons = result.Rankings.Single(r => r.Name == "Infantry Weapons");
         Assert.AreEqual(4, weapons.Samples);
+        Assert.AreEqual(4, weapons.Relevant);
+        Assert.AreEqual(4, weapons.Effective);
         Assert.AreEqual(100 * (3 * (15d / 13 - 1) + (13d / 12 - 1)) / 4, weapons.Percent, 1e-8);
         Assert.AreEqual(3, weapons.Levels[0].Samples);
         Assert.AreEqual(0, weapons.Levels[2].Samples);
@@ -83,7 +142,58 @@ public sealed partial class BuildsServiceTests
         Assert.AreEqual(0.61m / 1.5m, active.Weapons.Single().IntervalSeconds);
         var reverse = new PriorityScores();
         new PriorityScoring(b, a).Score(reverse, counts, counts, theirs.ToCharArray(), ours.ToCharArray());
-        Assert.AreEqual(20d, reverse.Result(null).Rankings.Single(r => r.Name == "Ground Armor").Percent, 1e-8);
+        var armor = reverse.Result(null, b, a).Rankings.Single(r => r.Name == "Ground Armor");
+        Assert.AreEqual(20d, armor.Percent, 1e-8);
+        Assert.AreEqual(1, armor.Effective);
+        var incoming = armor.Levels[0].Changes.Single();
+        Assert.IsTrue(incoming.Incoming);
+        StringAssert.StartsWith(ImpactSelection.Comparison(b.Commander, a.Commander, incoming, incoming.Conditions[0]),
+            "te/upgrade-impact?attacker=Terran&defender=Zerg&compare=");
+        Assert.AreEqual(ImpactAxis.Armor, incoming.Axis);
+        Assert.IsNull(result.Rankings.Single(r => r.Name == "Combat Shield").Changes.Single().Axis);
+        Assert.AreEqual(("Marine", "Hydralisk", 15L, 18L), (incoming.Attacker, incoming.Target, incoming.Before, incoming.After));
+    }
+
+    [TestMethod]
+    public void PrioritiesCountEligibleRelevantAndEffectiveOncePerWeightedSnapshot()
+    {
+        var a = new PriorityRoster([Marine, Marine with { Id = 3, Name = "Siege Tank", UpgradeNames = [] }]);
+        var b = new PriorityRoster([Hydra, Hydra with { Id = 4, Name = "Roach", Life = 6 }]);
+        var scoring = new PriorityScoring(a, b);
+        var scores = new PriorityScores();
+        var left = a.Observe([new("ShieldWall", 400)], 300).ToCharArray();
+        var right = b.Observe([new("ZergGroundArmorsLevel1", 401)], 300).ToCharArray();
+        var marines = new Dictionary<ArmyUnit, double> { [new(0, "")] = 4 };
+        var tanks = new Dictionary<ArmyUnit, double> { [new(1, "")] = 1 };
+        var hydras = new Dictionary<ArmyUnit, double> { [new(0, "")] = 3 };
+        var oneShot = new Dictionary<ArmyUnit, double> { [new(1, "")] = 2 };
+        scoring.Score(scores, tanks, hydras, left, right, 7);
+        scoring.Score(scores, marines, oneShot, left, right, 5);
+        scoring.Score(scores, marines, hydras, left, right, 3);
+        var line = scores.Result(null, a, b).Rankings.Single(x => x.Name == "Infantry Weapons");
+        Assert.AreEqual((15, 8, 3), (line.Samples, line.Relevant, line.Effective));
+        var step = line.Levels[0];
+        Assert.AreEqual((15, 8, 3), (step.Samples, step.Relevant, step.Effective));
+        Assert.AreEqual(100 * (15d / 13 - 1) * 3 / 15, line.Percent, 1e-8);
+    }
+
+    [TestMethod]
+    public void PrioritiesSpeedResearchCanHaveImpactWithoutAnEffectiveVolleyChange()
+    {
+        var a = new PriorityRoster([Marine with
+        {
+            Commander = Commander.Protoss, Name = "Adept", UpgradeNames = ["Resonating Glaives"]
+        }]);
+        var b = new PriorityRoster([Hydra]);
+        var scores = new PriorityScores();
+        var counts = new Dictionary<ArmyUnit, double> { [new(0, "")] = 1 };
+        new PriorityScoring(a, b).Score(scores, counts, counts,
+            a.Observe([new("AdeptPiercingAttack", 400)], 300).ToCharArray(),
+            b.Observe([new("ZergGroundArmorsLevel1", 401)], 300).ToCharArray(), 6);
+        var row = scores.Result(null, a, b).Rankings.Single(r => r.Name == "Resonating Glaives");
+        Assert.IsEmpty(row.Changes);
+        Assert.AreEqual((6, 6, 0), (row.Samples, row.Relevant, row.Effective));
+        Assert.AreEqual(45d, row.Percent, 1e-8);
     }
 
     [TestMethod]
@@ -106,6 +216,8 @@ public sealed partial class BuildsServiceTests
         theirs[b.Resolve("VikingAssault")!.Value] = 1;
         model.Score(scores, ours, theirs, left, right);
         Assert.AreEqual(1, scores.Lines["Infantry Weapons"][0].Count);
+        Assert.AreEqual("Assault mode", scores.Result(null, a, b).Rankings.Single(r => r.Name == "Infantry Weapons")
+            .Levels[0].Changes.Single().TargetForm);
         var missing = new PriorityScores();
         model.Score(missing, ours, theirs, left, b.Observe([], 300).ToCharArray());
         Assert.IsEmpty(missing.Lines);
@@ -178,6 +290,12 @@ public sealed partial class BuildsServiceTests
         Assert.AreEqual(0, await f.Service.RefreshUpgradePriorities(default));
         var stored = await f.Service.GetUpgradePriorities(request);
         Assert.AreEqual(JsonSerializer.Serialize(direct.Rankings), JsonSerializer.Serialize(stored.Rankings));
+        var day = await f.Context.UpgradeImpactDays.FirstAsync();
+        day.Revision = "old";
+        await f.Context.SaveChangesAsync();
+        var fallback = await f.Service.GetUpgradePriorities(request);
+        Assert.AreEqual(JsonSerializer.Serialize(direct.Rankings), JsonSerializer.Serialize(fallback.Rankings));
+        Assert.AreEqual(1, await f.Service.RefreshUpgradePriorities(default));
         await SeedPriorityMatch(f, 4, date);
         Assert.AreEqual(1, await f.Service.RefreshUpgradePriorities(default));
         var late = await f.Service.GetUpgradePriorities(request);
@@ -196,10 +314,41 @@ public sealed partial class BuildsServiceTests
     {
         await using var f = await TestFixture.CreateAsync();
         await SeedPriorityMatch(f, 1, DateTime.UtcNow.AddDays(-1));
+        var html = await RenderPriorities(f.Service);
+        foreach (var expected in new[] { "General", "Composition · 5 min", "2 paired snapshots",
+            "Infantry Weapons", "Combat Shield", "0 → +1", "1 → +2", "2 → +3", "—",
+            "Eligible <b", "Relevant <b", "Effective <b", "class=\"track\"",
+            "te/upgrade-impact?attacker=Terran&defender=Zerg", "Marine → Hydralisk", "15 → 13", "Frequency" })
+            StringAssert.Contains(html, expected);
+        Assert.IsFalse(html.Contains("Stimpack"));
+    }
+
+    [TestMethod]
+    public async Task PrioritiesPanelDistinguishesTinyGainsFromZeroAndUnavailableLevels()
+    {
+        var mock = new Mock<IBuildsService>();
+        mock.Setup(x => x.GetUpgradePriorities(It.IsAny<UpgradePriorityRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UpgradePriorityResult
+            {
+                Warnings = ["Example assumption"],
+                Rankings = [new("Weapons", 0.001, 3,
+                    [new(1, 0.09, 2, 1, 1), new(2, 0, 1, 1, 0), new(3, 0, 0, 0, 0)], 2, 1)]
+            });
+        var html = await RenderPriorities(mock.Object);
+        Assert.AreEqual(2, html.Split("<0.1%").Length - 1);
+        StringAssert.Contains(html, $">{0d:0.0}%</strong>");
+        StringAssert.Contains(html, ">—</strong>");
+        StringAssert.Contains(html, "Model notes");
+        StringAssert.Contains(html, "Example assumption");
+        Assert.IsFalse(html.Contains("exclamation-triangle"));
+    }
+
+    private static async Task<string> RenderPriorities(IBuildsService service)
+    {
         await using var services = new ServiceCollection().AddLogging()
-            .AddSingleton<IBuildsService>(f.Service).BuildServiceProvider();
+            .AddSingleton(service).BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        return await renderer.Dispatcher.InvokeAsync(async () =>
         {
             var panel = await renderer.RenderComponentAsync<UpgradePriorities>(
                 ParameterView.FromDictionary(new Dictionary<string, object?>
@@ -208,10 +357,6 @@ public sealed partial class BuildsServiceTests
                 }));
             return WebUtility.HtmlDecode(panel.ToHtmlString());
         });
-        foreach (var expected in new[] { "General", "Unit Distribution", "5 min", "2 paired snapshots",
-            "Infantry Weapons", "Combat Shield", "0 → +1", "1 → +2", "2 → +3", "—" })
-            StringAssert.Contains(html, expected);
-        Assert.IsFalse(html.Contains("Stimpack"));
     }
 
     [TestMethod]
@@ -231,6 +376,10 @@ public sealed partial class BuildsServiceTests
         factory.Setup(x => x.CreateClient("api")).Returns(client);
         var proxy = new apiServices.BuildsService(factory.Object);
         var changed = await proxy.GetUpgradePriorities(request with { Enemy = new() { ["Ground Armor"] = 2 } });
+        var change = changed.Rankings.Single(x => x.Name == "Infantry Weapons").Levels[0].Changes.Single();
+        Assert.AreEqual((23L, 18L, 2), (change.Before, change.After, change.Conditions.Single().Levels.Armor));
+        var general = await proxy.GetUpgradePriorities(new(request.Builds));
+        Assert.IsNotEmpty(general.Rankings.Single(x => x.Name == "Infantry Weapons").Levels[0].Changes);
         Assert.AreEqual(100 * (23d / 18 - 1), Gain(changed), 1e-8);
         Assert.AreEqual(Gain(response), Gain(await f.Service.GetUpgradePriorities(request)));
         var wider = request.Builds.Snapshot();

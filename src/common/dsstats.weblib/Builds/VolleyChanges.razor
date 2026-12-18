@@ -1,0 +1,96 @@
+@using dsstats.shared
+@using dsstats.shared.UpgradeImpact
+@using dsstats.weblib.UpgradeImpact
+
+<div class="matchups">
+    <div class="line labels">
+        <span>@(Modeled ? "Modeled matchups" : "Matchups")</span>
+        <span>Volleys</span>
+        <span>Frequency</span>
+    </div>
+    @foreach (var row in Rows.Take(all ? Rows.Length : Preview))
+    {
+        bool open = expanded.Contains(row);
+        <button type="button" class="line matchup" aria-expanded="@(open ? "true" : "false")"
+                @onclick="() => Toggle(row)">
+            <span class="pair">
+                <i class="bi @(open ? "bi-chevron-down" : "bi-chevron-right")" aria-hidden="true"></i>
+                <span>@Unit(row.Attacker, row.Form) → @Unit(row.Target, row.TargetForm)</span>
+            </span>
+            <span class="counts">@row.Before → @row.After</span>
+            <span>@Percent(row.Changed, row.Comparable)</span>
+        </button>
+        @if (open)
+        {
+            <div class="breakdown">
+                <div><b>@row.Weapon</b> · @(row.Incoming ? "Incoming" : "Outgoing") · @VolleyChangeText.Absolute(row.Before, row.After)</div>
+                <div class="frequencies">
+                    <span>With both units <b>@Frequency(row.Changed, row.Comparable)</b></span>
+                    <span>Overall <b>@Frequency(row.Changed, Eligible)</b></span>
+                </div>
+                @foreach (var condition in row.Conditions)
+                {
+                    var levels = condition.Levels;
+                    <div class="condition">
+                        <span>@condition.Samples.ToString("N0") @(condition.Samples == 1 ? "snapshot" : "snapshots") ·
+                            Weapons +@levels.Weapons · Armor +@levels.Armor@(row.HasShields ? $" · Shields +{levels.Shields}" : "")</span>
+                        @Research(row.Attacker, condition.AttackerResearch)
+                        @Research(row.Target, condition.TargetResearch)
+                        @if (row.Axis != null)
+                        {
+                            <a href="@ImpactSelection.Comparison(Own, Enemy, row, condition)">View in calculator ↗</a>
+                        }
+                        else
+                        {
+                            <span>The calculator compares level upgrades only.
+                                <a href="@ImpactSelection.Comparison(Own, Enemy, row, condition)">Open matchup ↗</a></span>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    }
+    @if (Rows.Length > Preview)
+    {
+        <button type="button" class="more" aria-expanded="@(all ? "true" : "false")" @onclick="() => all = !all">
+            @(all ? "Show fewer" : $"Show all {Rows.Length} changes")
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public UpgradeVolleyChange[] Rows { get; set; } = [];
+    [Parameter] public int Eligible { get; set; }
+    [Parameter] public Commander Own { get; set; }
+    [Parameter] public Commander Enemy { get; set; }
+    [Parameter] public bool Modeled { get; set; }
+
+    private const int Preview = 3;
+    private readonly HashSet<UpgradeVolleyChange> expanded = [];
+    private bool all;
+
+    private void Toggle(UpgradeVolleyChange row)
+    {
+        if (!expanded.Remove(row)) expanded.Add(row);
+    }
+
+    private static string Unit(string name, string form) => form.Length > 0 ? $"{name} ({form})" : name;
+    private static string Percent(int changed, int total)
+    {
+        if (total <= 0) return "—";
+        return (changed * 100d / total) switch
+        {
+            > 0 and < 0.1 => "<0.1%",
+            > 99.9 and < 100 => ">99.9%",
+            var value => $"{value:0.#}%"
+        };
+    }
+    private static string Frequency(int changed, int total) => $"{Percent(changed, total)} ({changed:N0}/{total:N0})";
+    private static RenderFragment Research(string name, VolleyResearch[] choices) =>
+        @<text>
+            @if (choices.Length > 0)
+            {
+                <span>@name · @string.Join(" · ", choices.Select(r => $"{r.Name} {(r.Enabled ? "on" : "off")}"))</span>
+            }
+        </text>;
+}

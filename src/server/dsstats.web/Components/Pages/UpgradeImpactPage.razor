@@ -50,6 +50,15 @@
     }
     else
     {
+        @if (selection != null)
+        {
+            <p class="small" role="status">Comparison from Builds · Changes here are temporary.
+                <a href="@ImpactSelection.Matchup(attacker, defender)">Use saved settings</a></p>
+        }
+        else if (notice != null)
+        {
+            <p class="small" role="status">@notice</p>
+        }
         @if (attackers.Research.Length + defenders.Research.Length > 0)
         {
             <div class="research">
@@ -60,7 +69,8 @@
                 </button>
             </div>
         }
-        <UpgradeImpact @key="(attacker, defender)" Attackers="attackers.Units" Defenders="defenders.Units" />
+        <UpgradeImpact @key="(attacker, defender, selection)" Attackers="attackers.Units" Defenders="defenders.Units"
+                       Selection="selection" />
     }
 </section>
 
@@ -74,6 +84,11 @@
     private bool loading;
     private string? error;
     private CancellationTokenSource? pending;
+    [SupplyParameterFromQuery(Name = "attacker")] public string? From { get; set; }
+    [SupplyParameterFromQuery(Name = "defender")] public string? To { get; set; }
+    [SupplyParameterFromQuery] public string? Compare { get; set; }
+    private ImpactSelection? selection;
+    private string? notice;
 
     protected override async Task OnInitializedAsync()
     {
@@ -88,7 +103,21 @@
         {
             // Blocked or malformed browser storage should not prevent comparisons.
         }
-        await Load();
+    }
+
+    protected override Task OnParametersSetAsync()
+    {
+        notice = null;
+        if (Enum.TryParse<Commander>(From, true, out var a) && UpgradeImpactRequest.IsSelectable(a) &&
+            Enum.TryParse<Commander>(To, true, out var b) && UpgradeImpactRequest.IsSelectable(b))
+        {
+            (attacker, defender) = (a, b);
+            return LoadMatchup(Compare);
+        }
+        if (From != null || To != null || Compare != null)
+            notice = "This matchup is unavailable. Showing the default matchup.";
+        (attacker, defender) = (Commander.Terran, Commander.Zerg);
+        return LoadMatchup(null);
     }
 
     private Dictionary<string, bool> Choices(string key)
@@ -100,6 +129,7 @@
 
     private async Task Save()
     {
+        if (selection != null) return;
         try
         {
             await JS.InvokeVoidAsync("localStorage.setItem", StorageKey, JsonSerializer.Serialize(preferences));
@@ -117,7 +147,7 @@
     private Task Swap()
     {
         (attacker, defender) = (defender, attacker);
-        if (loading || error != null) return Load();
+        if (loading || error != null || selection != null) return Load();
         (attackers, defenders) = (defenders, attackers);
         if (attacker == defender)
         {
@@ -129,9 +159,16 @@
         return Task.CompletedTask;
     }
 
-    private async Task Load()
+    private Task Load()
+    {
+        notice = null;
+        return LoadMatchup(null);
+    }
+
+    private async Task LoadMatchup(string? comparison)
     {
         pending?.Cancel();
+        selection = null;
         using var request = new CancellationTokenSource();
         pending = request;
         loading = true;
@@ -140,8 +177,21 @@
         {
             var units = await Builds.GetUpgradeImpactRosters(new(attacker, defender), request.Token);
             if (request.IsCancellationRequested) return;
-            attackers = new(units.Where(u => u.Commander == attacker).ToList(), Choices(attacker.ToString()));
-            defenders = new(units.Where(u => u.Commander == defender).ToList(),
+            var left = units.Where(u => u.Commander == attacker).ToList();
+            var right = units.Where(u => u.Commander == defender).ToList();
+            if (comparison != null)
+            {
+                selection = ImpactSelection.Open(comparison, left, right, out var a, out var b);
+                if (selection != null)
+                {
+                    attackers = a!;
+                    defenders = b!;
+                    return;
+                }
+                notice = "This comparison could not be reproduced. Showing the matchup with your usual settings.";
+            }
+            attackers = new(left, Choices(attacker.ToString()));
+            defenders = new(right,
                 Choices(attacker == defender ? $"{defender}:mirror" : defender.ToString()));
             if (attackers.Units.Count == 0 || defenders.Units.Count == 0)
                 error = $"No units available for {(attackers.Units.Count == 0 ? attacker : defender)}.";

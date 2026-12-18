@@ -2,18 +2,24 @@
 @using dsstats.shared
 @using dsstats.shared.Interfaces
 @using dsstats.shared.UpgradeImpact
+@using dsstats.weblib.UpgradeImpact
 @inject IBuildsService Builds
 @implements IDisposable
 
 <section class="card border-0 shadow-sm mt-3 priorities" aria-label="Upgrade Impact">
     <div class="card-header bgchart2 border-0 py-3">
-        <h5 class="mb-2 fw-bold">Upgrade Impact</h5>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <h5 class="mb-0 fw-bold">Upgrade Impact</h5>
+            <a class="small" href="@ImpactSelection.Matchup(Request.Interest, Request.Versus)">
+                Open Upgrade Impact Calculator <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+            </a>
+        </div>
         <div class="btn-group btn-group-sm" role="group" aria-label="Upgrade ranking view">
             <button type="button" class="btn @Button(false)" aria-pressed="@Pressed(false)"
                     @onclick="() => Switch(false)">General</button>
             <button type="button" class="btn @Button(true)" aria-pressed="@Pressed(true)"
                     disabled="@(Request.Breakpoint == Breakpoint.None)"
-                    @onclick="() => Switch(true)">Unit Distribution · @Snapshot</button>
+                    @onclick="() => Switch(true)">Composition · @Snapshot</button>
         </div>
     </div>
     <div class="card-body bgchart">
@@ -61,19 +67,33 @@
                     <span> · Updated @updated.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</span>
                 }
             </div>
-            @if (result.Warnings.Length > 0)
-            {
-                <details class="small my-2">
-                    <summary class="text-warning"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
-                        Assumptions and missing data (@result.Warnings.Length)</summary>
+            <details class="small text-body-secondary my-2">
+                <summary><i class="bi bi-info-circle" aria-hidden="true"></i> How to read the estimates</summary>
+                <p class="my-2">Impact estimates the change in minerals destroyed per mineral lost under continuous fire, using current balance.</p>
+                <ul class="mb-2 ps-3">
+                    <li><b>Eligible</b> counts scored snapshots where the upgrade can still be researched.</li>
+                    <li><b>Relevant</b> counts eligible snapshots with units that benefit from it.</li>
+                    <li><b>Effective</b> counts relevant snapshots where at least one attacker needs a different number of volleys to kill a target.</li>
+                    <li>One volley is one attack, even if it fires several shots. Each pair counts once per snapshot.
+                        Frequency uses only comparable snapshots with that pair. Overall uses all eligible snapshots for the upgrade step.</li>
+                </ul>
+                <p class="mb-2">Faster attacks can improve impact without changing volley counts.
+                    @if (distribution)
+                    {
+                        <span>Composition uses the same average armies for every upgrade scenario.</span>
+                    }
+                </p>
+                @if (result.Warnings.Length > 0)
+                {
+                    <b>Model notes</b>
                     <ul class="mb-0">
                         @foreach (var warning in result.Warnings)
                         {
                             <li>@warning</li>
                         }
                     </ul>
-                </details>
-            }
+                }
+            </details>
             @if (result.Rankings.Length == 0)
             {
                 <p class="my-2" role="status">@(result.Snapshots == 0 ? "No paired snapshots available." : "No upgrades available to rank for these armies and levels.")</p>
@@ -85,7 +105,10 @@
                 {
                     @if (row.Levels.Length == 0)
                     {
-                        <div class="rank">@Rank(row)</div>
+                        <div class="rank">
+                            @Rank(row)
+                            @Changes(row.Changes, row.Samples, row.Effective)
+                        </div>
                     }
                     else
                     {
@@ -95,14 +118,15 @@
                             {
                                 <div class="level small">
                                     <span>@(step.Level - 1) → +@step.Level</span>
-                                    <span class="text-body-secondary">@step.Samples.ToString("N0") eligible</span>
                                     <strong>@(step.Samples == 0 ? "—" : Signed(step.Percent))</strong>
+                                    @Metrics(step.Samples, step.Relevant, step.Effective)
+                                    @Changes(step.Changes, step.Samples, step.Effective)
                                 </div>
                             }
                         </details>
                     }
                 }
-                <p class="small text-body-secondary mb-0 mt-2">Estimated change in minerals destroyed per mineral lost under continuous fire, using current balance. Expand a family to see each level. A dash means no eligible samples.</p>
+                <p class="small text-body-secondary mb-0 mt-2">Expand a family to see each level. A dash means no eligible samples.</p>
             }
         }
     </div>
@@ -122,15 +146,37 @@
     };
     private string Button(bool mode) => mode == distribution ? "btn-primary" : "btn-outline-info";
     private string Pressed(bool mode) => mode == distribution ? "true" : "false";
-    private static string Signed(double gain) => gain.ToString("+0.0;-0.0;0.0") + "%";
+    private static string Signed(double gain) => gain is > 0 and < 0.1
+        ? "<0.1%" : gain.ToString("+0.0;-0.0;0.0") + "%";
+
+    private static RenderFragment Metrics(int eligible, int relevant, int effective) =>
+        @<span class="metrics text-body-secondary">
+            <span>Eligible <b>@eligible.ToString("N0")</b></span>
+            <span>Relevant <b>@relevant.ToString("N0")</b></span>
+            <span>Effective <b>@effective.ToString("N0")</b></span>
+        </span>;
+
+    private RenderFragment Changes(UpgradeVolleyChange[] changes, int samples, int effective) =>
+        @<text>
+            @if (changes.Length > 0)
+            {
+                <VolleyChanges @key="changes" Rows="changes" Eligible="samples" Modeled="distribution"
+                               Own="Request.Interest" Enemy="Request.Versus" />
+            }
+            else if (effective > 0 && distribution)
+            {
+                <span class="no-pairs">The average armies show a change, but no observed pair has a comparable change.</span>
+            }
+        </text>;
 
     private RenderFragment Rank(UpgradeRanking row) => @<div class="score">
-        <span class="name">@row.Name <small class="text-body-secondary">@row.Samples.ToString("N0") eligible</small></span>
+        <span class="name">@row.Name</span>
         <span class="track" aria-hidden="true">
             <span class="fill @(row.Percent < 0 ? "bg-danger" : "bg-info")"
                   style="width: @Width(row.Percent)%"></span>
         </span>
         <strong>@Signed(row.Percent)</strong>
+        @Metrics(row.Samples, row.Relevant, row.Effective)
     </div>;
 
     private string Width(double value)

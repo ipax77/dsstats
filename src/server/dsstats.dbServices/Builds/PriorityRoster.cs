@@ -19,6 +19,7 @@ internal sealed class PriorityRoster
     private readonly List<UpgradeOption> options = [];
     private readonly ConcurrentDictionary<int, IReadOnlyList<ImpactUnit>> variants = new();
     private readonly ImpactResearch[] research;
+    private readonly int[] researchMasks;
     private readonly int firstResearch;
     private readonly bool[] offensive;
     public Commander Commander { get; }
@@ -40,6 +41,8 @@ internal sealed class PriorityRoster
         firstResearch = options.Count;
         offensive = Enumerable.Range(0, firstResearch).Select(i => Lines.Any(l => l.Weapons == i)).ToArray();
         research = ImpactResearch.Available(units);
+        researchMasks = units.Select(unit => research.Select((item, i) =>
+            item.Effects.Any(e => e.Unit == unit.Name) ? 1 << i : 0).Aggregate(0, (a, b) => a | b)).ToArray();
         foreach (var item in research)
         {
             int line = options.Count;
@@ -104,10 +107,34 @@ internal sealed class PriorityRoster
         return (offensive[line], !offensive[line]);
     }
 
-    public bool Affects(int line, IEnumerable<ArmyUnit> army) =>
-        army.Any(unit => line < firstResearch
+    public bool Affects(int line, ArmyUnit unit) => line < firstResearch
             ? Lines[unit.Index].Weapons == line || Lines[unit.Index].Armor == line || Lines[unit.Index].Shields == line
-            : research[line - firstResearch].Effects.Any(e => e.Unit == Units[unit.Index].Name));
+            : (researchMasks[unit.Index] & (1 << (line - firstResearch))) != 0;
+
+    public ImpactAxis? Axis(string name)
+    {
+        int line = Array.FindIndex(Options, o => o.Name == name);
+        if (line < 0 || line >= firstResearch) return null;
+        if (offensive[line]) return ImpactAxis.Weapons;
+        return Lines.Any(l => l.Shields == line) ? ImpactAxis.Shields : ImpactAxis.Armor;
+    }
+
+    public int ResearchMask(int index, char[] state)
+    {
+        int mask = researchMasks[index];
+        for (int i = 0; i < research.Length; i++)
+        {
+            if ((mask & (1 << i)) == 0) continue;
+            if (state[firstResearch + i] == Unknown) return -1;
+            if (state[firstResearch + i] != '1') mask &= ~(1 << i);
+        }
+        return mask;
+    }
+
+    public VolleyResearch[] Settings(int index, int mask) => research
+        .Select((r, i) => (r, bit: 1 << i))
+        .Where(x => (researchMasks[index] & x.bit) != 0)
+        .Select(x => new VolleyResearch(x.r.Id, x.r.Name, (mask & x.bit) != 0)).ToArray();
 
     public IReadOnlyList<ImpactUnit> Profile(char[] state)
     {
