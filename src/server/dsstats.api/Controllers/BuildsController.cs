@@ -20,6 +20,14 @@ public class BuildsController(
         return Ok(response);
     }
 
+    [HttpPost("upgrade-impact/priorities")]
+    public async Task<ActionResult<UpgradePriorityResult>> GetUpgradePriorities(
+        [FromBody] UpgradePriorityRequest request, CancellationToken token = default)
+    {
+        if (!request.IsValid()) return BadRequest("Invalid matchup, breakpoint or upgrade levels.");
+        return Ok(await buildsService.GetUpgradePriorities(request, token));
+    }
+
     [HttpPost("upgrade-impact/rosters")]
     public async Task<ActionResult<List<ImpactUnit>>> GetUpgradeImpactRosters(
         [FromBody] UpgradeImpactRequest request, CancellationToken token = default)

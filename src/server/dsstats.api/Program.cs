@@ -151,6 +151,7 @@ builder.Services.AddOptions<ReplayUserRatingOptions>()
 if (builder.Environment.IsProduction())
 {
     builder.Services.AddHostedService<TimedHostedService>();
+    builder.Services.AddHostedService<UpgradePriorityWorker>();
 }
 
 builder.Services.AddSignalR();
@@ -216,7 +217,8 @@ builder.Services.AddScoped<IInHouseAuthService, InHouseAuthService>();
 builder.Services.AddStats();
 builder.Services.AddSingleton(builder.Configuration.GetSection("UpgradeBreakpoints:Thresholds")
     .Get<dsstats.shared.BreakpointThresholds>() ?? new dsstats.shared.BreakpointThresholds());
-builder.Services.AddScoped<IBuildsService, BuildsService>();
+builder.Services.AddScoped<BuildsService>();
+builder.Services.AddScoped<IBuildsService>(sp => sp.GetRequiredService<BuildsService>());
 builder.Services.AddScoped<IUnitLifeCostService, UnitLifeCostService>();
 builder.Services.AddScoped<IBuildDetailsService, BuildDetailsService>();
 builder.Services.AddScoped<IPatchNotesService, PatchNotesService>();

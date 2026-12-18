@@ -10,6 +10,14 @@ public class BuildsService(IHttpClientFactory httpClientFactory) : IBuildsServic
 {
     private readonly HttpClient _httpClient = httpClientFactory.CreateClient("api");
 
+    public async Task<UpgradePriorityResult> GetUpgradePriorities(UpgradePriorityRequest request, CancellationToken token = default)
+    {
+        using var response = await _httpClient.PostAsJsonAsync("api10/Builds/upgrade-impact/priorities", request, token);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<UpgradePriorityResult>(cancellationToken: token)
+            ?? throw new InvalidDataException("Missing upgrade priorities.");
+    }
+
     public async Task<List<ImpactUnit>> GetUpgradeImpactRosters(UpgradeImpactRequest request, CancellationToken token = default)
     {
         using var response = await _httpClient.PostAsJsonAsync("api10/Builds/upgrade-impact/rosters", request, token);

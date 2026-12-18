@@ -11,6 +11,7 @@ public sealed record ImpactUnit(int Id, Commander Commander, string Name, decima
     int Shields, int ShieldArmor, DsUnitType Attributes, WeaponTarget Movement, List<ImpactWeapon> Weapons)
 {
     public List<string> UpgradeNames { get; init; } = [];
+    public int Cost { get; init; }
     public int ArmorBelowHalf { get; init; }
     public int DamageCap { get; init; }
     public int DamageReductionPercent { get; init; }

@@ -1456,14 +1456,14 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.Property<int>("Duration")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("PlaybackSource")
+                        .HasColumnType("boolean");
+
                     b.Property<int?>("RecordingDurationMs")
                         .HasColumnType("integer");
 
                     b.Property<int>("ReplayId")
                         .HasColumnType("integer");
-
-                    b.Property<bool>("PlaybackSource")
-                        .HasColumnType("boolean");
 
                     b.Property<bool>("Selected")
                         .HasColumnType("boolean");
@@ -2061,6 +2061,54 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.ToTable("Upgrades");
                 });
 
+            modelBuilder.Entity("dsstats.db.UpgradeImpactDay", b =>
+                {
+                    b.Property<DateTime>("Day")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("RatingCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("RatingIdSum")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("RefreshedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Revision")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Day");
+
+                    b.ToTable("UpgradeImpactDays");
+                });
+
+            modelBuilder.Entity("dsstats.db.UpgradeImpactTotal", b =>
+                {
+                    b.Property<int>("Interest")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Versus")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RatingType")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("Day")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Scores")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Interest", "Versus", "RatingType", "Day");
+
+                    b.HasIndex("Day");
+
+                    b.ToTable("UpgradeImpactTotals");
+                });
+
             modelBuilder.Entity("dsstats.db.UploadJob", b =>
                 {
                     b.Property<int>("UploadJobId")
@@ -2642,6 +2690,17 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.Navigation("DsUnit");
                 });
 
+            modelBuilder.Entity("dsstats.db.UpgradeImpactTotal", b =>
+                {
+                    b.HasOne("dsstats.db.UpgradeImpactDay", "Source")
+                        .WithMany("Totals")
+                        .HasForeignKey("Day")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Source");
+                });
+
             modelBuilder.Entity("dsstats.db.ArcadeReplay", b =>
                 {
                     b.Navigation("Players");
@@ -2724,6 +2783,11 @@ namespace dsstats.migrations.postgresql.Migrations
             modelBuilder.Entity("dsstats.db.UnitModels.DsWeapon", b =>
                 {
                     b.Navigation("BonusDamages");
+                });
+
+            modelBuilder.Entity("dsstats.db.UpgradeImpactDay", b =>
+                {
+                    b.Navigation("Totals");
                 });
 #pragma warning restore 612, 618
         }

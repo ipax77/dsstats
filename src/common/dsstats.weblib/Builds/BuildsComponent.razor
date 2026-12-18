@@ -3,6 +3,7 @@
 @using Microsoft.JSInterop
 @using dsstats.shared;
 @using dsstats.shared.Interfaces;
+@using dsstats.shared.UpgradeImpact
 @using dsstats.weblib.Players
 @using dsstats.weblib.Replays
 @inject IBuildsService BuildsService
@@ -97,6 +98,7 @@
 			</div>
 
 			<!-- Build Composition -->
+			@{ var totalCost = response.Units.Sum(u => u.Cost); }
 			@if (response.Units.Count > 0)
 			{
 				<div class="card border-0 shadow-sm">
@@ -118,7 +120,6 @@
 								<tbody>
 									@{
 										var maxCount = response.Units.Max(u => u.Count);
-										var totalCost = response.Units.Sum(u => u.Cost);
 									}
 									@foreach (var unit in response.Units.OrderByDescending(u => u.Count))
 									{
@@ -127,19 +128,7 @@
 
 										<tr>
 											<td class="ps-4 fw-semibold">
-												@if (SupportsBreakpoints)
-												{
-													<button type="button" class="btn btn-sm @(selectedUnit == unit ? "btn-info" : "btn-outline-info") text-start"
-															aria-pressed="@(selectedUnit == unit ? "true" : "false")"
-															disabled="@isLoading" title="Filter upgrade breakpoints"
-															@onclick="() => selectedUnit = selectedUnit == unit ? null : unit">
-														@unit.Name @unit.Form
-													</button>
-												}
-												else
-												{
-													@unit.Name
-												}
+												@unit.Name @unit.Form
 											</td>
 											<td class="text-end">@unit.Count.ToString("F1")</td>
 											<td class="text-end">@unit.Cost.ToString("N0")</td>
@@ -173,10 +162,15 @@
 					</div>
 				</div>
 
-				@if (SupportsBreakpoints && !isLoading)
-				{
-					<UpgradeBreakpoints Request="loadedRequest" SelectedUnit="selectedUnit" ClearUnit="() => selectedUnit = null" />
-				}
+			}
+			@if (UpgradeImpactRequest.IsSelectable(loadedRequest.Interest) && UpgradeImpactRequest.IsSelectable(loadedRequest.Versus))
+			{
+				<div hidden="@isLoading">
+					<UpgradePriorities Request="loadedRequest" />
+				</div>
+			}
+			@if (response.Units.Count > 0)
+			{
 
 				<!-- Unit Cost Breakdown -->
 				<div class="row g-3 mt-3">
@@ -338,8 +332,6 @@
 
 	BuildsResponse response = new();
 	BuildsRequest loadedRequest = new();
-	BuildUnit? selectedUnit;
-	bool SupportsBreakpoints => UpgradeBreakpointRequest.Supports(Request.Interest, Request.Versus);
 	bool isLoading = false;
 	CancellationTokenSource cts = new();
 	CancellationTokenSource? loadCts;
@@ -381,7 +373,6 @@
 		var token = currentLoadCts.Token;
 
 		isLoading = true;
-		selectedUnit = null;
 		upgradeTimingModal?.Clear();
 		gasTimingModal?.Clear();
 		await InvokeAsync(StateHasChanged);

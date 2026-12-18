@@ -5,6 +5,7 @@ namespace dsstats.shared.Interfaces;
 
 public interface IBuildsService
 {
+    Task<UpgradePriorityResult> GetUpgradePriorities(UpgradePriorityRequest request, CancellationToken token = default);
     Task<List<ImpactUnit>> GetUpgradeImpactRosters(UpgradeImpactRequest request, CancellationToken token = default);
     Task<UpgradeBreakpointResponse> GetUpgradeBreakpoints(UpgradeBreakpointRequest request, CancellationToken token = default);
     Task<BuildsResponse> GetBuildResponse(BuildsRequest request, CancellationToken token = default);
