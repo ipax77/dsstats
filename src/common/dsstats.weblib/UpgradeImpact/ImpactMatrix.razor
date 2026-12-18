@@ -67,7 +67,7 @@
         {
             var before = Pair.Calculator!.Volleys(Levels);
             var after = Pair.Calculator.Volleys(After);
-            if (before != after) return $"changes the count from {before} to {after} volleys.";
+            if (before != after) return $"changes the count from {before} to {after} volleys ({VolleyChangeText.Relative(before, after)}).";
             var other = Axis == Weapons ? Defense : Weapons;
             for (int i = 0; i <= 3; i++)
             {

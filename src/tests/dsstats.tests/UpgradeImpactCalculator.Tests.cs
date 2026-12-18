@@ -109,6 +109,54 @@ public sealed class UpgradeImpactCalculatorTests
     }
 
     [TestMethod]
+    [DataRow(ImpactAxis.Armor)]
+    [DataRow(ImpactAxis.Weapons)]
+    public async Task ComparisonShowsBothDirectionsFromUpgradingUnitsPerspective(ImpactAxis axis)
+    {
+        var marine = Zergling with { Id = 2, Commander = Commander.Terran, Name = "Marine", Life = 45, Weapons = [Rifle] };
+        var hydra = Zergling with { Name = "Hydralisk", Life = 90,
+            Weapons = [Rifle with { Id = 3, Name = "Needle Spines", Damage = 12 }] };
+        var pair = axis == ImpactAxis.Armor
+            ? ImpactMatchup.Create([marine], [hydra]).Single()
+            : ImpactMatchup.Create([hydra], [marine]).Single();
+
+        var html = await RenderComparison(pair, axis);
+        StringAssert.Contains(html, "Marine volleys to kill you");
+        StringAssert.Contains(html, "Volleys to kill Marine");
+        foreach (var value in new[] { "15", "18", "23", "30", "4", "3" })
+            StringAssert.Contains(html, $">{value}</strong>");
+        foreach (var delta in new[] { "+3", "+5", "+7", "-1", "+20.0%", "+27.8%", "+30.4%", "-25.0%" })
+            StringAssert.Contains(html, $">{delta}</");
+    }
+
+    [TestMethod]
+    public async Task ComparisonRetainsSupportedDirectionWhenOpponentCannotFireBack()
+    {
+        var marine = Zergling with { Id = 2, Commander = Commander.Terran, Name = "Marine", Weapons = [Rifle] };
+        var pair = ImpactMatchup.Create([marine], [Zergling]).Single();
+        var html = await RenderComparison(pair, ImpactAxis.Weapons);
+        StringAssert.Contains(html, "No weapon data for Zergling.");
+        StringAssert.Contains(html, "Volleys to kill Zergling");
+        StringAssert.Contains(html, ">6</strong>");
+    }
+
+    private static async Task<string> RenderComparison(ImpactMatchup pair, ImpactAxis axis)
+    {
+        await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        return await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var rendered = await renderer.RenderComponentAsync<UpgradeComparison>(
+                ParameterView.FromDictionary(new Dictionary<string, object?>
+                {
+                    [nameof(UpgradeComparison.Pair)] = pair,
+                    [nameof(UpgradeComparison.Axis)] = axis
+                }));
+            return System.Net.WebUtility.HtmlDecode(rendered.ToHtmlString());
+        });
+    }
+
+    [TestMethod]
     public void MatchupsFilterTargetsAndFlagUncertainOrUnsupportedCases()
     {
         var marine = Zergling with { Commander = Commander.Terran, Name = "Marine",

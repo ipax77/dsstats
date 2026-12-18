@@ -64,7 +64,7 @@ button:focus-visible, summary:focus-visible {
 .segments button + button { border-left: 1px solid var(--edge); }
 button:hover { background: #1a3049; }
 .segments button[aria-pressed=true] { background: var(--primary); color: white; }
-.attacker { border-bottom: 1px solid var(--edge); }
+.unit-group { border-bottom: 1px solid var(--edge); }
 h2 { font-size: 1.04rem; margin: 0; }
 h2 button { width: 100%; padding: .85rem .3rem; gap: .65rem; font-weight: 650; text-align: left; }
 h2 i, .target i { color: var(--blue); font-size: .85rem; }
@@ -72,7 +72,7 @@ h2 i, .target i { color: var(--blue); font-size: .85rem; }
 .weapon { color: var(--blue); margin: .2rem .4rem .3rem; font-size: .86rem; }
 .columns {
     display: grid;
-    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) minmax(0, 1fr) 1rem;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, .9fr) minmax(0, 1.35fr) 1rem;
     align-items: center;
     gap: .4rem;
     padding: .8rem;
@@ -88,6 +88,7 @@ h2 i, .target i { color: var(--blue); font-size: .85rem; }
 .counts span { font-weight: 400; color: var(--muted); margin: 0 .28rem; }
 .effect, .unchanged { font-size: .85rem; font-weight: 600; }
 .effect { display: inline-block; color: #5cf4c6; background: #073c35; border-radius: .3rem; padding: .15rem .5rem; }
+.effect span { white-space: nowrap; }
 .unchanged, small { color: var(--muted); }
 small { display: block; font-size: .78rem; }
 .assumed { color: #ffd384; }
@@ -103,8 +104,9 @@ small { display: block; font-size: .78rem; }
     .toolbar { padding: .8rem 0; }
     .line { width: 100%; }
     .line select { min-width: 0; flex: 1; }
-    .columns { grid-template-columns: 1.2fr 1fr 1fr .75rem; padding: .6rem .35rem; gap: .25rem; }
+    .columns { grid-template-columns: 1.3fr .85fr 1.15fr .75rem; padding: .6rem .35rem; gap: .25rem; }
     .counts span { margin: 0; }
     .effect, .unchanged, .heading, small { font-size: .76rem; }
-    .effect { padding-inline: .25rem; }
+    .effect { padding-inline: .2rem; }
+    .effect span { display: block; }
 }
