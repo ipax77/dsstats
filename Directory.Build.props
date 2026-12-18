@@ -8,7 +8,7 @@
     <DsstatsMyDsstatsPatch>2</DsstatsMyDsstatsPatch>
     <DsstatsServicePatch>0</DsstatsServicePatch>
     <DsstatsMauiPatch>0</DsstatsMauiPatch>
-    <DsstatsServerPatch>0</DsstatsServerPatch>
+    <DsstatsServerPatch>1</DsstatsServerPatch>
 
     <DsstatsVersionBase>$(DsstatsVersionMajor).$(DsstatsParserLine)</DsstatsVersionBase>
     <DsstatsParserVersion>$(DsstatsVersionBase).$(DsstatsParserPatch)</DsstatsParserVersion>
