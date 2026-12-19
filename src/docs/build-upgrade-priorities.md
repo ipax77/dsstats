@@ -51,14 +51,66 @@ Sum contributions before dividing by all eligible snapshots for the family or le
 
 The [scorer](../server/dsstats.dbServices/Builds/PriorityScoring.cs) uses current balance for all periods. Exact Viking forms take precedence. When several direct weapons fit, prefer a research unlock, then siege mode, then the first supported weapon by ID. The panel flags assumptions and omissions. A missing rate on either side makes the ratio unavailable.
 
-## Refresh and deployment
+## General query periods
 
-Apply the provider's `UpgradeImpactDaily` EF migration before deploying the API. It creates `UpgradeImpactDays` and `UpgradeImpactTotals`. In production, [TimedHostedService](../server/dsstats.api/Services/TimedHostedService.cs) starts the refresh after the 03:30 UTC arcade job successfully publishes ratings. It skips the refresh if the job fails, is skipped, or a previous refresh is still running. A long backfill can continue alongside hourly work.
+The six periods of up to a year use the existing Builds date boundaries and score replay snapshots on demand. These include both 90-day periods, both 12-month periods, This Year and Last Year. The API caches each result for 15 minutes. A different matchup direction, rating type, date range or balance revision gets its own result.
 
-The refresh aggregates by UTC game day, matchup and rating type, storing sums and sample counts so period averages remain weighted. Checkpoints use non-leaver rating counts and the sum of their IDs. New or late ratings trigger a rebuild of the affected game day. Each day is saved atomically, newest first.
+**All Time** merges stored scores for completed UTC calendar months with a live query for the current month. Each month starts at midnight UTC on the first day and ends just before the next month starts. At the start of January, for example, the live query includes December until the December totals are ready. Each snapshot counts once. Merge the sums, counts, pair contributions and volley conditions before calculating percentages.
 
-Scoring revision 4 adds summed pair contributions alongside counts and grouped conditions in the existing `Scores` JSON. Rebuild historical days through the normal refresh. Include days with zero changes when merging comparable counts. Calculate percentages and mean contributions after merging. Roster indices and research masks are valid only within one balance revision.
+All Time can fill up to 12 missing or outdated **completed** months from replays, in addition to the current month. It combines adjacent gaps and skips months that are ready. A completed month with no matching pairs contributes zero. If more than 12 months are missing, the panel shows a waiting or refresh message with a Retry button. The shorter periods, Composition and standalone calculator stay available.
 
-The API caches efficiency tables by balance revision and paired distribution samples for three hours. It checks roster data every 15 minutes and at daily refresh. Changes to unit data or available research invalidate the revision. Bump `Rules` in [GetBalance](../server/dsstats.dbServices/Builds/BuildsService.Priorities.cs) after changes to mappings or calculation logic. An in-place replay correction that leaves the rating signature unchanged requires invalidating the affected day's revision.
+The API caches combat tables by balance revision and keeps paired composition samples for three hours. It checks roster data every 15 minutes and during a refresh. Bump `Rules` in [LoadBalance](../server/dsstats.dbServices/Builds/BuildsService.Priorities.cs) after changes to mappings or calculation logic. Scores use roster indices and research masks that are valid only for the same balance revision.
 
-Before the first refresh, during a balance rebuild or in development without the scheduled refresh, the API can compute General directly for the requested matchup. It caches that fallback for 15 minutes. An initial request over a long history can therefore cost more than a request against published totals.
+## Deployment and first calculation
+
+1. Stop the old API and apply the matching [server migration bundle](../../DEPLOY.md#ef-migration-and-downgrade-policy). The `UpgradeImpactMonthly` migration drops `UpgradeImpactTotals` and `UpgradeImpactDays` immediately. It creates `UpgradeImpactMonths`, `UpgradeImpactMonthlyTotals` and `UpgradeImpactActivations`. Replay and rating data stay intact. A downgrade recreates empty daily tables. Recover their contents from a backup or run the old daily job again.
+2. Start the new API and web release. Verify a recent General matchup. On a database with years of history, All Time will be waiting for activation. Neither startup nor the nightly job starts the first rebuild.
+3. After ratings are available, send the authenticated POST below once. Use the existing admin key in the `Authorization` header. The example expects an HTTPS server origin in `DSSTATS_ORIGIN` and the key in `DSSTATS_ADMIN_AUTH`.
+
+```powershell
+Invoke-RestMethod -Method Post `
+    -Uri "$env:DSSTATS_ORIGIN/api10/Admin/trigger-upgrade-impact" `
+    -Headers @{ Authorization = $env:DSSTATS_ADMIN_AUTH }
+```
+
+A successful response with `started = true` confirms that the job was accepted. Check API logs for completion and errors. The route uses the existing admin rate limit. An overlapping start returns HTTP 409. The trigger can be repeated to retry unfinished or changed months. It skips months that are already current.
+
+## Nightly updates and recovery
+
+The first manual start persists activation before the calculation begins. After a successful 03:30 UTC ratings job, [TimedHostedService](../server/dsstats.api/Services/TimedHostedService.cs) requests another refresh. A skipped or failed ratings job leaves the monthly results alone. A running refresh can continue alongside hourly work. Run the scheduler on a single API instance because the job lock is local to that process.
+
+[The refresh](../server/dsstats.dbServices/Builds/BuildsService.PriorityRefresh.cs) compares ordered non-leaver replay IDs and rating types by UTC game month. A late upload, deletion or change to rating eligibility affects the month of the game. Renumbering rating rows alone leaves the scores valid. A balance or scoring revision change requires rebuilding history. The job starts with the most recent completed month and commits one month at a time, including empty months. On interruption, retry manually or wait for the next successful nightly ratings run.
+
+Corrections to units or upgrades that retain the same eligible replay IDs need explicit invalidation. With the refresh idle, set `Revision` to NULL on the affected `UpgradeImpactMonths` row, then trigger a refresh. Avoid editing individual score payloads.
+
+### Check the result on MySQL
+
+The first query reports published checkpoints by revision. A month that has never been published has no row yet. Compare the range and counts with the expected history and the job's progress log. The second query reports MySQL's estimated allocation, including indexes.
+
+```sql
+SELECT Revision, COUNT(*) AS Months, MIN(Month) AS Oldest,
+       MAX(Month) AS Newest, MAX(RefreshedUtc) AS LastUpdate
+FROM UpgradeImpactMonths
+GROUP BY Revision;
+
+SELECT TABLE_NAME, ROUND((DATA_LENGTH + INDEX_LENGTH) / 1073741824, 3) AS GiB
+FROM information_schema.TABLES
+WHERE TABLE_SCHEMA = DATABASE()
+  AND TABLE_NAME IN ('UpgradeImpactMonths', 'UpgradeImpactMonthlyTotals', 'UpgradeImpactActivations');
+```
+
+For validation, compare General against direct scoring over identical dates and rating types. Check paired snapshots, eligibility, rankings, pair contributions and volley details. Small floating-point differences can result from grouping sums by month. Verify that a repeat refresh with unchanged inputs publishes zero months and an isolated correction publishes only the affected month.
+
+### Local MySQL benchmark
+
+On 19 December 2026, rebuilding 70 completed months from local replays (February 2021 through November 2026) took 19 min 38 s. The monthly totals table held 52,795 rows and used 4.55 GiB including indexes. This is about 85% below the 30.950 GiB reported for the production daily table. The databases differ in MySQL version and replay coverage, so verify production size after the first run. An unchanged refresh took 1.24 s. Invalidating and rebuilding November alone took 6.59 s.
+
+These are individual service calls with balance data loaded. The first three columns of timings start with an empty result cache for the selected period. All Time includes live December results.
+
+| Matchup | Last 90 days | Last 12 months | All Time | All Time cached |
+| --- | ---: | ---: | ---: | ---: |
+| Horner vs Nova | 96 ms | 1,083 ms | 486 ms | 4.69 ms |
+| Raynor vs Kerrigan | 113 ms | 801 ms | 354 ms | 2.23 ms |
+| Terran vs Protoss | 609 ms | 4,274 ms | 973 ms | 2.38 ms |
+
+Across these matchups, direct and merged scores agreed within rounding error for 28,290 paired snapshots from 2026. With 12 completed months missing, All Time returned the same snapshot counts as with full coverage in 1.59–4.91 s. With 13 missing, it reported that activation was pending and returned no partial results.

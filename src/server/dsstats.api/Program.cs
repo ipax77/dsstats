@@ -187,6 +187,8 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddSingleton<AuthenticationFilterAttribute>();
 builder.Services.AddSingleton<UploadService>();
 builder.Services.AddSingleton<ArcadeJobService>();
+builder.Services.AddSingleton<UpgradeImpactJob>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<UpgradeImpactJob>());
 builder.Services.AddSingleton(new ReplayMatchingOptions(
     builder.Configuration.GetValue<bool>("dsstats:MergeSeededReplays"),
     builder.Configuration.GetValue<bool>("dsstats:MergeFallbackReplays"),

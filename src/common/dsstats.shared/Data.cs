@@ -102,9 +102,11 @@ public static class Data
         return new(number, colorClass);
     }
 
-    public static TimePeriodInfo GetTimePeriodInfo(TimePeriod timePeriod)
+    public static TimePeriodInfo GetTimePeriodInfo(TimePeriod timePeriod) =>
+        GetTimePeriodInfo(timePeriod, DateTime.UtcNow);
+
+    public static TimePeriodInfo GetTimePeriodInfo(TimePeriod timePeriod, DateTime now)
     {
-        var now = DateTime.UtcNow;
         DateTime start, end;
         string name;
         bool hasEnd = true;

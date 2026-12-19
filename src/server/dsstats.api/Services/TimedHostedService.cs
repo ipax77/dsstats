@@ -1,7 +1,6 @@
 ﻿using dsstats.api.Hubs;
 using dsstats.dbServices;
 using dsstats.dbServices.BuildDetails;
-using dsstats.dbServices.Builds;
 using dsstats.dbServices.InHouse;
 using dsstats.shared.Interfaces;
 using Microsoft.AspNetCore.SignalR;
@@ -10,7 +9,7 @@ namespace dsstats.api.Services;
 
 public class TimedHostedService(
     ArcadeJobService arcadeJobService,
-    IServiceScopeFactory scopeFactory,
+    UpgradeImpactJob upgradeImpact,
     IRatingService ratingService,
     BuildDetailGenerationService buildDetailGenerationService,
     IInHouseGameSessionService sessionService,
@@ -19,21 +18,8 @@ public class TimedHostedService(
     ILogger<TimedHostedService> logger) : BackgroundService
 {
     private static readonly TimeSpan InHouseInactivityLimit = TimeSpan.FromHours(12);
-    internal Task UpgradeRefresh { get; private set; } = Task.CompletedTask;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        try
-        {
-            await RunTimedWorkAsync(stoppingToken);
-        }
-        finally
-        {
-            await UpgradeRefresh;
-        }
-    }
-
-    private async Task RunTimedWorkAsync(CancellationToken stoppingToken)
     {
         DateTime nowTime = DateTime.UtcNow;
         DateTime startTime = new(nowTime.Year, nowTime.Month, nowTime.Day, nowTime.Hour, 30, 0);
@@ -101,32 +87,14 @@ public class TimedHostedService(
             return;
         }
 
-        // A historical backfill can span multiple hourly ticks. Keep just one refresh in flight.
-        if (!UpgradeRefresh.IsCompleted)
-        {
-            logger.LogWarning("Skipping upgrade rankings because the previous refresh is still running.");
-            return;
-        }
-
-        UpgradeRefresh = RefreshUpgradePrioritiesAsync(token);
-    }
-
-    private async Task RefreshUpgradePrioritiesAsync(CancellationToken token)
-    {
         try
         {
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var builds = scope.ServiceProvider.GetRequiredService<BuildsService>();
-            int days = await builds.RefreshUpgradePriorities(token);
-            logger.LogInformation("Updated upgrade rankings for {Days} days.", days);
+            await upgradeImpact.TryStartAsync(manual: false, token);
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        catch (Exception ex) when (!token.IsCancellationRequested)
         {
-            // Graceful shutdown
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Daily upgrade rankings refresh failed.");
+            // A failed activation lookup must not skip the remaining daily maintenance.
+            logger.LogError(ex, "Could not start the monthly Upgrade Impact refresh.");
         }
     }
 

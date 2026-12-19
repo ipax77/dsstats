@@ -3,6 +3,7 @@ using dsstats.shared;
 using dsstats.shared.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using System.Runtime.InteropServices;
 
 namespace dsstats.dbServices.Builds;
@@ -11,8 +12,11 @@ public partial class BuildsService(
     IDbContextFactory<DsstatsContext> contextFactory,
     IMemoryCache memoryCache,
     IUnitLifeCostService unitLifeCostService,
-    BreakpointThresholds? thresholds = null) : IBuildsService
+    BreakpointThresholds? thresholds = null,
+    TimeProvider? clock = null,
+    ILogger<BuildsService>? logger = null) : IBuildsService
 {
+    private readonly TimeProvider time = clock ?? TimeProvider.System;
     private readonly IUnitLifeCostService _unitLifeCostService = unitLifeCostService;
     private const string VanadiumPlatingControllerUpgrade = "VanadiumPlatingController";
     private const int AnecdotalTimingThreshold = 10;

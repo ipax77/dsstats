@@ -389,97 +389,149 @@ public sealed partial class BuildsServiceTests
         }
     }
 
-    [TestMethod]
-    public async Task GeneralReusesFallbackUntilAllDaysArePublished()
+    private sealed class ImpactClock : TimeProvider
     {
-        await using var f = await TestFixture.CreateAsync();
-        var date = DateTime.UtcNow.Date.AddDays(-3);
-        await SeedPriorityMatch(f, 1, date);
-        await SeedPriorityMatch(f, 2, date.AddDays(1));
-        var request = new UpgradePriorityRequest(PriorityBuilds());
-        var direct = await f.Service.GetUpgradePriorities(request);
-        Assert.AreEqual(4, direct.Snapshots);
+        public DateTime Now { get; set; } = new(2025, 1, 15, 12, 0, 0, DateTimeKind.Utc);
+        public override DateTimeOffset GetUtcNow() => Now;
+        public DateTime Current => new(Now.Year, Now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+    }
 
-        await f.Service.RefreshUpgradePriorities(default);
-        var pending = await f.Context.UpgradeImpactDays.SingleAsync(d => d.Day == date);
-        pending.Revision = null;
-        pending.RefreshedUtc = null;
-        await f.Context.SaveChangesAsync();
-        Assert.AreSame(direct, await f.Service.GetUpgradePriorities(request));
+    private static UpgradePriorityRequest GeneralRequest(TimePeriod period = TimePeriod.AllTime)
+    {
+        var request = PriorityBuilds();
+        request.TimePeriod = period;
+        return new(request);
+    }
 
-        Assert.AreEqual(1, await f.Service.RefreshUpgradePriorities(default));
-        var published = await f.Service.GetUpgradePriorities(request);
-        Assert.AreNotSame(direct, published);
-        Assert.AreEqual(direct.Snapshots, published.Snapshots);
-        Assert.AreSame(published, await f.Service.GetUpgradePriorities(request));
+    private static TestDbContextFactory<DsstatsContext> PriorityFactory(TestFixture f) =>
+        new(new DbContextOptionsBuilder<DsstatsContext>().UseSqlite(f.Connection,
+            o => o.MigrationsAssembly("dsstats.migrations.sqlite")).Options);
+
+    // Summing a month before merging can change the last bits of doubles.
+    // Compare every other field exactly, including the order of conditions.
+    private static void AssertSameScores(UpgradePriorityResult direct, UpgradePriorityResult result)
+    {
+        static string Scores(UpgradePriorityResult value)
+        {
+            static UpgradeContribution[] Round(UpgradeContribution[] items) =>
+                items.Select(c => c with { Points = Math.Round(c.Points, 9) }).ToArray();
+            return JsonSerializer.Serialize(value with
+            {
+                UpdatedUtc = null,
+                Rankings = value.Rankings.Select(r => r with
+                {
+                    Percent = Math.Round(r.Percent, 9),
+                    Contributions = Round(r.Contributions),
+                    Levels = r.Levels.Select(l => l with
+                    {
+                        Percent = Math.Round(l.Percent, 9),
+                        Contributions = Round(l.Contributions)
+                    }).ToArray()
+                }).ToArray()
+            });
+        }
+        Assert.AreEqual(Scores(direct), Scores(result));
     }
 
     [TestMethod]
-    [DataRow(true)]
-    [DataRow(false)]
-    public async Task DailyUpgradeRefreshRequiresSuccessfulRatingPublication(bool success)
+    public async Task GeneralCombinesWeightedMonthsAndLiveGapsWithoutDoubleCounting()
     {
-        await using var f = await TestFixture.CreateAsync();
-        await SeedPriorityMatch(f, 1, DateTime.UtcNow.Date.AddDays(-1));
-        await using var services = new ServiceCollection()
-            .AddScoped(_ => f.Service)
-            .BuildServiceProvider(validateScopes: true);
+        var clock = new ImpactClock();
+        await using var f = await TestFixture.CreateAsync(clock);
+        var date = clock.Current.AddMonths(-3);
+        await SeedPriorityMatch(f, 1, date);
+        await SeedPriorityMatch(f, 2, date.AddDays(1));
+        await SeedPriorityMatch(f, 3, date, LeaverType.OneLeaver);
+        await SeedPriorityMatch(f, 4, clock.Current.AddSeconds(-1));
+        await SeedPriorityMatch(f, 5, clock.Current);
+        var request = GeneralRequest();
+        var direct = await f.Service.GetUpgradePriorities(request);
+        Assert.AreEqual(8, direct.Snapshots);
+        Assert.AreEqual(1, direct.Rankings.Single(r => r.Name == "Infantry Weapons").Levels[0].Samples);
+
+        Assert.AreEqual(3, await f.Service.RefreshUpgradePriorities(default));
+        Assert.AreEqual(0, await f.Service.RefreshUpgradePriorities(default));
+        Assert.IsFalse(await f.Context.UpgradeImpactMonthlyTotals.AnyAsync(t => t.Month == date.AddMonths(1)));
+        Assert.IsFalse(await f.Context.UpgradeImpactMonths.AnyAsync(m => m.Month == clock.Current));
+        var stored = await f.Service.GetUpgradePriorities(request);
+        Assert.AreNotSame(direct, stored);
+        Assert.AreSame(stored, await f.Service.GetUpgradePriorities(request));
+        AssertSameScores(direct, stored);
+
+        await f.Context.UpgradeImpactMonths.Where(m => m.Month != date.AddMonths(1))
+            .ExecuteUpdateAsync(set => set.SetProperty(m => m.Revision, "old"));
+        var fallback = await f.Service.GetUpgradePriorities(request);
+        Assert.AreNotSame(stored, fallback);
+        AssertSameScores(direct, fallback);
+        Assert.AreEqual(2, await f.Service.RefreshUpgradePriorities(default));
+        await SeedPriorityMatch(f, 6, date);
+        Assert.AreEqual(1, await f.Service.RefreshUpgradePriorities(default));
+        Assert.AreEqual(10, (await f.Service.GetUpgradePriorities(request)).Snapshots);
+        var rifle = await f.Context.DsWeapons.FirstAsync(w => w.Name == "Rifle");
+        rifle.DamagePerUpgrade = 0;
+        await f.Context.SaveChangesAsync();
+        Assert.AreEqual(3, await f.Service.RefreshUpgradePriorities(default));
+        var changed = await f.Service.GetUpgradePriorities(request);
+        Assert.AreEqual(0d, changed.Rankings.Single(r => r.Name == "Infantry Weapons").Percent, 1e-8);
+    }
+
+    [TestMethod]
+    public async Task GeneralFallsBackForTwelveMissingMonthsAndWaitsForThirteen()
+    {
+        var clock = new ImpactClock();
+        await using var f = await TestFixture.CreateAsync(clock);
+        await SeedPriorityMatch(f, 1, clock.Current.AddMonths(-13));
+        await SeedPriorityMatch(f, 2, clock.Current);
+        var request = GeneralRequest();
+        var result = await f.Service.GetUpgradePriorities(request);
+        Assert.AreEqual(UpgradePriorityStatus.AwaitingActivation, result.Status);
+        Assert.IsEmpty(result.Rankings);
+        f.Context.UpgradeImpactActivations.Add(new() { StartedUtc = clock.Now });
+        await f.Context.SaveChangesAsync();
+        Assert.AreEqual(UpgradePriorityStatus.Refreshing, (await f.Service.GetUpgradePriorities(request)).Status);
+        Assert.AreEqual(13, await f.Service.RefreshUpgradePriorities(default));
+        await f.Context.UpgradeImpactMonths.Where(m => m.Month != clock.Current.AddMonths(-13)).ExecuteDeleteAsync();
+        var live = await f.Service.GetUpgradePriorities(request);
+        Assert.AreEqual(UpgradePriorityStatus.Ready, live.Status);
+        Assert.AreEqual(4, live.Snapshots);
+        clock.Now = clock.Current.AddMonths(1);
+        Assert.AreEqual(UpgradePriorityStatus.Refreshing, (await f.Service.GetUpgradePriorities(request)).Status);
+        Assert.AreEqual(13, await f.Service.RefreshUpgradePriorities(default));
+        Assert.AreEqual(4, (await f.Service.GetUpgradePriorities(request)).Snapshots);
+    }
+
+    [TestMethod]
+    public async Task MonthlyUpgradeRefreshRequiresManualActivationAndSuccessfulRatingPublication()
+    {
+        var clock = new ImpactClock();
+        await using var f = await TestFixture.CreateAsync(clock);
+        await SeedPriorityMatch(f, 1, clock.Current.AddMonths(-1));
+        await using var services = new ServiceCollection().AddScoped(_ => f.Service).BuildServiceProvider();
         var scopes = services.GetRequiredService<IServiceScopeFactory>();
-        var publication = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var ratings = new Mock<IRatingService>();
-        ratings.Setup(r => r.CreateRatings()).Returns(publication.Task);
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             { ["SC2Arcade:CrawlEnabled"] = "false" }).Build();
         var arcade = new ArcadeJobService(scopes, Mock.Of<IImportService>(), ratings.Object,
             NullLogger<ArcadeJobService>.Instance, config);
-        var scheduler = new TimedHostedService(arcade, scopes, ratings.Object, null!, null!, null!, null!,
+        using var job = new UpgradeImpactJob(scopes, PriorityFactory(f), NullLogger<UpgradeImpactJob>.Instance);
+        var scheduler = new TimedHostedService(arcade, job, ratings.Object, null!, null!, null!, null!,
             NullLogger<TimedHostedService>.Instance);
+        await scheduler.RunDailyRatingsAsync(default);
+        Assert.IsFalse(await f.Context.UpgradeImpactActivations.AnyAsync());
+        Assert.IsFalse(await f.Context.UpgradeImpactMonths.AnyAsync());
 
-        var daily = scheduler.RunDailyRatingsAsync(default);
-        ratings.Verify(r => r.CreateRatings(), Times.Once);
-        Assert.IsFalse(daily.IsCompleted);
-        Assert.IsFalse(await f.Context.UpgradeImpactDays.AnyAsync());
-
-        if (success) publication.SetResult();
-        else publication.SetException(new InvalidOperationException("Rating publication failed."));
-        await daily;
-        await scheduler.UpgradeRefresh;
-        Assert.AreEqual(success, await f.Context.UpgradeImpactDays.AnyAsync(d => d.RefreshedUtc != null));
-    }
-
-    [TestMethod]
-    public async Task PrioritiesDailyTotalsMatchDirectScoringAndHandleLateUploads()
-    {
-        await using var f = await TestFixture.CreateAsync();
-        var date = DateTime.UtcNow.Date.AddDays(-3);
-        await SeedPriorityMatch(f, 1, date);
-        await SeedPriorityMatch(f, 2, date.AddDays(1));
-        await SeedPriorityMatch(f, 3, date, LeaverType.OneLeaver);
-        var request = new UpgradePriorityRequest(PriorityBuilds());
-        var direct = await f.Service.GetUpgradePriorities(request);
-        Assert.AreEqual(4, direct.Snapshots);
-        Assert.AreEqual(1, direct.Rankings.Single(r => r.Name == "Infantry Weapons").Levels[0].Samples);
-        Assert.AreEqual(2, await f.Service.RefreshUpgradePriorities(default));
-        Assert.AreEqual(0, await f.Service.RefreshUpgradePriorities(default));
-        var stored = await f.Service.GetUpgradePriorities(request);
-        Assert.AreEqual(JsonSerializer.Serialize(direct.Rankings), JsonSerializer.Serialize(stored.Rankings));
-        var day = await f.Context.UpgradeImpactDays.FirstAsync();
-        day.Revision = "old";
+        // Simulate a restart after activation but before the first successful month.
+        f.Context.UpgradeImpactActivations.Add(new() { StartedUtc = clock.Now });
         await f.Context.SaveChangesAsync();
-        var fallback = await f.Service.GetUpgradePriorities(request);
-        Assert.AreEqual(JsonSerializer.Serialize(direct.Rankings), JsonSerializer.Serialize(fallback.Rankings));
-        Assert.AreEqual(1, await f.Service.RefreshUpgradePriorities(default));
-        await SeedPriorityMatch(f, 4, date);
-        Assert.AreEqual(1, await f.Service.RefreshUpgradePriorities(default));
-        var late = await f.Service.GetUpgradePriorities(request);
-        Assert.AreEqual(6, late.Snapshots);
-        Assert.AreEqual(2, await f.Context.UpgradeImpactDays.CountAsync());
-        var rifle = await f.Context.DsWeapons.FirstAsync(w => w.Name == "Rifle");
-        rifle.DamagePerUpgrade = 0;
-        await f.Context.SaveChangesAsync();
-        Assert.AreEqual(2, await f.Service.RefreshUpgradePriorities(default));
-        var changed = await f.Service.GetUpgradePriorities(request);
-        Assert.AreEqual(0d, changed.Rankings.Single(r => r.Name == "Infantry Weapons").Percent, 1e-8);
+        ratings.Setup(r => r.CreateRatings()).ThrowsAsync(new InvalidOperationException("Publication failed"));
+        await scheduler.RunDailyRatingsAsync(default);
+        await job.Completion;
+        Assert.IsFalse(await f.Context.UpgradeImpactMonths.AnyAsync());
+        ratings.Setup(r => r.CreateRatings()).Returns(Task.CompletedTask);
+        await scheduler.RunDailyRatingsAsync(default);
+        await job.Completion;
+        Assert.AreEqual(1, await f.Context.UpgradeImpactMonths.CountAsync());
+        ratings.Verify(r => r.CreateRatings(), Times.Exactly(3));
     }
 
     [TestMethod]
@@ -544,7 +596,7 @@ public sealed partial class BuildsServiceTests
         Assert.IsFalse(html.Contains("exclamation-triangle"));
     }
 
-    private static async Task<string> RenderPriorities(IBuildsService service)
+    private static async Task<string> RenderPriorities(IBuildsService service, BuildsRequest? request = null)
     {
         await using var services = new ServiceCollection().AddLogging()
             .AddSingleton(service).BuildServiceProvider();
@@ -554,7 +606,7 @@ public sealed partial class BuildsServiceTests
             var panel = await renderer.RenderComponentAsync<UpgradePriorities>(
                 ParameterView.FromDictionary(new Dictionary<string, object?>
                 {
-                    [nameof(UpgradePriorities.Request)] = PriorityBuilds()
+                    [nameof(UpgradePriorities.Request)] = request ?? PriorityBuilds()
                 }));
             return WebUtility.HtmlDecode(panel.ToHtmlString());
         });

@@ -58,6 +58,16 @@
                 <button type="button" class="btn btn-sm btn-secondary" @onclick="Load">Retry</button>
             </div>
         }
+        else if (result is { Status: not UpgradePriorityStatus.Ready })
+        {
+            <div class="my-3" role="status">
+                @(result.Status == UpgradePriorityStatus.AwaitingActivation
+                    ? "All Time rankings are waiting for the first calculation."
+                    : "All Time rankings are being refreshed.")
+                You can still choose a shorter period.
+                <button type="button" class="btn btn-sm btn-secondary" @onclick="Load">Retry</button>
+            </div>
+        }
         else if (result != null)
         {
             <div class="small text-body-secondary">

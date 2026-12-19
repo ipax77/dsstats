@@ -65,6 +65,16 @@ public class AdminController(
         return Ok(new { started = true });
     }
 
+    [HttpPost("trigger-upgrade-impact")]
+    [EnableRateLimiting("admin")]
+    public async Task<IActionResult> TriggerUpgradeImpact([FromServices] UpgradeImpactJob job, CancellationToken token)
+    {
+        if (!IsAuthorized()) return Unauthorized();
+        if (!await job.TryStartAsync(manual: true, token))
+            return Conflict(new { started = false, reason = "already running" });
+        return Ok(new { started = true });
+    }
+
     [HttpPost("trigger-build-detail-generation")]
     [EnableRateLimiting("admin")]
     public IActionResult TriggerBuildDetailGeneration()

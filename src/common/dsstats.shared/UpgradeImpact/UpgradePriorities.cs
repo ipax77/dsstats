@@ -38,8 +38,11 @@ public sealed record UpgradeRanking(string Name, double Percent, int Samples, Up
     public UpgradeVolleyChange[] Changes { get; init; } = [];
 }
 
+public enum UpgradePriorityStatus { Ready, AwaitingActivation, Refreshing }
+
 public sealed record UpgradePriorityResult
 {
+    public UpgradePriorityStatus Status { get; init; }
     public UpgradeRanking[] Rankings { get; init; } = [];
     public UpgradeOption[] Own { get; init; } = [];
     public UpgradeOption[] Enemy { get; init; } = [];
