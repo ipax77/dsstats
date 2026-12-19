@@ -500,7 +500,7 @@ public sealed partial class BuildsServiceTests
         public UnitLifeCostService UnitLifeCostService { get; }
         public IMemoryCache MemoryCache { get; }
 
-        public static async Task<TestFixture> CreateAsync()
+        public static async Task<TestFixture> CreateAsync(TimeProvider? clock = null)
         {
             var connection = new SqliteConnection("Filename=:memory:");
             await connection.OpenAsync();
@@ -516,7 +516,7 @@ public sealed partial class BuildsServiceTests
 
             var cache = new MemoryCache(new MemoryCacheOptions());
             var unitLifeCostService = new UnitLifeCostService(contextFactory, cache);
-            var service = new BuildsService(contextFactory, cache, unitLifeCostService);
+            var service = new BuildsService(contextFactory, cache, unitLifeCostService, clock: clock);
             return new TestFixture(connection, context, service, unitLifeCostService, cache);
         }
 

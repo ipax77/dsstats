@@ -2061,30 +2061,42 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.ToTable("Upgrades");
                 });
 
-            modelBuilder.Entity("dsstats.db.UpgradeImpactDay", b =>
+            modelBuilder.Entity("dsstats.db.UpgradeImpactActivation", b =>
                 {
-                    b.Property<DateTime>("Day")
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartedUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<long>("RatingCount")
-                        .HasColumnType("bigint");
+                    b.HasKey("Id");
 
-                    b.Property<long>("RatingIdSum")
-                        .HasColumnType("bigint");
+                    b.ToTable("UpgradeImpactActivations");
+                });
 
-                    b.Property<DateTime?>("RefreshedUtc")
+            modelBuilder.Entity("dsstats.db.UpgradeImpactMonth", b =>
+                {
+                    b.Property<DateTime>("Month")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("RefreshedUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Revision")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
-                    b.HasKey("Day");
+                    b.Property<string>("SourceHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
-                    b.ToTable("UpgradeImpactDays");
+                    b.HasKey("Month");
+
+                    b.ToTable("UpgradeImpactMonths");
                 });
 
-            modelBuilder.Entity("dsstats.db.UpgradeImpactTotal", b =>
+            modelBuilder.Entity("dsstats.db.UpgradeImpactMonthlyTotal", b =>
                 {
                     b.Property<int>("Interest")
                         .HasColumnType("integer");
@@ -2095,18 +2107,18 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.Property<int>("RatingType")
                         .HasColumnType("integer");
 
-                    b.Property<DateTime>("Day")
+                    b.Property<DateTime>("Month")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Scores")
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.HasKey("Interest", "Versus", "RatingType", "Day");
+                    b.HasKey("Interest", "Versus", "RatingType", "Month");
 
-                    b.HasIndex("Day");
+                    b.HasIndex("Month");
 
-                    b.ToTable("UpgradeImpactTotals");
+                    b.ToTable("UpgradeImpactMonthlyTotals");
                 });
 
             modelBuilder.Entity("dsstats.db.UploadJob", b =>
@@ -2690,11 +2702,11 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.Navigation("DsUnit");
                 });
 
-            modelBuilder.Entity("dsstats.db.UpgradeImpactTotal", b =>
+            modelBuilder.Entity("dsstats.db.UpgradeImpactMonthlyTotal", b =>
                 {
-                    b.HasOne("dsstats.db.UpgradeImpactDay", "Source")
+                    b.HasOne("dsstats.db.UpgradeImpactMonth", "Source")
                         .WithMany("Totals")
-                        .HasForeignKey("Day")
+                        .HasForeignKey("Month")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -2785,7 +2797,7 @@ namespace dsstats.migrations.postgresql.Migrations
                     b.Navigation("BonusDamages");
                 });
 
-            modelBuilder.Entity("dsstats.db.UpgradeImpactDay", b =>
+            modelBuilder.Entity("dsstats.db.UpgradeImpactMonth", b =>
                 {
                     b.Navigation("Totals");
                 });

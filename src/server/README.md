@@ -55,6 +55,13 @@ The solution is divided into several projects:
     dotnet run
     ```
 
+## Monthly Upgrade Impact totals
+
+The `UpgradeImpactMonthly` migration drops both daily aggregate tables. After deployment,
+an administrator must start the first rebuild with `POST /api10/Admin/trigger-upgrade-impact`.
+That first start enables automatic updates after successful nightly ratings publication.
+See the [migration, trigger and recovery instructions](../docs/build-upgrade-priorities.md#deployment-and-first-calculation).
+
 ## Replay identity and duplicate detection
 
 Apply the replay identity migration before deploying the matching API.

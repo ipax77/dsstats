@@ -67,6 +67,23 @@ public sealed class ImportServiceDuplicatesTests
     }
 
     [TestMethod]
+    public async Task RecentDuplicateAuditLogsOneWarningSummaryEvenWithoutCandidates()
+    {
+        await using var fixture = await Fixture.Create();
+        var logger = new Mock<ILogger<ImportService>>();
+        var importer = fixture.WithOptions(new(), logger.Object);
+        var replay = CreateReplay("Direct Strike", 800, 100);
+        replay.Gametime = DateTime.UtcNow.AddMinutes(-3);
+        await fixture.Importer.InsertReplays([replay]);
+
+        await importer.AuditRecentDuplicates(default);
+
+        var warning = logger.Invocations.Single(call => call.Method.Name == "Log"
+            && Equals(call.Arguments[0], LogLevel.Warning));
+        StringAssert.Contains(warning.Arguments[2].ToString()!, "Read-only replay audit [Entries, 1]");
+    }
+
+    [TestMethod]
     public async Task RepeatedAuditsLeaveBothRecordingsAndLinksUntouched()
     {
         await using var fixture = await Fixture.Create();

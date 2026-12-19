@@ -22,12 +22,13 @@ public class AdminArcadeRecoveryTests
     [DataRow(null, "secret")]
     [DataRow("secret", null)]
     [DataRow("secret", "wrong")]
-    public void RatingJobTriggers_RequireConfiguredAdminKey(string? expected, string? provided)
+    public async Task RatingJobTriggers_RequireConfiguredAdminKey(string? expected, string? provided)
     {
         using var fixture = new Fixture(expected);
         var controller = fixture.Controller(provided);
         Assert.IsInstanceOfType<UnauthorizedResult>(controller.TriggerArcadeMatchRecovery());
         Assert.IsInstanceOfType<UnauthorizedResult>(controller.TriggerFullRatingCalculation());
+        Assert.IsInstanceOfType<UnauthorizedResult>(await controller.TriggerUpgradeImpact(null!, default));
         fixture.Ratings.VerifyNoOtherCalls();
         Assert.IsFalse(fixture.Job.IsRunning);
     }

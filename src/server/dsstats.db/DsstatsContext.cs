@@ -57,8 +57,9 @@ public class DsstatsContext : DbContext
     public DbSet<UploadJob> UploadJobs { get; set; }
     public DbSet<ReplayUploadJob> ReplayUploadJobs { get; set; }
     public DbSet<DsUnit> DsUnits { get; set; }
-    public DbSet<UpgradeImpactDay> UpgradeImpactDays { get; set; }
-    public DbSet<UpgradeImpactTotal> UpgradeImpactTotals { get; set; }
+    public DbSet<UpgradeImpactMonth> UpgradeImpactMonths { get; set; }
+    public DbSet<UpgradeImpactMonthlyTotal> UpgradeImpactMonthlyTotals { get; set; }
+    public DbSet<UpgradeImpactActivation> UpgradeImpactActivations { get; set; }
     public DbSet<DsWeapon> DsWeapons { get; set; }
     public DbSet<BonusDamage> BonusDamages { get; set; }
     public DbSet<DsAbility> DsAbilities { get; set; }

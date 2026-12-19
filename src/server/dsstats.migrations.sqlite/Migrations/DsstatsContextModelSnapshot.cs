@@ -1978,30 +1978,42 @@ namespace dsstats.migrations.sqlite.Migrations
                     b.ToTable("Upgrades");
                 });
 
-            modelBuilder.Entity("dsstats.db.UpgradeImpactDay", b =>
+            modelBuilder.Entity("dsstats.db.UpgradeImpactActivation", b =>
                 {
-                    b.Property<DateTime>("Day")
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("StartedUtc")
                         .HasColumnType("TEXT");
 
-                    b.Property<long>("RatingCount")
-                        .HasColumnType("INTEGER");
+                    b.HasKey("Id");
 
-                    b.Property<long>("RatingIdSum")
-                        .HasColumnType("INTEGER");
+                    b.ToTable("UpgradeImpactActivations");
+                });
 
-                    b.Property<DateTime?>("RefreshedUtc")
+            modelBuilder.Entity("dsstats.db.UpgradeImpactMonth", b =>
+                {
+                    b.Property<DateTime>("Month")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("RefreshedUtc")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Revision")
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
-                    b.HasKey("Day");
+                    b.Property<string>("SourceHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
 
-                    b.ToTable("UpgradeImpactDays");
+                    b.HasKey("Month");
+
+                    b.ToTable("UpgradeImpactMonths");
                 });
 
-            modelBuilder.Entity("dsstats.db.UpgradeImpactTotal", b =>
+            modelBuilder.Entity("dsstats.db.UpgradeImpactMonthlyTotal", b =>
                 {
                     b.Property<int>("Interest")
                         .HasColumnType("INTEGER");
@@ -2012,18 +2024,18 @@ namespace dsstats.migrations.sqlite.Migrations
                     b.Property<int>("RatingType")
                         .HasColumnType("INTEGER");
 
-                    b.Property<DateTime>("Day")
+                    b.Property<DateTime>("Month")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Scores")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.HasKey("Interest", "Versus", "RatingType", "Day");
+                    b.HasKey("Interest", "Versus", "RatingType", "Month");
 
-                    b.HasIndex("Day");
+                    b.HasIndex("Month");
 
-                    b.ToTable("UpgradeImpactTotals");
+                    b.ToTable("UpgradeImpactMonthlyTotals");
                 });
 
             modelBuilder.Entity("dsstats.db.UploadJob", b =>
@@ -2605,11 +2617,11 @@ namespace dsstats.migrations.sqlite.Migrations
                     b.Navigation("DsUnit");
                 });
 
-            modelBuilder.Entity("dsstats.db.UpgradeImpactTotal", b =>
+            modelBuilder.Entity("dsstats.db.UpgradeImpactMonthlyTotal", b =>
                 {
-                    b.HasOne("dsstats.db.UpgradeImpactDay", "Source")
+                    b.HasOne("dsstats.db.UpgradeImpactMonth", "Source")
                         .WithMany("Totals")
-                        .HasForeignKey("Day")
+                        .HasForeignKey("Month")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -2700,7 +2712,7 @@ namespace dsstats.migrations.sqlite.Migrations
                     b.Navigation("BonusDamages");
                 });
 
-            modelBuilder.Entity("dsstats.db.UpgradeImpactDay", b =>
+            modelBuilder.Entity("dsstats.db.UpgradeImpactMonth", b =>
                 {
                     b.Navigation("Totals");
                 });
