@@ -172,9 +172,9 @@
             TimePeriod = EnumExtensions.ParseEnumOrDefault(Tp, TimePeriod.Last90Days),
             Interest = EnumExtensions.ParseEnumOrDefault(Int, Commander.None),
             WithLeavers = bool.TryParse(WithL, out var wl) && wl,
-            Filter = InitFilter(),
             Comparison = InitComparison()
         };
+        Request.Filter = InitFilter(Request.TimePeriod);
     }
 
     private WinrateComparisonRequest? InitComparison()
@@ -221,12 +221,12 @@
         };
     }
 
-    private StatsFilter? InitFilter()
+    private StatsFilter? InitFilter(TimePeriod timePeriod)
     {
         if (new[] { FromDate, ToDate, FromRating, ToRating, FromDuration, ToDuration, FromExp2Win }
             .All(string.IsNullOrWhiteSpace)) return null;
         // A numeric filter alone must not reset the period's dates to the 90-day defaults.
-        var period = Data.GetTimePeriodInfo(EnumExtensions.ParseEnumOrDefault(Tp, TimePeriod.Last90Days));
+        var period = Data.GetTimePeriodInfo(timePeriod);
         StatsFilter filter = new() { DateRange = new() { From = period.Start, To = period.End } };
 
         if (DateTime.TryParseExact(FromDate, "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out var fromDate))

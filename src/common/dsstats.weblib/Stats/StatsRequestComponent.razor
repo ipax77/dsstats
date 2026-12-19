@@ -21,20 +21,9 @@
             <div class="col-12 col-md-2">
                 <label for="timeselect" class="col-form-label">Time Period</label>
                 <InputSelect id="timeselect" class="form-select" disabled="@ComparisonMode" @bind-Value="Request.TimePeriod">
-                    @foreach (TimePeriod type in Enum.GetValues(typeof(TimePeriod)))
+                    @foreach (var type in Data.BasicTimePeriods)
                     {
-                        @if (type == TimePeriod.None)
-                        {
-                            <option value="@type">All</option>
-                        }
-                        else if (type == TimePeriod.Custom)
-                        {
-                            continue;
-                        }
-                        else
-                        {
-                            <option value="@type">@Data.GetTimePeriodInfo(type).Name</option>
-                        }
+                        <option value="@type">@Data.GetTimePeriodInfo(type).Name</option>
                     }
                 </InputSelect>
             </div>

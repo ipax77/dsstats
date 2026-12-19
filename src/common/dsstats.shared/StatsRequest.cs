@@ -43,7 +43,13 @@ public sealed record TimelineStep
 public sealed class StatsRequest
 {
     public StatsType Type { get; set; }
-    public TimePeriod TimePeriod { get; set; }
+    public TimePeriod TimePeriod
+    {
+        get;
+        // Older stats links and clients used None for the "All" option.
+        set => field = value == TimePeriod.None ? TimePeriod.AllTime : Data.NormalizeBasicTimePeriod(value);
+    } = TimePeriod.Last90Days;
+
     public RatingType RatingType { get; set; }
     public Commander Interest { get; set; }
     public bool WithLeavers { get; set; }
