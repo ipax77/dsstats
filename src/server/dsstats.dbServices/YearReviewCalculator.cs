@@ -83,10 +83,9 @@ internal sealed class YearReviewCalculator(int? playerId)
         }
 
         Record(YearHighlight.Longest, match.Duration);
-        if (HasValidMiddle(match))
+        if (ReplayRules.GetMiddleChangeCount(match.Middle, match.Duration) is int changes)
         {
-            // The first two entries identify the first team and capture time.
-            Record(YearHighlight.MostCompetitive, match.Middle.Length - 2);
+            Record(YearHighlight.MostCompetitive, changes);
             if (won)
             {
                 var (one, two) = ReplayDtoExtensions.GetMiddleControlSeconds(match.Middle, match.Duration);
@@ -147,16 +146,5 @@ internal sealed class YearReviewCalculator(int? playerId)
 
         Highlights[category] = new(match.Hash, match.Time, run.Count,
             Streak: new(run.Start, player.PlayerId));
-    }
-
-    private static bool HasValidMiddle(ReviewMatch match)
-    {
-        var times = match.Middle;
-        if (times is not [1 or 2, >= 0, ..] || times[1] >= match.Duration)
-            return false;
-        for (int i = 2; i < times.Length; i++)
-            if (times[i] <= times[i - 1] || times[i] > match.Duration)
-                return false;
-        return true;
     }
 }

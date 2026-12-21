@@ -33,6 +33,7 @@ public class ReplayHelper
             .ToArray();
         Breakpoint = Breakpoints.LastOrDefault()?.Value ?? Breakpoint.All;
         FinalMiddle = GetMiddlePercent(replayDetails.Replay, replayDetails.Replay.Duration);
+        MiddleChangeCount = ReplayRules.GetMiddleChangeCount(replay.MiddleChanges, replay.Duration);
         _sidecarCache = sidecarCache;
         IsTE = _replayDetails.Replay.Title.EndsWith("TE", StringComparison.Ordinal);
         RatingType = replayDetails.GetDefaultRating()?.RatingType ?? RatingType.All;
@@ -49,6 +50,13 @@ public class ReplayHelper
     public IReadOnlyList<(string Name, int Seconds)> Objectives { get; }
     public BreakpointInfo? SelectedBreakpoint => Breakpoints.FirstOrDefault(b => b.Value == Breakpoint);
     public (double Team1, double Team2) FinalMiddle { get; }
+    public int? MiddleChangeCount { get; }
+    public string MiddleChangeLabel => MiddleChangeCount switch
+    {
+        null => "Changes unavailable",
+        1 => "1 change",
+        _ => $"{MiddleChangeCount} changes"
+    };
     public bool ShowFileName { get; set; }
     public bool HasRating { get; set; }
     public bool IsTE { get; set; }

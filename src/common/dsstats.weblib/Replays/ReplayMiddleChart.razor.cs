@@ -75,7 +75,7 @@ public partial class ReplayMiddleChart : IAsyncDisposable
                                        TeamDataset(2, second, ReplayHelper.FinalMiddle.Team2)];
     }
 
-    private string TeamColor(int team) => Replay.WinnerTeam == team ? "#00bc8c" : "#e74c3c";
+    private string TeamColor(int team) => team == (Replay.WinnerTeam == 2 ? 2 : 1) ? "#00bc8c" : "#e74c3c";
 
     private LineDataset TeamDataset(int team, List<object> points, double percent) => new()
     {
@@ -90,6 +90,21 @@ public partial class ReplayMiddleChart : IAsyncDisposable
     {
         if (module is null) return;
         Dictionary<string, object> annotations = [];
+        if (ReplayHelper.MiddleChangeCount.HasValue)
+        {
+            var changes = Replay.MiddleChanges;
+            int team = changes[0];
+            for (int i = 1; i < changes.Count; i++)
+            {
+                int end = i + 1 < changes.Count ? changes[i + 1] : Replay.Duration;
+                annotations[$"middle{i}"] = new
+                {
+                    type = "box", xMin = changes[i], xMax = end, borderWidth = 0,
+                    backgroundColor = TeamColor(team) + "24", drawTime = "beforeDatasetsDraw"
+                };
+                team = 3 - team;
+            }
+        }
         foreach (var (name, seconds) in ReplayHelper.Objectives)
             annotations[name] = VerticalLine(seconds, $"{name} {ReplayHelper.FormatDuration(seconds)}", "#edbc56", "end", [4, 4]);
         var selected = ReplayHelper.SelectedBreakpoint;

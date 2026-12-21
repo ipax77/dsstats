@@ -20,7 +20,7 @@
             </div>
             <button type="button" class="ds-middle-summary" aria-expanded="@(showMiddleChart ? "true" : "false")"
                     aria-controls="@chartId" @onclick="ToggleMiddleChart">
-                <span class="ds-middle-title">Middle control <i class="bi @(showMiddleChart ? "bi-chevron-up" : "bi-chevron-down")" aria-hidden="true"></i></span>
+                <span class="ds-middle-title">Middle control · @_replayHelper.MiddleChangeLabel <i class="bi @(showMiddleChart ? "bi-chevron-up" : "bi-chevron-down")" aria-hidden="true"></i></span>
                 <span class="ds-middle-percentages"><span>Team 1 · @PercentLabel(_replayHelper.FinalMiddle.Team1)</span><span>Team 2 · @PercentLabel(_replayHelper.FinalMiddle.Team2)</span></span>
                 <span class="ds-middle-track" aria-hidden="true">
                     <span class="@(ReplayDetails.Replay.WinnerTeam == 1 ? "bg-success" : "bg-danger")" style="@SegmentWidth(_replayHelper.FinalMiddle.Team1)"></span>
@@ -140,7 +140,7 @@
                     @if (!ModalPresentation)
                     {
                         var middle = ReplayHelper.GetMiddlePercent(ReplayDetails.Replay, _replayHelper.SelectedBreakpoint?.Seconds ?? ReplayDetails.Replay.Duration);
-                        <button class="btn btn-sm btn-dark" @onclick="ToggleMiddleChart">Middle Control @PercentLabel(middle.Team1)</button>
+                        <button class="btn btn-sm btn-dark" @onclick="ToggleMiddleChart">Middle Control @PercentLabel(middle.Team1) · @_replayHelper.MiddleChangeLabel</button>
                     }
 				</div>
                 @if (ModalPresentation) { <p class="ds-detail-scroll-hint">Scroll horizontally for more player details →</p> }
@@ -167,7 +167,7 @@
                     @if (!ModalPresentation)
                     {
                         var middle = ReplayHelper.GetMiddlePercent(ReplayDetails.Replay, _replayHelper.SelectedBreakpoint?.Seconds ?? ReplayDetails.Replay.Duration);
-                        <button class="btn btn-sm btn-dark" @onclick="ToggleMiddleChart">Middle Control @PercentLabel(middle.Team2)</button>
+                        <button class="btn btn-sm btn-dark" @onclick="ToggleMiddleChart">Middle Control @PercentLabel(middle.Team2) · @_replayHelper.MiddleChangeLabel</button>
                     }
 				</div>
                 @if (ModalPresentation) { <p class="ds-detail-scroll-hint">Scroll horizontally for more player details →</p> }

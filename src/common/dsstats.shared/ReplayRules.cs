@@ -14,4 +14,15 @@ public static class ReplayRules
 
     public static bool IsLeaver(int replayDuration, int playerDuration)
         => playerDuration < replayDuration - LeaverGracePeriodSeconds;
+
+    public static int? GetMiddleChangeCount(IReadOnlyList<int>? changes, int duration)
+    {
+        // The first team and initial capture time precede the actual changes of ownership.
+        if (changes is not [1 or 2, >= 0, ..] || changes[1] >= duration)
+            return null;
+        for (int i = 2; i < changes.Count; i++)
+            if (changes[i] <= changes[i - 1] || changes[i] > duration)
+                return null;
+        return changes.Count - 2;
+    }
 }
