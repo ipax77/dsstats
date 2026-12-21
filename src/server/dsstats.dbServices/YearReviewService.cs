@@ -140,11 +140,13 @@ public sealed class YearReviewService(
                 from pr in individual.DefaultIfEmpty()
                 select new ReviewPlayer(rr.ReplayId, rr.RatingType, p.PlayerId, p.TeamId,
                     p.Duration, (double?)pr.RatingBefore)).ToListAsync(token);
-            var byId = matches.ToDictionary(m => m.ReplayId);
-            foreach (var group in players.GroupBy(p => (p.ReplayId, p.Type)))
+            // Streaks follow game time, even when replays were uploaded out of order.
+            var byReplay = players.ToLookup(p => p.ReplayId);
+            foreach (var match in matches)
             {
-                if (results.TryGetValue(group.Key.Type, out var calculator))
-                    calculator.Consider(byId[group.Key.ReplayId], group.ToArray());
+                foreach (var group in byReplay[match.ReplayId].GroupBy(p => p.Type))
+                    if (results.TryGetValue(group.Key, out var calculator))
+                        calculator.Consider(match, group.ToArray());
             }
             if (matches.Count < batchSize)
                 break;
@@ -175,7 +177,7 @@ public sealed class YearReviewService(
             }).ToListAsync(token);
         var rosters = players.GroupBy(p => p.ReplayHash).ToDictionary(g => g.Key, g =>
             g.GroupBy(p => p.TeamId).Select(team => new HighlightTeam(team.Key, team.Key == g.First().WinnerTeam,
-                team.Select(p => new HighlightPlayer(p.Name, p.Race, p.PlayerId == playerId)).ToArray())).ToArray());
+                team.Select(p => new HighlightPlayer(p.Name, p.Race, p.PlayerId == playerId, p.PlayerId)).ToArray())).ToArray());
         foreach (var (records, category, highlight) in cards)
         {
             if (rosters.TryGetValue(highlight.ReplayHash, out var teams))

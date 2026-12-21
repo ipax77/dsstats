@@ -7,6 +7,7 @@ internal sealed record ReviewPlayer(int ReplayId, RatingType Type, int PlayerId,
 
 internal sealed class YearReviewCalculator(int? playerId)
 {
+    private readonly Dictionary<int, (bool Won, int Count, DateTime Start)> streaks = [];
     public Dictionary<YearHighlight, ReplayHighlight> Highlights { get; } = [];
 
     public void Consider(ReviewMatch match, IReadOnlyList<ReviewPlayer> players)
@@ -21,6 +22,12 @@ internal sealed class YearReviewCalculator(int? playerId)
             return;
 
         bool won = participant is null || participant.Team == match.Winner;
+        if (participant is not null)
+            TrackStreak(match, participant);
+        else
+            foreach (var player in players)
+                TrackStreak(match, player);
+
         Record(YearHighlight.Longest, match.Duration);
         if (HasValidMiddle(match))
         {
@@ -67,6 +74,25 @@ internal sealed class YearReviewCalculator(int? playerId)
             }
             Highlights[category] = new(match.Hash, match.Time, value);
         }
+    }
+
+    private void TrackStreak(ReviewMatch match, ReviewPlayer player)
+    {
+        bool won = player.Team == match.Winner;
+        if (!streaks.TryGetValue(player.PlayerId, out var run) || run.Won != won)
+            run = (won, 0, match.Time);
+        run.Count++;
+        streaks[player.PlayerId] = run;
+
+        // Keep the first run to reach this length. Break ties within one team by player ID.
+        var category = won ? YearHighlight.LongestWinStreak : YearHighlight.LongestLossStreak;
+        if (Highlights.TryGetValue(category, out var best) &&
+            (run.Count < best.Value || run.Count == best.Value &&
+                (match.Hash != best.ReplayHash || player.PlayerId >= best.Streak!.PlayerId)))
+            return;
+
+        Highlights[category] = new(match.Hash, match.Time, run.Count,
+            Streak: new(run.Start, player.PlayerId));
     }
 
     private static bool HasValidMiddle(ReviewMatch match)

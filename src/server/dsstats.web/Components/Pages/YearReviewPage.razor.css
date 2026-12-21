@@ -12,7 +12,7 @@
 }
 header, nav, footer { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem }
 header, footer { justify-content: space-between }
-.scope { color: var(--gold); font-weight: 700; overflow-wrap: anywhere }
+.scope, .streak bdi { color: var(--gold); font-weight: 700; overflow-wrap: anywhere }
 .scope i, h2 i { margin-right: .55rem; color: var(--gold) }
 h1 { margin: .35rem 0; font-size: clamp(1.65rem, 4vw, 2.65rem); font-weight: 700; letter-spacing: -.035em }
 p, .stamp, footer { color: var(--muted); font-size: .9rem; margin: 0 }
@@ -29,8 +29,11 @@ nav a {
 }
 nav a:hover { background: #22364c; text-decoration: none }
 nav a[aria-current] { color: #172131; background: var(--gold); border-color: var(--gold) }
-section { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); gap: 1rem }
+section { display: flex; flex-wrap: wrap; gap: 1rem }
+section + section { margin-top: 1rem }
 article {
+    flex: 1 1 265px;
+    min-width: 0;
     container-type: inline-size;
     position: relative;
     display: flex;

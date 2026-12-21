@@ -154,6 +154,12 @@ The dashboard links to `/year-in-review/2026`. Each player profile links to a
 live summary for its selected rating type. Both views use the game's UTC date
 and require a regular rating for an uploaded 3v3 replay without leavers.
 
+Win and loss streaks count consecutive qualifying games per player and rating
+type in 2026. Other games are ignored. Games are ordered by UTC game time,
+then replay ID. Ties go to the first player to reach that length, with the
+lowest player ID breaking ties in the same game. Each card shows the lineup
+and opens the replay from the last game of the streak.
+
 In production, `TimedHostedService` publishes the global results after the
 nightly ratings update. Until the first successful refresh the page shows a
 pending message. Subsequent refresh failures leave the previous result available.

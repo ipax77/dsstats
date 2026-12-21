@@ -85,7 +85,11 @@ public sealed class YearReviewTests
         Add("long", 900, 2, [2, 30, 200, 300, 450], 2100, 2200);
 
         var p = personal.Highlights;
-        Assert.AreEqual(6, p.Count);
+        Assert.AreEqual(8, p.Count);
+        Assert.AreEqual(2m, p[LongestWinStreak].Value);
+        Assert.AreEqual("strong", p[LongestWinStreak].ReplayHash);
+        Assert.AreEqual(2m, p[LongestLossStreak].Value);
+        Assert.AreEqual("long", p[LongestLossStreak].ReplayHash);
         Assert.AreEqual("long", p[Longest].ReplayHash);
         Assert.AreEqual(3m, p[MostCompetitive].Value);
         Assert.AreEqual(10m, p[GreatestComeback].Value);
@@ -93,7 +97,7 @@ public sealed class YearReviewTests
         Assert.AreEqual(2100m, p[StrongestWin].Value);
         Assert.AreEqual(1100m, p[HardestLoss].Value);
         var g = global.Highlights;
-        Assert.AreEqual(5, g.Count);
+        Assert.AreEqual(7, g.Count);
         Assert.AreEqual(0m, g[GreatestComeback].Value);
         Assert.AreEqual(1200m, g[GreatestUnderdogWin].Value);
         Assert.AreEqual(2150m, g[StrongestReplay].Value);
@@ -108,16 +112,58 @@ public sealed class YearReviewTests
         calc.Consider(match, roster);
         calc.Consider(match with { Hash = "b", Middle = [2, 1, 500, 300] }, roster);
         calc.Consider(match with { Hash = "a", Time = Start.AddDays(1) }, roster);
-        Assert.AreEqual(2, calc.Highlights.Count);
+        Assert.AreEqual(4, calc.Highlights.Count);
         Assert.AreEqual("b", calc.Highlights[Longest].ReplayHash);
         Assert.IsFalse(calc.Highlights.ContainsKey(GreatestUnderdogWin));
 
         roster[4] = roster[4] with { Rating = null };
         calc.Consider(match with { Hash = "partial", Middle = [1, 90, 150] }, roster);
+        Assert.AreEqual(4m, calc.Highlights[LongestWinStreak].Value);
         Assert.AreEqual(10m, calc.Highlights[GreatestComeback].Value);
         Assert.AreEqual(1m, calc.Highlights[MostCompetitive].Value);
         Assert.AreEqual("b", calc.Highlights[StrongestReplay].ReplayHash);
         Assert.IsFalse(calc.Highlights.ContainsKey(GreatestUnderdogWin));
+    }
+
+    [TestMethod]
+    public void StreaksFollowPlayersAcrossTeamChangesAndKeepFirstTies()
+    {
+        var global = new YearReviewCalculator(null);
+        var personal = new YearReviewCalculator(4);
+        var roster = Roster(1400, 1500);
+        void Play(int day, int winner)
+        {
+            var match = new ReviewMatch(day, $"day{day}", Start.AddDays(day), 600, winner, []);
+            global.Consider(match, roster);
+            personal.Consider(match, roster);
+        }
+
+        Play(1, 1);
+        Assert.IsFalse(personal.Highlights.ContainsKey(LongestWinStreak));
+        roster[0] = roster[0] with { Team = 2 };
+        roster[3] = roster[3] with { Team = 1 };
+        Play(2, 2);
+        roster[5] = roster[5] with { Duration = 100 };
+        Play(3, 1); // Leaver game is skipped.
+        roster[5] = roster[5] with { Duration = 600 };
+        Play(4, 2);
+        Play(5, 1);
+        Play(6, 1);
+        Play(7, 2);
+
+        var win = global.Highlights[LongestWinStreak];
+        Assert.AreEqual(new HighlightStreak(Start.AddDays(1), 1), win.Streak);
+        Assert.AreEqual("day4", win.ReplayHash);
+        Assert.AreEqual(3m, win.Value);
+        var loss = global.Highlights[LongestLossStreak];
+        Assert.AreEqual(new HighlightStreak(Start.AddDays(1), 4), loss.Streak);
+        Assert.AreEqual(3m, loss.Value);
+        Assert.AreEqual(loss, personal.Highlights[LongestLossStreak]);
+        Assert.AreEqual(2m, personal.Highlights[LongestWinStreak].Value);
+        Assert.AreEqual("day6", personal.Highlights[LongestWinStreak].ReplayHash);
+        Play(8, 2);
+        Play(9, 2);
+        Assert.AreEqual(loss, personal.Highlights[LongestLossStreak]);
     }
 
     [TestMethod]
@@ -197,6 +243,10 @@ public sealed class YearReviewTests
                 rr.IsPreRating = true;
             foreach (var rr in Add("leaver", Start, 2000).Ratings)
                 rr.LeaverType = LeaverType.OneLeaver;
+            var loss = Add("loss", Start.AddDays(10), 600);
+            loss.WinnerTeam = 2;
+            loss.Ratings.Single(r => r.RatingType == RatingType.All).IsPreRating = true;
+            Add("earlier", Start.AddDays(5), 600);
             await db.SaveChangesAsync();
 
             var jan = Start.AddYears(1).AddDays(28);
@@ -209,7 +259,12 @@ public sealed class YearReviewTests
             Assert.IsFalse(teams[1].Won);
             CollectionAssert.AreEqual(new[] { "ReplayName2", "ReplayName1", "ReplayName0" },
                 teams[0].Players.Select(p => p.Name).ToArray());
-            Assert.AreEqual(new HighlightPlayer("ReplayName0", Commander.Terran, false), teams[0].Players[2]);
+            Assert.AreEqual(new HighlightPlayer("ReplayName0", Commander.Terran, false, players[0].PlayerId), teams[0].Players[2]);
+            var streak = first.Highlights[LongestWinStreak];
+            Assert.AreEqual(2m, streak.Value);
+            Assert.AreEqual("earlier", streak.ReplayHash);
+            Assert.AreEqual(new HighlightStreak(Start, players.Min(p => p.PlayerId)), streak.Streak);
+            Assert.IsTrue(streak.Teams![0].Players.Any(p => p.PlayerId == streak.Streak!.PlayerId));
             Assert.AreEqual(3, teams[1].Players.Length);
             Assert.AreEqual(2, teams[1].TeamId);
             Assert.AreEqual(300m, first.Highlights[GreatestUnderdogWin].Value);
@@ -228,8 +283,13 @@ public sealed class YearReviewTests
             Assert.AreEqual("Player1", live!.PlayerName);
             Assert.AreEqual("january", live.Highlights[Longest].ReplayHash);
             var highlighted = live.Highlights[Longest].Teams!.SelectMany(t => t.Players).Single(p => p.IsProfilePlayer);
-            Assert.AreEqual(new HighlightPlayer("ReplayName0", Commander.Terran, true), highlighted);
+            Assert.AreEqual(new HighlightPlayer("ReplayName0", Commander.Terran, true, players[0].PlayerId), highlighted);
             Assert.AreEqual("first", live.Highlights[StrongestWin].ReplayHash);
+            Assert.AreEqual(2m, live.Highlights[LongestWinStreak].Value);
+            Assert.AreEqual("loss", live.Highlights[LongestLossStreak].ReplayHash);
+            var all = await service.GetPlayerAsync(toon, RatingType.All);
+            Assert.AreEqual(3m, all!.Highlights[LongestWinStreak].Value);
+            Assert.IsFalse(all.Highlights.ContainsKey(LongestLossStreak));
 
             var february = Start.AddMonths(13);
             Add("february", Start.AddMonths(9), 1200).Imported = february;
