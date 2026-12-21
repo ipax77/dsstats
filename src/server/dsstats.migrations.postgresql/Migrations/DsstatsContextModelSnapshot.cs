@@ -766,10 +766,13 @@ namespace dsstats.migrations.postgresql.Migrations
 
                     b.HasIndex("Rating");
 
-                    b.HasIndex("RatingType");
-
                     b.HasIndex("PlayerId", "RatingType")
                         .IsUnique();
+
+                    b.HasIndex("RatingType", "Change");
+
+                    b.HasIndex("RatingType", "Rating", "PlayerId")
+                        .IsDescending(false, true, false);
 
                     b.ToTable("PlayerRatings");
                 });

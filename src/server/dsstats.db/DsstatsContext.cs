@@ -365,7 +365,10 @@ public class DsstatsContext : DbContext
         {
             entity.HasIndex(x => new { x.PlayerId, x.RatingType })
                 .IsUnique();
-            entity.HasIndex(i => i.RatingType);
+            // Match the leaderboard's default order, including its tie breaker.
+            entity.HasIndex(i => new { i.RatingType, i.Rating, i.PlayerId })
+                .IsDescending(false, true, false);
+            entity.HasIndex(i => new { i.RatingType, i.Change });
             entity.HasIndex(i => i.Rating);
             entity.HasIndex(i => i.LastGame);
         });

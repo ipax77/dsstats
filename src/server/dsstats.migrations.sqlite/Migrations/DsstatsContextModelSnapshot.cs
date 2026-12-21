@@ -509,6 +509,10 @@ namespace dsstats.migrations.sqlite.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.PrimitiveCollection<string>("Sc2Directories")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("SessionRatingMode")
                         .HasColumnType("INTEGER");
 
@@ -537,10 +541,6 @@ namespace dsstats.migrations.sqlite.Migrations
                     b.Property<string>("Version")
                         .IsRequired()
                         .HasMaxLength(10)
-                        .HasColumnType("TEXT");
-
-                    b.PrimitiveCollection<string>("Sc2Directories")
-                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.HasKey("MauiConfigId");
@@ -735,10 +735,13 @@ namespace dsstats.migrations.sqlite.Migrations
 
                     b.HasIndex("Rating");
 
-                    b.HasIndex("RatingType");
-
                     b.HasIndex("PlayerId", "RatingType")
                         .IsUnique();
+
+                    b.HasIndex("RatingType", "Change");
+
+                    b.HasIndex("RatingType", "Rating", "PlayerId")
+                        .IsDescending(false, true, false);
 
                     b.ToTable("PlayerRatings");
                 });
@@ -1695,6 +1698,10 @@ namespace dsstats.migrations.sqlite.Migrations
                     b.Property<bool>("Active")
                         .HasColumnType("INTEGER");
 
+                    b.PrimitiveCollection<string>("AdditionalFolders")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Folder")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1706,10 +1713,6 @@ namespace dsstats.migrations.sqlite.Migrations
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(30)
-                        .HasColumnType("TEXT");
-
-                    b.PrimitiveCollection<string>("AdditionalFolders")
-                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.HasKey("Sc2ProfileId");
