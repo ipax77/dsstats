@@ -2,9 +2,9 @@
   <PropertyGroup>
     <!-- Public versions use 3.<parser-line>.<product-patch>. -->
     <DsstatsVersionMajor>3</DsstatsVersionMajor>
-    <DsstatsParserLine>3</DsstatsParserLine>
+    <DsstatsParserLine>4</DsstatsParserLine>
 
-    <DsstatsParserPatch>1</DsstatsParserPatch>
+    <DsstatsParserPatch>0</DsstatsParserPatch>
     <DsstatsMyDsstatsPatch>4</DsstatsMyDsstatsPatch>
     <DsstatsServicePatch>2</DsstatsServicePatch>
     <DsstatsMauiPatch>2</DsstatsMauiPatch>
