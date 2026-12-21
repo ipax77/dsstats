@@ -166,59 +166,45 @@ public static class ReplayDtoExtensions
     public static (int, int) GetMiddleIncome(this ReplayDto replay, int targetGameloop)
         => GetMiddleControlSeconds(replay.MiddleChanges, targetGameloop);
 
+    /// <summary>
+    /// Returns seconds held by teams 1 and 2 before <paramref name="targetGameloop"/> (in seconds).
+    /// The first entry identifies the initial owner, followed by capture times in order.
+    /// </summary>
     public static (int, int) GetMiddleControlSeconds(IReadOnlyList<int>? changes, int targetGameloop)
     {
-        int team1 = 0;
-        int team2 = 0;
+        if (changes is null)
+            return (0, 0);
 
-        // No middle crossings → nobody ever gets middle
-        if (changes == null || changes.Count < 2)
-            return (team1, team2);
+        int count = changes.Count;
+        if (count < 2)
+            return (0, 0);
 
-        int currentTeam = changes[0];
-        int currentStart = changes[1];
+        int firstTeam = changes[0];
+        int capture = changes[1];
+        if (firstTeam is not (1 or 2) || capture < 0 || capture >= targetGameloop)
+            return (0, 0);
 
-        // If the first control start is AFTER the target time → no one ever gets mid
-        if (currentStart >= targetGameloop)
-            return (team1, team2);
-
-        // Iterate through all switches
-        for (int i = 2; i < changes.Count; i++)
+        // After the first capture, each pair of switches brackets the other team's control.
+        int otherSeconds = 0;
+        int previousEnd = capture;
+        for (int i = 2; i < count; i += 2)
         {
-            int nextTime = changes[i];
+            int start = changes[i];
+            if (start >= targetGameloop)
+                break;
 
-            if (nextTime > targetGameloop)
-            {
-                // The interval ends at the breakpoint
-                int duration = targetGameloop - currentStart;
-                if (currentTeam == 1) team1 += duration;
-                else team2 += duration;
+            int end = i + 1 < count ? Math.Min(changes[i + 1], targetGameloop) : targetGameloop;
+            if (start < previousEnd || end < start)
+                return (0, 0);
 
-                return (team1, team2);
-            }
-
-            // Normal interval end
-            int interval = nextTime - currentStart;
-            if (interval > 0)
-            {
-                if (currentTeam == 1) team1 += interval;
-                else team2 += interval;
-            }
-
-            // Switch team
-            currentTeam = currentTeam == 1 ? 2 : 1;
-            currentStart = nextTime;
+            otherSeconds += end - start;
+            if (end == targetGameloop)
+                break;
+            previousEnd = end;
         }
 
-        // Handle final interval (control continues to targetGameloop)
-        if (currentStart < targetGameloop)
-        {
-            int duration = targetGameloop - currentStart;
-            if (currentTeam == 1) team1 += duration;
-            else team2 += duration;
-        }
-
-        return (team1, team2);
+        int firstSeconds = targetGameloop - capture - otherSeconds;
+        return firstTeam == 1 ? (firstSeconds, otherSeconds) : (otherSeconds, firstSeconds);
     }
 
     public static string ComputeHashOld(this ReplayDto replay)
