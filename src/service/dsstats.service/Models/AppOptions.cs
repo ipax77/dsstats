@@ -11,6 +11,7 @@ internal sealed class AppOptions
     [JsonIgnore]
     public List<Sc2Profile> Sc2Profiles { get; set; } = [];
     public List<Sc2Profile> IgnoreProfiles { get; set; } = [];
+    public List<string> Sc2Directories { get; set; } = [];
     public List<string> CustomFolders { get; set; } = [];
     public int CPUCores { get; set; } = 2;
     public bool AutoDecode { get; set; } = true;

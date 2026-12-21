@@ -529,4 +529,25 @@
   <data name="Select a database backup to restore" xml:space="preserve">
     <value>Select a database backup to restore</value>
   </data>
+  <data name="Select SC2 folder" xml:space="preserve">
+    <value>Select SC2 folder</value>
+  </data>
+  <data name="SC2 folder help" xml:space="preserve">
+    <value>Choose StarCraft II, Accounts, an account, a profile or its Multiplayer folder. Rescan after creating or renaming accounts, then save.</value>
+  </data>
+  <data name="SC2 scan summary" xml:space="preserve">
+    <value>Last scan found {0} profiles across {1} locations</value>
+  </data>
+  <data name="Search SC2 profiles" xml:space="preserve">
+    <value>Search by name or ToonId</value>
+  </data>
+  <data name="Previous page" xml:space="preserve">
+    <value>Previous page</value>
+  </data>
+  <data name="Next page" xml:space="preserve">
+    <value>Next page</value>
+  </data>
+  <data name="Unavailable" xml:space="preserve">
+    <value>Unavailable</value>
+  </data>
 </root>

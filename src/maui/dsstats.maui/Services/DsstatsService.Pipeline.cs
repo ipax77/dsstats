@@ -19,30 +19,10 @@ public sealed partial class DsstatsService
 
     private async Task DecodeAndImportAsync(
         DecodeStatus decodeStatus,
-    IProgress<ImportProgress> progress,
-    CancellationToken cancellationToken)
-    {
-        // Fast-fail if already running
-        if (!await _runGate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
-            throw new InvalidOperationException("Import already in progress.");
-
-        try
-        {
-            var config = await GetConfig().ConfigureAwait(false);
-            await DecodeAndImportCoreAsync(config, decodeStatus, progress, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            _runGate.Release();
-        }
-    }
-
-    private async Task DecodeAndImportCoreAsync(
-        MauiConfig config,
-        DecodeStatus decodeStatus,
         IProgress<ImportProgress> progress,
         CancellationToken cancellationToken)
     {
+        var config = await GetConfig().ConfigureAwait(false);
         ResetCounters();
 
         _total = decodeStatus.ToDoReplayPaths.Count;
@@ -306,8 +286,7 @@ public sealed partial class DsstatsService
             return;
         }
 
-        config.IgnoreReplays = [.. config.IgnoreReplays, .. duplicatePaths];
-        await SaveConfig(config).ConfigureAwait(false);
+        await IgnoreReplaysAsync(duplicatePaths).ConfigureAwait(false);
     }
 
     private static int GetDecodeDegreeOfParallelism(MauiConfig config)

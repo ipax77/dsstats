@@ -529,4 +529,25 @@
   <data name="Select a database backup to restore" xml:space="preserve">
     <value>Виберіть резервну копію бази даних для відновлення</value>
   </data>
+  <data name="Select SC2 folder" xml:space="preserve">
+    <value>Вибрати папку SC2</value>
+  </data>
+  <data name="SC2 folder help" xml:space="preserve">
+    <value>Виберіть StarCraft II, Accounts, обліковий запис, профіль або папку Multiplayer. Після створення або перейменування облікових записів повторіть пошук і збережіть зміни.</value>
+  </data>
+  <data name="SC2 scan summary" xml:space="preserve">
+    <value>Знайдено профілів — {0}, перевірено папок — {1}</value>
+  </data>
+  <data name="Search SC2 profiles" xml:space="preserve">
+    <value>Пошук за іменем або ToonId</value>
+  </data>
+  <data name="Previous page" xml:space="preserve">
+    <value>Попередня сторінка</value>
+  </data>
+  <data name="Next page" xml:space="preserve">
+    <value>Наступна сторінка</value>
+  </data>
+  <data name="Unavailable" xml:space="preserve">
+    <value>Недоступно</value>
+  </data>
 </root>

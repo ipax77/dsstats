@@ -35,10 +35,14 @@ public sealed partial class DsstatsService(IServiceScopeFactory scopeFactory, IH
     public async Task StartImportAsync(
         ImportState importState, DecodeStatus? decodeStatus = null)
     {
-        if (importState.IsRunning)
+        if (!await _runGate.WaitAsync(0))
             throw new InvalidOperationException("Import already running.");
+        try { await RunImportAsync(importState, decodeStatus); }
+        finally { _runGate.Release(); }
+    }
 
-        importState.SetRunning(true);
+    private async Task RunImportAsync(ImportState importState, DecodeStatus? decodeStatus)
+    {
         importState.Start();
         importState.UpdateProgress(
             new ImportProgress(0, 0, 0, 0, 0, UploadStatus.None, TimeSpan.Zero, ImportStatus.Running));
@@ -69,7 +73,6 @@ public sealed partial class DsstatsService(IServiceScopeFactory scopeFactory, IH
                 ImportStatus = ImportStatus.Completed,
                 Message = summary
             });
-            importState.SetRunning(false);
             importState.Complete();
             var status = await GetDecodeStatus(default, true).ConfigureAwait(false);
             importState.SetDecodeStatus(status);

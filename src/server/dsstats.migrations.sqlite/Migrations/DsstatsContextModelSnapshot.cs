@@ -539,6 +539,10 @@ namespace dsstats.migrations.sqlite.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("TEXT");
 
+                    b.PrimitiveCollection<string>("Sc2Directories")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.HasKey("MauiConfigId");
 
                     b.ToTable("MauiConfig");
@@ -1702,6 +1706,10 @@ namespace dsstats.migrations.sqlite.Migrations
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.PrimitiveCollection<string>("AdditionalFolders")
+                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.HasKey("Sc2ProfileId");

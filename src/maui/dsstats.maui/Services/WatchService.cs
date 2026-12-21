@@ -1,137 +1,153 @@
-﻿using System.Collections.Concurrent;
+﻿using dsstats.decode.Discovery;
+using System.Collections.Concurrent;
+using System.Diagnostics;
 
 namespace dsstats.maui.Services;
 
-public sealed partial class WatchService : IDisposable
+internal sealed class WatchService : IDisposable
 {
-    private readonly List<FileSystemWatcher> watchers = [];
-    private readonly ConcurrentDictionary<string, byte> detectedFiles = new();
-    private CancellationTokenSource cts = new();
+    private readonly ReplayFileDiscovery scanner;
+    private readonly Func<string, CancellationToken, Task> onReplay;
+    private readonly Func<IReadOnlySet<string>, CancellationToken, Task> recover;
+    private readonly HashSet<string> unavailable = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, FileSystemWatcher> watchers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, byte> pending = new(StringComparer.OrdinalIgnoreCase);
+    private readonly CancellationTokenSource stop = new();
+    private readonly CancellationToken token;
+    private readonly Timer retry;
+    private readonly IGrouping<string, string>[] roots;
 
-    public event EventHandler<ReplayDetectedEventArgs>? NewFileDetected;
-    public bool IsWatching { get; private set; }
-
-    private readonly IReadOnlyList<string> folders;
-    private readonly string replayStartName;
-
-    public WatchService(IEnumerable<string> folders, string replayStartName)
+    internal WatchService(ReplayFileDiscovery scanner, Func<string, CancellationToken, Task> onReplay,
+        Func<IReadOnlySet<string>, CancellationToken, Task> recover, TimeSpan? retryInterval = null)
     {
-        this.folders = folders.ToList();
-        this.replayStartName = replayStartName;
+        this.scanner = scanner;
+        this.onReplay = onReplay;
+        this.recover = recover;
+        token = stop.Token;
+        roots = scanner.Folders.GroupBy(WatchRoot, StringComparer.OrdinalIgnoreCase).ToArray();
+        var period = retryInterval ?? TimeSpan.FromMinutes(1);
+        retry = new Timer(_ => EnsureWatchers(true), null, period, period);
+        EnsureWatchers(false);
     }
 
-    public void WatchForNewReplays()
+    internal static string WatchRoot(string path)
     {
-        if (IsWatching) return;
-        cts = new CancellationTokenSource();
+        var folder = new DirectoryInfo(path);
+        var profile = folder.Parent?.Parent;
+        var accounts = profile?.Parent?.Parent;
+        return accounts?.Name.Equals("Accounts", StringComparison.OrdinalIgnoreCase) == true
+            && Sc2ProfileDiscovery.ParseToonId(profile!.Name) != null ? accounts.FullName : path;
+    }
 
-        IsWatching = true;
-
-        detectedFiles.Clear();
-
-        foreach (var folder in folders)
+    private void EnsureWatchers(bool recovering)
+    {
+        HashSet<string> restored = new(StringComparer.OrdinalIgnoreCase);
+        lock (watchers)
         {
-            var watcher = new FileSystemWatcher(folder)
+            if (token.IsCancellationRequested) return;
+            foreach (var group in roots)
             {
-                Filter = $"{replayStartName}*.SC2Replay",
-                NotifyFilter = NotifyFilters.FileName,
-                EnableRaisingEvents = true
-            };
+                var root = group.Key;
+                // A grouped Accounts watcher can stay alive while a single profile goes offline.
+                foreach (var folder in group)
+                {
+                    if (!Directory.Exists(folder)) unavailable.Add(folder);
+                    else if (unavailable.Remove(folder) && recovering) restored.Add(folder);
+                }
+                if (watchers.ContainsKey(root)) continue;
+                if (!Directory.Exists(root)) continue;
+                FileSystemWatcher? watcher = null;
+                try
+                {
+                    watcher = new(root, "*.SC2Replay")
+                    {
+                        IncludeSubdirectories = true,
+                        NotifyFilter = NotifyFilters.FileName
+                    };
+                    watcher.Created += OnFile;
+                    watcher.Renamed += OnFile;
+                    watcher.Error += OnError;
+                    watcher.EnableRaisingEvents = true;
+                    watchers.Add(root, watcher);
+                    if (recovering) restored.UnionWith(group.Where(f => !unavailable.Contains(f)));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    watcher?.Dispose();
+                    Debug.WriteLine(ex);
+                }
+            }
+        }
+        if (restored.Count > 0) _ = RecoverAsync(restored);
+    }
 
-            watcher.Created += OnFileEvent;
-            // watcher.Changed += OnFileEvent;
-
-            watchers.Add(watcher);
+    private async Task RecoverAsync(HashSet<string> folders)
+    {
+        try { await recover(folders, token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+            lock (watchers) unavailable.UnionWith(folders);
         }
     }
 
-    private void OnFileEvent(object sender, FileSystemEventArgs e)
+    private void OnError(object sender, ErrorEventArgs args)
     {
-        if (!detectedFiles.TryAdd(e.FullPath, 0))
-            return;
+        if (sender is not FileSystemWatcher watcher) return;
+        lock (watchers)
+        {
+            if (!watchers.TryGetValue(watcher.Path, out var current) || !ReferenceEquals(watcher, current)) return;
+            watchers.Remove(watcher.Path);
+            watcher.Dispose();
+        }
+        // The retry timer reattaches the watcher before scanning for missed events.
+    }
 
+    private void OnFile(object sender, FileSystemEventArgs args)
+    {
+        var path = args.FullPath;
+        if (token.IsCancellationRequested || !scanner.Includes(path) || !pending.TryAdd(path, 0)) return;
         _ = Task.Run(async () =>
         {
             try
             {
-                if (await FileIsReadyAsync(e.FullPath, cts.Token))
+                for (int attempt = 0; attempt < 30; attempt++)
                 {
-                    NewFileDetected?.Invoke(
-                        this,
-                        new ReplayDetectedEventArgs(e.FullPath));
+                    await Task.Delay(250, token);
+                    if (!IsReady(path)) continue;
+                    await onReplay(path, token);
+                    return;
                 }
             }
-            catch (OperationCanceledException)
-            {
-                // Expected on shutdown
-            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception ex) { Debug.WriteLine(ex); }
+            finally { pending.TryRemove(path, out _); }
         });
     }
 
-    public void StopWatching()
+    private static bool IsReady(string path)
     {
-        if (!IsWatching) return;
-        IsWatching = false;
-
-        cts.Cancel();
-
-        foreach (var watcher in watchers)
+        try
         {
-            watcher.EnableRaisingEvents = false;
-            watcher.Dispose();
+            var file = new FileInfo(path);
+            if (!file.Exists || ReplayFileDiscovery.IsOffline(file.Attributes) || file.LinkTarget != null) return false;
+            using var stream = file.Open(FileMode.Open, FileAccess.Read, FileShare.Read);
+            return stream.Length > 0;
         }
-
-        watchers.Clear();
-    }
-
-    private static async Task<bool> FileIsReadyAsync(
-        string path,
-        CancellationToken token,
-        int attempts = 30,
-        int delayMs = 250)
-    {
-        for (int i = 0; i < attempts; i++)
-        {
-            token.ThrowIfCancellationRequested();
-
-            try
-            {
-                using var stream = new FileStream(
-                    path,
-                    FileMode.Open,
-                    FileAccess.Read,
-                    FileShare.Read);
-
-                // Optional sanity check
-                if (stream.Length > 0)
-                    return true;
-            }
-            catch (IOException)
-            {
-                // File still locked by writer or system
-            }
-            catch (UnauthorizedAccessException)
-            {
-                // Writer or antivirus still holds restrictive handle
-            }
-
-            await Task.Delay(delayMs, token);
-        }
-
-        return false;
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
     public void Dispose()
     {
-        StopWatching();
-        cts.Dispose();
+        lock (watchers)
+        {
+            if (token.IsCancellationRequested) return;
+            retry.Dispose();
+            stop.Cancel();
+            foreach (var watcher in watchers.Values) watcher.Dispose();
+            watchers.Clear();
+            stop.Dispose();
+        }
     }
-}
-
-
-public sealed class ReplayDetectedEventArgs : EventArgs
-{
-    public ReplayDetectedEventArgs(string path) => Path = path;
-
-    public string Path { get; }
 }

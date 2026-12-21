@@ -1,10 +1,10 @@
 ﻿using dsstats.db;
+using dsstats.decode.Discovery;
 using dsstats.dbServices;
 using dsstats.parser;
 using dsstats.service.Models;
 using dsstats.shared;
 using dsstats.shared.Upload;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using s2protocol.NET;
 using System.Diagnostics;
@@ -46,8 +46,7 @@ internal sealed partial class DsstatsService(IServiceScopeFactory scopeFactory,
 
     public async Task StartImportAsync(CancellationToken token)
     {
-        var config = await GetConfig();
-        LogStartupStateOnce(config);
+        var config = await GetConfig(token);
         if (!config.AutoDecode)
         {
             logger.LogWarning("Auto decode is disabled in {ConfigFile}.", configFile);
@@ -56,10 +55,15 @@ internal sealed partial class DsstatsService(IServiceScopeFactory scopeFactory,
 
         try
         {
+            await DiscoverProfiles(config, token);
+            LogStartupStateOnce(config);
             var discovery = await GetToDoReplayPaths(config, token);
+            foreach (var issue in discovery.Issues)
+                logger.LogWarning("Cannot scan {Path}: {Reason}", issue.Path, issue.Reason);
             if (discovery.ReplayPaths.Count == 0)
             {
-                logger.LogWarning("no replay to decode found.");
+                // Re-enabled profiles and earlier upload failures may have pending rows.
+                if (config.UploadCredential) await Upload(config, token);
                 return;
             }
             Stopwatch sw = Stopwatch.StartNew();
@@ -229,152 +233,25 @@ internal sealed partial class DsstatsService(IServiceScopeFactory scopeFactory,
 
     private async Task<HashSet<string>> GetExistingReplayPaths(IReadOnlyCollection<string> replayPaths, CancellationToken ct)
     {
-        if (replayPaths.Count == 0)
-        {
-            return [];
-        }
-
         using var scope = scopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<DsstatsContext>();
-
-        var existingReplayPaths = await context.Replays
-            .AsNoTracking()
-            .Where(x => x.FileName != null && replayPaths.Contains(x.FileName))
-            .Select(x => x.FileName!)
-            .ToListAsync(ct);
-
-        return existingReplayPaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return await context.GetExistingReplayPathsAsync(replayPaths, ct).ConfigureAwait(false);
     }
 
-    internal static async Task<ReplayDiscoveryResult> DiscoverReplayPaths(
-        AppOptions config,
-        int batchSize,
+    internal static Task<ReplayDiscoveryResult> DiscoverReplayPaths(
+        AppOptions config, int batchSize,
         Func<IReadOnlyCollection<string>, CancellationToken, Task<HashSet<string>>> getExistingReplayPaths,
         CancellationToken ct)
     {
-        var folders = GetReplayFolders(config);
-        var ignoreReplays = config.IgnoreReplays.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var candidates = new ReplayCandidateQueue(Math.Max(1, batchSize));
-        var pending = new List<ReplayFileCandidate>(Math.Max(ImportBatchSize, Math.Min(250, batchSize * 2)));
-        var scannedCount = 0;
-        var ignoredCount = 0;
-        var existingCount = 0;
-
-        foreach (var folder in folders)
-        {
-            if (!Directory.Exists(folder))
-            {
-                continue;
-            }
-
-            foreach (var candidate in EnumerateReplayFileCandidates(folder, config.ReplayStartName))
-            {
-                ct.ThrowIfCancellationRequested();
-                scannedCount++;
-                if (ignoreReplays.Contains(candidate.Path))
-                {
-                    ignoredCount++;
-                    continue;
-                }
-
-                pending.Add(candidate);
-                if (pending.Count >= 250)
-                {
-                    existingCount += await AddPendingReplayCandidates(pending, candidates, getExistingReplayPaths, ct);
-                    pending.Clear();
-                }
-            }
-        }
-
-        if (pending.Count > 0)
-        {
-            existingCount += await AddPendingReplayCandidates(pending, candidates, getExistingReplayPaths, ct);
-            pending.Clear();
-        }
-
-        return new(
-            candidates.GetReplayPathsNewestFirst(),
-            folders.Count,
-            scannedCount,
-            ignoredCount,
-            existingCount);
+        return CreateScanner(config).ScanAsync(Math.Max(1, batchSize), getExistingReplayPaths, ct);
     }
 
-    private static IEnumerable<ReplayFileCandidate> EnumerateReplayFileCandidates(string folder, string replayStartName)
+    internal static ReplayFileDiscovery CreateScanner(AppOptions config)
     {
-        foreach (var file in EnumerateReplayFilesSafe(folder, $"{replayStartName}*.SC2Replay"))
-        {
-            FileInfo fileInfo;
-            try
-            {
-                fileInfo = new(file);
-            }
-            catch (Exception)
-            {
-                continue;
-            }
-
-            yield return new(fileInfo.FullName, fileInfo.CreationTimeUtc);
-        }
-    }
-
-    private static IEnumerable<string> EnumerateReplayFilesSafe(string folder, string pattern)
-    {
-        var pendingFolders = new Stack<string>();
-        pendingFolders.Push(folder);
-
-        while (pendingFolders.Count > 0)
-        {
-            var currentFolder = pendingFolders.Pop();
-            string[] files;
-            try
-            {
-                files = Directory.GetFiles(currentFolder, pattern, SearchOption.TopDirectoryOnly);
-            }
-            catch (Exception)
-            {
-                continue;
-            }
-
-            foreach (var file in files)
-            {
-                yield return file;
-            }
-
-            string[] childFolders;
-            try
-            {
-                childFolders = Directory.GetDirectories(currentFolder);
-            }
-            catch (Exception)
-            {
-                continue;
-            }
-
-            foreach (var childFolder in childFolders)
-            {
-                pendingFolders.Push(childFolder);
-            }
-        }
-    }
-
-    private static async Task<int> AddPendingReplayCandidates(
-        List<ReplayFileCandidate> pending,
-        ReplayCandidateQueue candidates,
-        Func<IReadOnlyCollection<string>, CancellationToken, Task<HashSet<string>>> getExistingReplayPaths,
-        CancellationToken ct)
-    {
-        var pendingPaths = pending.Select(candidate => candidate.Path).ToList();
-        var existingReplayPaths = await getExistingReplayPaths(pendingPaths, ct);
-        foreach (var candidate in pending)
-        {
-            if (!existingReplayPaths.Contains(candidate.Path))
-            {
-                candidates.Enqueue(candidate);
-            }
-        }
-
-        return existingReplayPaths.Count;
+        var excluded = config.IgnoreProfiles.Select(p => p.PlayerId).ToHashSet();
+        return new ReplayFileDiscovery(GetReplayFolders(config), config.ReplayStartName, config.IgnoreReplays,
+            config.Sc2Profiles.Where(p => excluded.Contains(p.PlayerId)).Concat(config.IgnoreProfiles).Select(p => p.Folder),
+            excluded.Select(id => new ToonIdRec(id.RegionId, id.RealmId, id.ToonId)));
     }
 
     private static int GetDecodeDegreeOfParallelism(AppOptions config)
@@ -407,43 +284,4 @@ internal sealed partial class DsstatsService(IServiceScopeFactory scopeFactory,
     }
 
     private sealed record DecodeReplayResult(ReplayImportDto? Import, string? Error);
-
-    internal sealed record ReplayDiscoveryResult(
-        IReadOnlyList<string> ReplayPaths,
-        int ReplayFolderCount,
-        int ScannedReplayCount,
-        int IgnoredReplayCount,
-        int ExistingReplayCount);
-
-    private sealed record ReplayFileCandidate(string Path, DateTime CreationTimeUtc);
-
-    private sealed class ReplayCandidateQueue(int capacity)
-    {
-        private readonly PriorityQueue<ReplayFileCandidate, DateTime> queue = new();
-
-        public void Enqueue(ReplayFileCandidate candidate)
-        {
-            if (queue.Count < capacity)
-            {
-                queue.Enqueue(candidate, candidate.CreationTimeUtc);
-                return;
-            }
-
-            if (queue.TryPeek(out var oldestCandidate, out _)
-                && candidate.CreationTimeUtc > oldestCandidate.CreationTimeUtc)
-            {
-                queue.Dequeue();
-                queue.Enqueue(candidate, candidate.CreationTimeUtc);
-            }
-        }
-
-        public List<string> GetReplayPathsNewestFirst()
-        {
-            return queue.UnorderedItems
-                .Select(item => item.Element)
-                .OrderByDescending(candidate => candidate.CreationTimeUtc)
-                .Select(candidate => candidate.Path)
-                .ToList();
-        }
-    }
 }

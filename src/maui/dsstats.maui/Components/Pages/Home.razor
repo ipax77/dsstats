@@ -270,9 +270,7 @@
 
 	private async Task EnableUploadAndRefresh()
 	{
-		var sessionConfig = await DsstatsService.GetConfigDto();
-		sessionConfig.UploadCredential = true;
-		await DsstatsService.SaveConfig(sessionConfig);
+		await DsstatsService.SetUploadPreferenceAsync(true);
 		await LoadConfigStateAsync();
 		await UploadReplays();
 	}

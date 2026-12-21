@@ -73,29 +73,14 @@
 
 	private async Task Ignore(ReplayError error)
 	{
-		var config = await DsstatsService.GetConfigDto();
-		var replayPath = MauiConfigPersistence.NormalizeReplayPath(error.Path);
-		if (config.IgnoreReplays.Contains(replayPath, StringComparer.OrdinalIgnoreCase))
-		{
-			return;
-		}
-		config.IgnoreReplays = [replayPath, .. config.IgnoreReplays];
-		await DsstatsService.SaveConfig(config);
+		await DsstatsService.IgnoreReplaysAsync([error.Path]);
 		replayErrors.Remove(error);
 		await InvokeAsync(StateHasChanged);
 	}
 
 	private async Task IgnoreAll()
 	{
-		var config = await DsstatsService.GetConfigDto();
-		var current = config.IgnoreReplays.ToList();
-		current.AddRange(replayErrors.Select(s => MauiConfigPersistence.NormalizeReplayPath(s.Path)));
-
-		config.IgnoreReplays = current
-			.ToHashSet(StringComparer.OrdinalIgnoreCase)
-			.OrderBy(o => o, StringComparer.OrdinalIgnoreCase)
-			.ToArray();
-		await DsstatsService.SaveConfig(config);
+		await DsstatsService.IgnoreReplaysAsync(replayErrors.Select(e => e.Path).ToArray());
 		replayErrors.Clear();
 		await InvokeAsync(StateHasChanged);
 	}

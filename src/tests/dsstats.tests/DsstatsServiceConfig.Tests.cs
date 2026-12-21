@@ -172,6 +172,114 @@ public sealed class DsstatsServiceConfigTests
         }
     }
 
+    [TestMethod]
+    [DataRow("{\"UploadCredential\":false,")]
+    [DataRow("[]")]
+    [DataRow("{\"IgnoreProfiles\":null}")]
+    [DataRow("{}")]
+    [DataRow("""{"Sc2Profiles":[]}""")]
+    [DataRow("""{"AppOptions":{"ActiveProfiles":[],"Unrecognized":true}}""")]
+    [DataRow("""{"UploadCredential":false,"uploadCredential":true}""")]
+    public async Task InvalidStableConfigRemainsUntouched(string contents)
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var path = Path.Combine(root, "workerconfig.json");
+            await File.WriteAllTextAsync(path, contents);
+            await File.WriteAllTextAsync(Path.Combine(root, "workerconfig3.json"), """{"UploadCredential":true}""");
+            await Assert.ThrowsAsync<InvalidDataException>(() => DsstatsConfigLoader.Load(root, []));
+            Assert.AreEqual(contents, await File.ReadAllTextAsync(path));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [TestMethod]
+    [DataRow("""{"CPUCores":2}""")]
+    [DataRow("""{"appOptions":{"AutoDecode":true}}""")]
+    public async Task PartialSettingsWithoutExplicitConsentStayLocal(string json)
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(root, "workerconfig.json"), json);
+            var first = await DsstatsConfigLoader.Load(root, []);
+            var second = await DsstatsConfigLoader.Load(root, []);
+            Assert.IsFalse(first.Options.UploadCredential);
+            Assert.IsFalse(second.Options.UploadCredential);
+            Assert.AreEqual(first.Options.AppGuid, second.Options.AppGuid);
+            Assert.IsTrue(DsstatsConfigLoader.ReadConfig("""{"UploadCredential":true}""")!.UploadCredential);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [TestMethod]
+    public async Task PartialSettingsReceiveOneStableIdentity()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var path = Path.Combine(root, "workerconfig.json");
+            await File.WriteAllTextAsync(path, """{"AppOptions":{"UploadCredential":false,"Extra":"keep"}}""");
+            var first = await DsstatsConfigLoader.Load(root, []);
+            var second = await DsstatsConfigLoader.Load(root, []);
+            Assert.AreEqual(first.Options.AppGuid, second.Options.AppGuid);
+            Assert.IsFalse(second.Options.UploadCredential);
+            StringAssert.Contains(await File.ReadAllTextAsync(path), "keep");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [TestMethod]
+    public async Task MachineConfigPreservesOptOutAndCustomPathsAgainstNewerLegacyFiles()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var path = Path.Combine(root, "workerconfig.json");
+            var contents = """{"AppGuid":"4ce20d69-47d1-48cb-a703-30e2e8311983","uploadCredential":false,"Sc2Directories":["D:\\SC2"],"CustomFolders":["C:\\Archive"]}""";
+            await File.WriteAllTextAsync(path, contents);
+            await File.WriteAllTextAsync(Path.Combine(root, "workerconfig3.json"), """{"ConfigVersion":4,"UploadCredential":true}""");
+            var result = await DsstatsConfigLoader.Load(root, []);
+            Assert.IsFalse(result.Options.UploadCredential);
+            Assert.AreEqual(@"D:\SC2", result.Options.Sc2Directories.Single());
+            Assert.AreEqual(@"C:\Archive", result.Options.CustomFolders.Single());
+            Assert.AreEqual(contents, await File.ReadAllTextAsync(path));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [TestMethod]
+    public async Task ServiceFiltersIgnoredProfilesEvenUnderOverlappingManualRoots()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var first = Directory.CreateDirectory(Path.Combine(root, "1-S2-1-123", "Replays", "Multiplayer")).FullName;
+            var second = Directory.CreateDirectory(Path.Combine(root, "2-S2-1-123", "Replays", "Multiplayer")).FullName;
+            var expected = CreateReplay(first, "Direct Strike.SC2Replay", DateTime.UtcNow);
+            CreateReplay(second, "Direct Strike.SC2Replay", DateTime.UtcNow);
+            var config = new AppOptions
+            {
+                Sc2Profiles =
+                [
+                    new() { Name = "Active", Folder = first, PlayerId = new(123, 1, 1) },
+                    new() { Name = "Active", Folder = first, PlayerId = new(123, 1, 1) },
+                    new() { Name = "Ignored", Folder = second, PlayerId = new(123, 1, 2) }
+                ],
+                IgnoreProfiles = [new() { PlayerId = new(123, 1, 2) }],
+                CustomFolders = [root, root + Path.DirectorySeparatorChar]
+            };
+            var result = await DsstatsService.DiscoverReplayPaths(config, 10,
+                (_, _) => Task.FromResult(new HashSet<string>()), CancellationToken.None);
+            Assert.AreEqual(expected, result.ReplayPaths.Single());
+            Assert.AreEqual(1, result.ScannedReplayCount);
+            Assert.AreEqual(1, DsstatsService.GetToonIds(config).Single().Region);
+            Assert.AreEqual("Active", DsstatsService.GetUploadProfiles(config).Single().Name);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     private static string CreateReplay(string folder, string fileName, DateTime creationTimeUtc)
     {
         var path = Path.Combine(folder, fileName);

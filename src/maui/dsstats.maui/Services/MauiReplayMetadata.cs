@@ -177,16 +177,18 @@ public sealed class MauiReplayMetadata(IDbContextFactory<DsstatsContext> factory
     {
         if (ids.Length is < 1 or > 50) throw new ArgumentOutOfRangeException(nameof(ids));
         await using var db = await factory.CreateDbContextAsync(token);
-        var config = await ConfigAsync(db, token);
+        var config = await db.MauiConfig.AsNoTracking().AsSplitQuery().Include(c => c.Sc2Profiles)
+            .Include(c => c.ManualReplayFolders).OrderBy(c => c.MauiConfigId).FirstOrDefaultAsync(token);
         if (config?.UploadCredential != true) return;
-        var ignored = Ignored(config);
+        var scanner = config.ToDto().CreateScanner();
+        var blocked = await db.GetExcludedUploaderReplayIdsAsync(ids, scanner.ExcludedIds, token);
         var pending = Unconfirmed(db).Where(a => a.Status == Pending && ids.Contains(a.ReplayId));
         var rows = await (from s in pending
                           join r in db.Replays on s.ReplayId equals r.ReplayId
                           where r.Uploaded && s.Hash == r.ReplayHash
-                          select new { s.ReplayMetadataAuditId, r.ReplayHash, r.Gametime, r.FileName, r.RandomSeed, r.RecordingDurationMs })
+                          select new { s.ReplayMetadataAuditId, r.ReplayId, r.ReplayHash, r.Gametime, r.FileName, r.RandomSeed, r.RecordingDurationMs })
                           .ToListAsync(token);
-        var batch = rows.Where(r => r.FileName != null && !ignored.Contains(MauiConfigPersistence.NormalizeReplayPath(r.FileName)))
+        var batch = rows.Where(r => r.FileName != null && !blocked.Contains(r.ReplayId) && !scanner.IsReplayExcluded(r.FileName))
             .Select(r => new ReplayMetadataUpdate(r.ReplayHash, ReplayEvidence.Utc(r.Gametime), r.RandomSeed, r.RecordingDurationMs))
             .ToDictionary(r => r.Hash);
         if (batch.Count == 0) return;

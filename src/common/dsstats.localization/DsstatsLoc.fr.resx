@@ -529,4 +529,25 @@
   <data name="Select a database backup to restore" xml:space="preserve">
     <value>Sélectionnez une sauvegarde de la base de données à restaurer</value>
   </data>
+  <data name="Select SC2 folder" xml:space="preserve">
+    <value>Choisir le dossier SC2</value>
+  </data>
+  <data name="SC2 folder help" xml:space="preserve">
+    <value>Choisissez StarCraft II, Accounts, un compte, un profil ou son dossier Multiplayer. Après la création ou le renommage d’un compte, relancez la recherche et enregistrez.</value>
+  </data>
+  <data name="SC2 scan summary" xml:space="preserve">
+    <value>Dernière recherche, {0} profils trouvés dans {1} emplacements</value>
+  </data>
+  <data name="Search SC2 profiles" xml:space="preserve">
+    <value>Rechercher par nom ou ToonId</value>
+  </data>
+  <data name="Previous page" xml:space="preserve">
+    <value>Page précédente</value>
+  </data>
+  <data name="Next page" xml:space="preserve">
+    <value>Page suivante</value>
+  </data>
+  <data name="Unavailable" xml:space="preserve">
+    <value>Indisponible</value>
+  </data>
 </root>

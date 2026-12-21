@@ -143,6 +143,12 @@ public class DsstatsContext : DbContext
             entity.HasIndex(i => i.Name);
         });
 
+        if (Database.ProviderName != "Microsoft.EntityFrameworkCore.Sqlite")
+        {
+            modelBuilder.Entity<MauiConfig>().Ignore(c => c.Sc2Directories);
+            modelBuilder.Entity<Sc2Profile>().Ignore(p => p.AdditionalFolders);
+        }
+
         modelBuilder.Entity<Sc2Profile>(entity =>
         {
             entity.OwnsOne(p => p.ToonId, toon =>

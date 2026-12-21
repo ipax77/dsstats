@@ -1,5 +1,7 @@
 using CommunityToolkit.Maui.Alerts;
 using CommunityToolkit.Maui.Core;
+using CommunityToolkit.Maui.Storage;
+using dsstats.decode.Discovery;
 using dsstats.maui.Services;
 using dsstats.shared.Maui;
 using Microsoft.AspNetCore.Components;
@@ -19,7 +21,20 @@ public partial class ConfigPage : IDisposable
     private bool saveFailed;
     private bool hasChanges;
     private bool metadataBusy, brawlBusy;
-    private bool maintenanceBusy => metadataBusy || brawlBusy;
+    private bool scanning;
+    private bool maintenanceBusy => metadataBusy || brawlBusy || scanning;
+    private readonly CancellationTokenSource lifetime = new();
+    private const int PageSize = 15;
+    private int profilePage;
+    private string profileFilter = "";
+    private Sc2DiscoveryResult? lastScan;
+    private IReadOnlySet<string> availableFolders = new HashSet<string>();
+    private string? scanError;
+
+    private List<Sc2ProfileDto> FilteredProfiles => mauiConfig!.Sc2Profiles
+        .Where(p => p.Name.Contains(profileFilter, StringComparison.OrdinalIgnoreCase)
+            || $"{p.ToonId.Region}-S2-{p.ToonId.Realm}-{p.ToonId.Id}".Contains(profileFilter, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(p => p.Name).ThenBy(p => p.ToonId.Region).ThenBy(p => p.ToonId.Id).ToList();
 
     private static string DataDirectory => FileSystem.Current.AppDataDirectory;
 
@@ -32,6 +47,11 @@ public partial class ConfigPage : IDisposable
     {
         mauiConfig = await DsstatsService.GetConfigDto();
         editContext?.OnFieldChanged -= FieldChanged;
+        editContext = null;
+        lastScan = DsstatsService.LastProfileScan;
+        availableFolders = await Sc2ProfileDiscovery.CheckAvailabilityAsync(
+            mauiConfig.Sc2Profiles.SelectMany(p => p.ReplayFolders()), lifetime.Token);
+        profilePage = 0;
         editContext = new EditContext(mauiConfig);
         editContext.OnFieldChanged += FieldChanged;
         hasChanges = false;
@@ -47,18 +67,6 @@ public partial class ConfigPage : IDisposable
             MarkChanged();
             StateHasChanged();
         }
-
-        if (mauiConfig != null && e.FieldIdentifier.FieldName == nameof(MauiConfigDto.AutoDecode))
-        {
-            if (mauiConfig.AutoDecode)
-            {
-                DsstatsService.StartWatching(mauiConfig);
-            }
-            else
-            {
-                DsstatsService.StopWatching();
-            }
-        }
     }
 
     private async Task SaveConfig()
@@ -70,7 +78,7 @@ public partial class ConfigPage : IDisposable
         saveFailed = false;
         try
         {
-            await DsstatsService.SaveConfig(mauiConfig);
+            await DsstatsService.SaveSettingsAsync(mauiConfig);
             editContext.MarkAsUnmodified();
             hasChanges = false;
         }
@@ -138,14 +146,61 @@ public partial class ConfigPage : IDisposable
             new FieldIdentifier(mauiConfig, nameof(mauiConfig.IgnoreReplays)));
     }
 
-    private void RescanProfilesFromDisk()
+    private async Task PickSc2Folder()
     {
-        if (mauiConfig is null) return;
+        if (mauiConfig == null) return;
+        try
+        {
+            var picked = await FolderPicker.Default.PickAsync(lifetime.Token);
+            scanError = picked.Exception is OperationCanceledException ? null : picked.Exception?.Message;
+            if (!picked.IsSuccessful || ReplayFileDiscovery.Normalize(picked.Folder.Path) is not { } path) return;
+            if (!mauiConfig.Sc2Directories.Contains(path, StringComparer.OrdinalIgnoreCase))
+            {
+                mauiConfig.Sc2Directories = [.. mauiConfig.Sc2Directories, path];
+                MarkChanged();
+            }
+            await RescanProfilesFromDisk();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { scanError = ex.Message; }
+    }
 
-        DsstatsService.RefreshDiscoveredProfiles(mauiConfig);
+    private void RemoveProfile(Sc2ProfileDto profile)
+    {
+        mauiConfig!.Sc2Profiles.Remove(profile);
+        mauiConfig.RemovedProfiles.Add(profile.ToonId);
+        profilePage = 0;
+        MarkChanged();
+    }
 
-        editContext?.NotifyFieldChanged(
-            new FieldIdentifier(mauiConfig, nameof(mauiConfig.Sc2Profiles)));
+    private async Task RemoveDirectory(string path)
+    {
+        var activation = mauiConfig!.Sc2Profiles.ToDictionary(p => p.ToonId, p => p.Active);
+        db.MauiConfigPersistence.RemoveSc2Directory(mauiConfig, path);
+        profilePage = 0;
+        MarkChanged();
+        await RescanProfilesFromDisk();
+        foreach (var profile in mauiConfig.Sc2Profiles)
+            if (activation.TryGetValue(profile.ToonId, out var active)) profile.Active = active;
+    }
+
+    private async Task RescanProfilesFromDisk()
+    {
+        if (mauiConfig == null || scanning) return;
+        scanning = true;
+        scanError = null;
+        try
+        {
+            lastScan = await DsstatsService.RefreshDiscoveredProfilesAsync(mauiConfig, lifetime.Token);
+            availableFolders = await Sc2ProfileDiscovery.CheckAvailabilityAsync(
+                mauiConfig.Sc2Profiles.SelectMany(p => p.ReplayFolders()), lifetime.Token);
+            profilePage = 0;
+            profileFilter = "";
+            MarkChanged();
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { scanError = ex.Message; }
+        finally { scanning = false; }
     }
 
     private async Task BackupDatabase()
@@ -221,7 +276,7 @@ public partial class ConfigPage : IDisposable
 
     private async Task BeforeNavigation(LocationChangingContext context)
     {
-        if (isSaving)
+        if (isSaving || scanning)
         {
             context.PreventNavigation();
             return;
@@ -253,6 +308,8 @@ public partial class ConfigPage : IDisposable
     protected override void Dispose(bool disposing)
     {
         editContext?.OnFieldChanged -= FieldChanged;
+        lifetime.Cancel();
+        lifetime.Dispose();
         base.Dispose(disposing);
     }
 }
