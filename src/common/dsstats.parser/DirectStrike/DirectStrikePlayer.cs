@@ -5,6 +5,7 @@ namespace Sc2DirectStrike.Parser;
 
 public sealed class DirectStrikePlayer
 {
+    public List<dsstats.shared.AuraPick>? AuraPicks { get; internal set; }
     public double APM { get; set; }
     public TimeSpan Duration { get; set; }
     public int DurationGameloop { get; set; }

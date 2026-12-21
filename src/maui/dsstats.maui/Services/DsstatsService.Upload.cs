@@ -12,8 +12,6 @@ namespace dsstats.maui.Services;
 
 public partial class DsstatsService
 {
-    private const int SpawnPlaybackUploadBatchSize = 50;
-    private const int ReplayOnlyUploadBatchSize = 250;
     private static readonly JsonSerializerOptions UploadJsonOptions = new(JsonSerializerDefaults.Web);
     public event Action<IReadOnlySet<string>>? UploadAccepted;
 
@@ -52,32 +50,17 @@ public partial class DsstatsService
         using var scope = scopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<DsstatsContext>();
         using var httpClient = CreateUploadClient();
-        var requestNames = config.Sc2Profiles
-            .Where(x => x.ToonId.Id > 0)
-            .Select(s => new RequestNames
-            {
-                Name = s.Name,
-                ToonId = s.ToonId.Id,
-                RegionId = s.ToonId.Region,
-                RealmId = s.ToonId.Realm,
-            })
-            .ToList();
-
         try
         {
             while (!token.IsCancellationRequested)
             {
-                var candidates = await GetUploadCandidates(context, token).ConfigureAwait(false);
-                if (candidates.Count == 0)
-                {
-                    break;
-                }
-
-                var batchCandidates = SelectUploadBatchCandidates(candidates);
-                var replays = await GetUploadReplays(
-                    context,
-                    batchCandidates.Select(candidate => candidate.ReplayId).ToList(),
-                    token).ConfigureAwait(false);
+                var scanner = config.ToDto().CreateScanner();
+                var requestNames = await context.GetUploadNamesAsync(config.Sc2Profiles
+                    .Where(p => p.Active)
+                    .Select(p => (new ToonIdRec(p.ToonId.Region, p.ToonId.Realm, p.ToonId.Id), p.Name)), token);
+                var ids = await context.GetPendingUploadIdsAsync(scanner.IsReplayExcluded, scanner.ExcludedIds, token);
+                if (ids.Count == 0) break;
+                var replays = await GetUploadReplays(context, ids, token);
 
                 if (replays.Count == 0)
                 {
@@ -109,6 +92,8 @@ public partial class DsstatsService
                 await metadata.AcceptAsync(replays, uploadedReplayIds, token).ConfigureAwait(false);
                 UploadAccepted?.Invoke(replays.Where(r => uploadedReplayIds.Contains(r.ReplayId))
                     .Select(r => r.ReplayHash).ToHashSet());
+                config = await GetConfig().ConfigureAwait(false);
+                if (!config.UploadCredential && !force) break;
             }
 
             _uploadStatus = UploadStatus.Success;
@@ -137,33 +122,12 @@ public partial class DsstatsService
         }
     }
 
-    private static async Task<List<UploadReplayCandidate>> GetUploadCandidates(
-        DsstatsContext context,
-        CancellationToken token)
-    {
-        return await context.Replays
-            .Where(x => !x.Uploaded)
-            .AsNoTracking()
-            .OrderByDescending(o => o.Gametime)
-            .Select(x => new UploadReplayCandidate(x.ReplayId, x.SpawnPlayback != null))
-            .Take(ReplayOnlyUploadBatchSize)
-            .ToListAsync(token)
-            .ConfigureAwait(false);
-    }
-
-    private static List<UploadReplayCandidate> SelectUploadBatchCandidates(List<UploadReplayCandidate> candidates)
-    {
-        return candidates.Any(candidate => candidate.HasSidecar)
-            ? candidates.Take(SpawnPlaybackUploadBatchSize).ToList()
-            : candidates;
-    }
-
     private static async Task<List<Replay>> GetUploadReplays(
         DsstatsContext context,
         List<int> replayIds,
         CancellationToken token)
     {
-        return await context.Replays
+        var replays = await context.Replays
             .Where(x => replayIds.Contains(x.ReplayId))
             .AsNoTracking()
             .OrderByDescending(o => o.Gametime)
@@ -180,6 +144,8 @@ public partial class DsstatsService
             .AsSplitQuery()
             .ToListAsync(token)
             .ConfigureAwait(false);
+        await context.LoadBrawlAsync(replays, token);
+        return replays;
     }
 
     private static MauiUploadBatch CreateUploadBatch(
@@ -381,7 +347,6 @@ public partial class DsstatsService
         return ms.ToArray();
     }
 
-    private sealed record UploadReplayCandidate(int ReplayId, bool HasSidecar);
 
     private sealed record MauiUploadBatch(
         UploadRequestDto Request,

@@ -3,7 +3,7 @@ using dsstats.shared;
 using dsstats.shared.Maui;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
-using System.Text.RegularExpressions;
+using dsstats.decode.Discovery;
 
 namespace dsstats.maui.Services;
 
@@ -50,7 +50,9 @@ public partial class DsstatsService
             var context = scope.ServiceProvider.GetRequiredService<DsstatsContext>();
 
             var config = await GetOrCreateConfig(context);
-            return config.ToDto();
+            var dto = config.ToDto();
+            if (dto.AutoDecode && WatchService == null) await ConfigureWatchingAsync(dto);
+            return dto;
         }
         finally
         {
@@ -82,70 +84,111 @@ public partial class DsstatsService
         }
     }
 
-    public async Task SaveConfig(MauiConfigDto dto)
+    public Task IgnoreReplaysAsync(IEnumerable<string> paths)
+        => UpdateConfigAsync(c => MauiConfigPersistence.AddIgnoredReplays(c, paths));
+
+    public Task SetCultureAsync(string culture) => UpdateConfigAsync(c => c.Culture = culture);
+
+    public Task SetUploadPreferenceAsync(bool enabled, DateTime? askedAt = null)
+        => UpdateConfigAsync(c =>
+        {
+            c.UploadCredential = enabled;
+            if (askedAt.HasValue) c.UploadAskTime = askedAt.Value;
+        });
+
+    // Only the Settings form replaces folders and profiles. Background operations
+    // change individual fields on the latest tracked row under the same lock.
+    private async Task UpdateConfigAsync(Action<MauiConfig> update)
     {
-        dto.Version = CurrentVersionText;
-        bool ignoreReplaysChanged = false;
-        bool configSaved = false;
+        bool cultureChanged, ignoredChanged;
         await configSemaphore.WaitAsync();
         try
         {
             using var scope = scopeFactory.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<DsstatsContext>();
-
-            var dbConfig = await context.MauiConfig
-                .Include(c => c.Sc2Profiles)
-                .Include(c => c.ManualReplayFolders)
-                .FirstOrDefaultAsync();
-
-            if (dbConfig == null)
-            {
-                dbConfig = new MauiConfig();
-                MauiConfigPersistence.RefreshDiscoveredProfileDtos(dto, GetInitialNamesAndFolders());
-                var previousIgnoreReplays = dbConfig.IgnoreReplays.ToArray();
-                var newFolderIdAssignments = MauiConfigPersistence.ApplyConfig(dbConfig, dto, context);
-                ignoreReplaysChanged = !previousIgnoreReplays.SequenceEqual(
-                    dbConfig.IgnoreReplays,
-                    StringComparer.OrdinalIgnoreCase);
-
-                context.MauiConfig.Add(dbConfig);
-                await context.SaveChangesAsync();
-                configSaved = true;
-                MauiConfigPersistence.SyncGeneratedManualReplayFolderIds(newFolderIdAssignments);
-                sc2ProfilesRefreshedFromDisk = true;
-                return;
-            }
-
-            bool cultureChanged = dbConfig.Culture != dto.Culture;
-            var oldIgnoreReplays = dbConfig.IgnoreReplays.ToArray();
-
-            var folderIdAssignments = MauiConfigPersistence.ApplyConfig(dbConfig, dto, context);
-            ignoreReplaysChanged = !oldIgnoreReplays.SequenceEqual(
-                dbConfig.IgnoreReplays,
-                StringComparer.OrdinalIgnoreCase);
+            var current = await GetOrCreateConfig(context);
+            var culture = current.Culture;
+            var ignored = current.IgnoreReplays;
+            update(current);
+            cultureChanged = culture != current.Culture;
+            ignoredChanged = !ignored.SequenceEqual(current.IgnoreReplays, StringComparer.OrdinalIgnoreCase);
             await context.SaveChangesAsync();
-            configSaved = true;
-            MauiConfigPersistence.SyncGeneratedManualReplayFolderIds(folderIdAssignments);
-
-            if (cultureChanged)
-            {
-                OnCultureChanged();
-            }
         }
-        finally
-        {
-            configSemaphore.Release();
+        finally { configSemaphore.Release(); }
 
-            if (configSaved && ignoreReplaysChanged)
-            {
-                OnIgnoreReplaysChanged();
-            }
-        }
+        if (cultureChanged) OnCultureChanged();
+        if (ignoredChanged) OnIgnoreReplaysChanged();
     }
 
-    public void RefreshDiscoveredProfiles(MauiConfigDto dto)
+    public async Task SaveSettingsAsync(MauiConfigDto dto)
     {
-        MauiConfigPersistence.RefreshDiscoveredProfileDtos(dto, GetInitialNamesAndFolders());
+        dto.Version = CurrentVersionText;
+        bool cultureChanged;
+        await configSemaphore.WaitAsync();
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<DsstatsContext>();
+            var config = await GetOrCreateConfig(context);
+            cultureChanged = config.Culture != dto.Culture;
+            var assignments = MauiConfigPersistence.ApplyConfig(config, dto, context);
+            await context.SaveChangesAsync();
+            dto.RemovedProfiles.Clear();
+            MauiConfigPersistence.SyncGeneratedManualReplayFolderIds(assignments);
+            await ConfigureWatchingAsync(dto);
+        }
+        finally { configSemaphore.Release(); }
+        if (cultureChanged) OnCultureChanged();
+        OnIgnoreReplaysChanged();
+    }
+
+    public Sc2DiscoveryResult? LastProfileScan { get; private set; }
+
+    public async Task<Sc2DiscoveryResult> RefreshDiscoveredProfilesAsync(MauiConfigDto dto, CancellationToken token)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<DsstatsContext>();
+        var profiles = await DiscoverProfilesAsync(context, dto, token);
+        MauiConfigPersistence.RefreshDiscoveredProfileDtos(dto, profiles);
+        return LastProfileScan!;
+    }
+
+    private async Task<List<Sc2Profile>> DiscoverProfilesAsync(DsstatsContext context, MauiConfigDto dto,
+        CancellationToken token)
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var defaults = Sc2ProfileDiscovery.UserDirectories(
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            home, Path.Combine(home, "OneDrive"),
+            Environment.GetEnvironmentVariable("OneDrive"),
+            Environment.GetEnvironmentVariable("OneDriveConsumer"),
+            Environment.GetEnvironmentVariable("OneDriveCommercial"));
+        var result = await Sc2ProfileDiscovery.DiscoverAsync(dto.Sc2Directories.Concat(defaults),
+            token, allowExternalShortcuts: true);
+        var saved = dto.Sc2Profiles.DistinctBy(p => p.ToonId).ToDictionary(
+            p => new ToonIdRec(p.ToonId.Region, p.ToonId.Realm, p.ToonId.Id));
+        var localNames = await context.GetLocalPlayerNamesAsync(result.Profiles
+            .Where(p => p.Name == null && (!saved.TryGetValue(p.ToonId, out var old) || old.Name.Length == 0))
+            .Select(p => p.ToonId), token);
+        List<Sc2Profile> profiles = [];
+        foreach (var group in result.Profiles.GroupBy(p => p.ToonId))
+        {
+            var id = group.Key;
+            var first = group.First();
+            saved.TryGetValue(id, out var old);
+            var locations = group.Select(p => p.ReplayFolder).Concat(old?.ReplayFolders() ?? [])
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            profiles.Add(new()
+            {
+                ToonId = new() { Region = id.Region, Realm = id.Realm, Id = id.Id },
+                Name = first.Name ?? (string.IsNullOrEmpty(old?.Name) ? localNames.GetValueOrDefault(id) : old.Name) ?? "",
+                Folder = locations[0],
+                AdditionalFolders = locations[1..],
+                Active = true
+            });
+        }
+        LastProfileScan = result;
+        return profiles;
     }
 
     private async Task<MauiConfig> GetOrCreateConfig(DsstatsContext context)
@@ -159,7 +202,7 @@ public partial class DsstatsService
         if (config is null)
         {
             config = new() { Version = CurrentVersionText };
-            config.Sc2Profiles = GetInitialNamesAndFolders();
+            config.Sc2Profiles = await DiscoverProfilesAsync(context, config.ToDto(), CancellationToken.None);
             context.MauiConfig.Add(config);
             await context.SaveChangesAsync();
             sc2ProfilesRefreshedFromDisk = true;
@@ -177,7 +220,7 @@ public partial class DsstatsService
         {
             changed |= MauiConfigPersistence.RefreshDiscoveredProfiles(
                 config,
-                GetInitialNamesAndFolders(),
+                await DiscoverProfilesAsync(context, config.ToDto(), CancellationToken.None),
                 context);
             sc2ProfilesRefreshedFromDisk = true;
         }
@@ -203,145 +246,4 @@ public partial class DsstatsService
             new CultureInfo("uk"),
         ];
     }
-
-    public static List<Sc2Profile> DiscoverProfiles()
-    {
-        return GetInitialNamesAndFolders();
-    }
-
-    public static List<Sc2Profile> GetInitialNamesAndFolders()
-    {
-        var sc2Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Starcraft II");
-        Dictionary<(int Region, int Realm, int Id), Sc2Profile> profiles = [];
-
-        if (Directory.Exists(sc2Dir))
-        {
-            foreach (var file in Directory.GetFiles(sc2Dir, "*.lnk", SearchOption.TopDirectoryOnly))
-            {
-                var target = GetShortcutTarget(file);
-
-                if (target == null)
-                {
-                    continue;
-                }
-
-                Sc2Profile profile = new() { Active = true };
-
-                var battlenetString = Path.GetFileName(target);
-                var playerId = GetPlayerIdFromFolder(battlenetString);
-                if (playerId == null)
-                {
-                    continue;
-                }
-                profile.ToonId = playerId;
-
-                Match m = LinkRx().Match(Path.GetFileName(file));
-                if (m.Success)
-                {
-                    profile.Name = m.Groups[1].Value;
-                }
-
-                var replayDir = Path.Combine(target, "Replays", "Multiplayer");
-
-                if (Directory.Exists(replayDir))
-                {
-                    profile.Folder = replayDir;
-                }
-                else
-                {
-                    continue;
-                }
-                profiles.TryAdd(
-                    (profile.ToonId.Region, profile.ToonId.Realm, profile.ToonId.Id),
-                    profile);
-            }
-        }
-        return profiles.Values.ToList();
-    }
-
-    private static ToonId? GetPlayerIdFromFolder(string folder)
-    {
-        Match m = ProfileRx().Match(folder);
-        if (m.Success)
-        {
-            var region = m.Groups[1].Value;
-            var realm = m.Groups[2].Value;
-            var toon = m.Groups[3].Value;
-
-            if (int.TryParse(region, out int regionId)
-                && int.TryParse(realm, out int realmId)
-                && int.TryParse(toon, out int toonId))
-            {
-                return new()
-                {
-                    Id = toonId,
-                    Region = regionId,
-                    Realm = realmId,
-                };
-            }
-        }
-        return null;
-    }
-
-    private static string? GetShortcutTarget(string file)
-    {
-        try
-        {
-            if (Path.GetExtension(file).ToLower() != ".lnk")
-            {
-                return null;
-            }
-
-            FileStream fileStream = File.Open(file, FileMode.Open, FileAccess.Read);
-            using (BinaryReader fileReader = new BinaryReader(fileStream))
-            {
-                fileStream.Seek(0x14, SeekOrigin.Begin);     // Seek to flags
-                uint flags = fileReader.ReadUInt32();        // Read flags
-                if ((flags & 1) == 1)
-                {                      // Bit 1 set means we have to
-                                       // skip the shell item ID list
-                    fileStream.Seek(0x4c, SeekOrigin.Begin); // Seek to the end of the header
-                    uint offset = fileReader.ReadUInt16();   // Read the length of the Shell item ID list
-                    fileStream.Seek(offset, SeekOrigin.Current); // Seek past it (to the file locator info)
-                }
-
-                long fileInfoStartsAt = fileStream.Position; // Store the offset where the file info
-                                                             // structure begins
-                uint totalStructLength = fileReader.ReadUInt32(); // read the length of the whole struct
-                fileStream.Seek(0xc, SeekOrigin.Current); // seek to offset to base pathname
-                uint fileOffset = fileReader.ReadUInt32(); // read offset to base pathname
-                                                           // the offset is from the beginning of the file info struct (fileInfoStartsAt)
-                fileStream.Seek((fileInfoStartsAt + fileOffset), SeekOrigin.Begin); // Seek to beginning of
-                                                                                    // base pathname (target)
-                long pathLength = (totalStructLength + fileInfoStartsAt) - fileStream.Position - 2; // read
-                                                                                                    // the base pathname. I don't need the 2 terminating nulls.
-                char[] linkTarget = fileReader.ReadChars((int)pathLength); // should be unicode safe
-                var link = new string(linkTarget);
-
-                int begin = link.IndexOf("\0\0");
-                if (begin > -1)
-                {
-                    int end = link.IndexOf("\\\\", begin + 2) + 2;
-                    end = link.IndexOf('\0', end) + 1;
-
-                    string firstPart = link[..begin];
-                    string secondPart = link[end..];
-
-                    return firstPart + secondPart;
-                }
-                else
-                {
-                    return link;
-                }
-            }
-        }
-        catch
-        {
-            return null;
-        }
-    }
-    [GeneratedRegex(@"(.*)_\d+\@\d+\.lnk$", RegexOptions.IgnoreCase)]
-    private static partial Regex LinkRx();
-    [GeneratedRegex(@"^(\d+)-S2-(\d+)-(\d+)$", RegexOptions.IgnoreCase)]
-    private static partial Regex ProfileRx();
 }

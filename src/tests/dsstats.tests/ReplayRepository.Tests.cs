@@ -14,6 +14,65 @@ namespace dsstats.tests;
 public sealed class ReplayRepositoryTests
 {
     [TestMethod]
+    public async Task ArcadeList_PagesTiedTimesAndReturnsOneRowPerReplayWithOptionalRatings()
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+        var db = fixture.Context;
+        var time = new DateTime(2026, 12, 1);
+        db.ArcadeReplays.AddRange(
+            new ArcadeReplay { ArcadeReplayId = 1, BnetRecordId = 1, CreatedAt = time, Duration = 800 },
+            new ArcadeReplay { ArcadeReplayId = 2, BnetRecordId = 2, CreatedAt = time, Duration = 900 },
+            new ArcadeReplay { ArcadeReplayId = 3, BnetRecordId = 3, CreatedAt = time.AddDays(-1), Duration = 700 });
+        db.ArcadeReplayRatings.AddRange(
+            new ArcadeReplayRating { ArcadeReplayRatingId = 1, ArcadeReplayId = 1, AvgRating = 1450, ExpectedWinProbability = 65 },
+            new ArcadeReplayRating { ArcadeReplayRatingId = 2, ArcadeReplayId = 1, AvgRating = 1500, ExpectedWinProbability = 55 });
+        await db.SaveChangesAsync();
+
+        var request = new ArcadeReplaysRequest { PageSize = 2, Take = 2 };
+        var first = await fixture.Repository.GetArcadeReplays(request);
+        CollectionAssert.AreEqual(new[] { "1", "2" }, first.Select(x => x.ReplayHash).ToArray());
+        Assert.AreEqual(1450, first[0].AvgRating);
+        Assert.AreEqual(0.65, first[0].Exp2Win);
+        Assert.IsNull(first[1].AvgRating);
+        Assert.IsNull(first[1].Exp2Win);
+
+        request.Page = 2;
+        Assert.AreEqual("3", (await fixture.Repository.GetArcadeReplays(request)).Single().ReplayHash);
+        request.Page = 1;
+        request.TableOrders = [new() { Column = "GameTime", Ascending = true }];
+        var ascending = await fixture.Repository.GetArcadeReplays(request);
+        CollectionAssert.AreEqual(new[] { "3", "2" }, ascending.Select(x => x.ReplayHash).ToArray());
+    }
+
+    [TestMethod]
+    public async Task ArcadeList_NameTermsMatchPlayersOnTheSameReplayAndPreserveTeamSizes()
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+        var db = fixture.Context;
+        var alice = new Player { Name = "Alice", ToonId = new() { Id = 1, Region = 1, Realm = 1 } };
+        var bob = new Player { Name = "Bob", ToonId = new() { Id = 2, Region = 1, Realm = 1 } };
+        db.ArcadeReplays.AddRange(
+            new ArcadeReplay
+            {
+                ArcadeReplayId = 1, BnetRecordId = 1,
+                Players = [new() { Player = alice, Team = 1 }, new() { Player = bob, Team = 2 }]
+            },
+            new ArcadeReplay
+            {
+                ArcadeReplayId = 2, BnetRecordId = 2,
+                Players = [new() { Player = alice, Team = 1 }]
+            });
+        await db.SaveChangesAsync();
+
+        var request = new ArcadeReplaysRequest { Name = "Ali  Bo", Take = 10 };
+        Assert.AreEqual(1, await fixture.Repository.GetArcadeReplaysCount(request));
+        var replay = (await fixture.Repository.GetArcadeReplays(request)).Single();
+        Assert.AreEqual("1", replay.ReplayHash);
+        Assert.HasCount(1, replay.CommandersTeam1);
+        Assert.HasCount(1, replay.CommandersTeam2);
+    }
+
+    [TestMethod]
     public void MySqlReplayLookupsAvoidDependentHashSubqueries()
     {
         var options = new DbContextOptionsBuilder<DsstatsContext>()

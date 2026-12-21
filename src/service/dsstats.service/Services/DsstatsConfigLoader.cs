@@ -1,11 +1,18 @@
 using dsstats.service.Models;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using System.Reflection;
 
 namespace dsstats.service.Services;
 
 internal static class DsstatsConfigLoader
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
+
+    private static readonly HashSet<string> PersistedKeys = typeof(AppOptions).GetProperties()
+        .Where(p => p.CanWrite && p.GetCustomAttribute<JsonIgnoreAttribute>() == null)
+        .Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     internal static async Task<DsstatsConfigLoadResult> Load(
         string appFolder,
@@ -14,7 +21,11 @@ internal static class DsstatsConfigLoader
     {
         Directory.CreateDirectory(appFolder);
 
-        var configFiles = GetConfigFiles(appFolder, legacyFolders);
+        var stableConfigFile = Path.Combine(appFolder, DsstatsServicePaths.ConfigFileName);
+        // Legacy locations are migration sources only. A newer file in a user profile
+        // must never replace a machine-wide opt-out.
+        var configFiles = File.Exists(stableConfigFile)
+            ? [stableConfigFile] : GetConfigFiles(appFolder, legacyFolders);
         var configs = new List<DsstatsConfigCandidate>();
         foreach (var configFile in configFiles)
         {
@@ -22,6 +33,10 @@ internal static class DsstatsConfigLoader
             if (config is not null)
             {
                 configs.Add(config);
+            }
+            else if (string.Equals(configFile, stableConfigFile, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"Cannot read {stableConfigFile}. Settings preserved, processing suspended.");
             }
         }
 
@@ -31,12 +46,24 @@ internal static class DsstatsConfigLoader
             .ThenByDescending(config => GetConfigFileRank(config.Path))
             .FirstOrDefault();
 
+        if (selected is null && configFiles.Count != 0)
+            throw new InvalidDataException("No readable worker configuration found. Processing suspended.");
+
         var options = selected?.Options ?? new AppOptions();
-        var stableConfigFile = Path.Combine(appFolder, DsstatsServicePaths.ConfigFileName);
-        await File.WriteAllTextAsync(
-            stableConfigFile,
-            JsonSerializer.Serialize(options, JsonOptions),
-            ct);
+        bool existing = string.Equals(selected?.Path, stableConfigFile, StringComparison.OrdinalIgnoreCase);
+        if (!existing || selected?.UpgradedJson != null)
+        {
+            var temporary = stableConfigFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                await File.WriteAllTextAsync(temporary, selected?.UpgradedJson ?? JsonSerializer.Serialize(options, JsonOptions), ct);
+                File.Move(temporary, stableConfigFile, overwrite: existing);
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
+        }
 
         return new(
             options,
@@ -50,11 +77,27 @@ internal static class DsstatsConfigLoader
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
-        var configElement = root.TryGetProperty(nameof(AppOptions), out var wrappedOptions)
-            ? wrappedOptions
-            : root;
-
-        return configElement.Deserialize<AppOptions>();
+        if (root.ValueKind != JsonValueKind.Object) return null;
+        var settings = root;
+        foreach (var item in root.EnumerateObject())
+        {
+            if (!item.Name.Equals(nameof(AppOptions), StringComparison.OrdinalIgnoreCase))
+                continue;
+            settings = item.Value;
+            break;
+        }
+        if (settings.ValueKind != JsonValueKind.Object) return null;
+        HashSet<string> keys = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in settings.EnumerateObject())
+            if (PersistedKeys.Contains(item.Name) && !keys.Add(item.Name)) return null;
+        if (keys.Count == 0) return null;
+        var options = settings.Deserialize<AppOptions>(JsonOptions);
+        if (options?.IgnoreProfiles == null || options.IgnoreProfiles.Any(p => p?.PlayerId == null)
+            || options.CustomFolders == null || options.Sc2Directories == null || options.IgnoreReplays == null
+            || options.ReplayStartName == null) return null;
+        // First-run defaults apply only when no configuration exists.
+        if (!keys.Contains(nameof(AppOptions.UploadCredential))) options.UploadCredential = false;
+        return options;
     }
 
     private static List<string> GetConfigFiles(string appFolder, IReadOnlyList<string> legacyFolders)
@@ -93,7 +136,16 @@ internal static class DsstatsConfigLoader
                 return null;
             }
 
-            return new(options, configFile, File.GetLastWriteTimeUtc(configFile));
+            // Older partial configs need a persistent identity even though regular scans no longer rewrite settings.
+            string? upgraded = null;
+            var root = JsonNode.Parse(json, new JsonNodeOptions { PropertyNameCaseInsensitive = true })!.AsObject();
+            var settings = root[nameof(AppOptions)]?.AsObject() ?? root;
+            if (!settings.Any(p => p.Key.Equals(nameof(AppOptions.AppGuid), StringComparison.OrdinalIgnoreCase)))
+            {
+                settings[nameof(AppOptions.AppGuid)] = options.AppGuid;
+                upgraded = root.ToJsonString(JsonOptions);
+            }
+            return new(options, configFile, File.GetLastWriteTimeUtc(configFile), upgraded);
         }
         catch (JsonException)
         {
@@ -124,7 +176,8 @@ internal static class DsstatsConfigLoader
     private sealed record DsstatsConfigCandidate(
         AppOptions Options,
         string Path,
-        DateTime LastWriteTimeUtc);
+        DateTime LastWriteTimeUtc,
+        string? UpgradedJson);
 }
 
 internal sealed record DsstatsConfigLoadResult(

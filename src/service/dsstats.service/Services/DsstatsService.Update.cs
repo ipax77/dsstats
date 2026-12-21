@@ -10,14 +10,10 @@ internal sealed partial class DsstatsService
 
     public async Task<bool> Update(CancellationToken ct)
     {
-        var config = await GetConfig();
-        if (!config.CheckForUpdates)
-        {
-            return false;
-        }
-
         try
         {
+            var config = await GetConfig(ct);
+            if (!config.CheckForUpdates) return false;
             var httpClient = httpClientFactory.CreateClient("update");
             (var latestVersion, var sha256hash) = await GetLatestVersion(httpClient, ct);
 

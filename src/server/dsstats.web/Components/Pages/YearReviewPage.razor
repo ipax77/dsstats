@@ -1,0 +1,298 @@
+@page "/year-in-review/2026"
+@page "/year-in-review/2026/{Region:int}/{Realm:int}/{Toon:int}"
+@using dsstats.shared
+@using dsstats.shared.Interfaces
+@using dsstats.weblib.Replays
+@using dsstats.weblib.Players.Profile
+@using static dsstats.shared.YearHighlight
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@implements IDisposable
+@inject IYearReviewService Reviews
+@inject IReplayRepository Replays
+@inject NavigationManager Navigation
+@inject ILogger<YearReviewPage> Logger
+
+<PageTitle>2026 Year in Review · dsstats</PageTitle>
+
+<div class="review">
+    <header>
+        <div>
+            <div class="scope"><i class="bi bi-trophy-fill" aria-hidden="true"></i>
+                @(Personal ? review?.PlayerName ?? "Player highlights" : "Global highlights")
+            </div>
+            <h1>2026 Year in Review</h1>
+            <p>Rated 3v3 replays without leavers · January – December 2026</p>
+        </div>
+        @if (Personal)
+        {
+            <a href="@($"/year-in-review/2026?Rt={(int)selected}")">Global highlights →</a>
+        }
+        else if (review?.RefreshedUtc is DateTime refreshed)
+        {
+            <span class="stamp">@(review.IsFinal ? "Final" : "Updated") · @refreshed.ToString("dd MMM yyyy, HH:mm") UTC</span>
+        }
+    </header>
+
+    <nav aria-label="Rating type">
+        @foreach (var type in Enum.GetValues<RatingType>())
+        {
+            <a href="@Navigation.GetUriWithQueryParameter("Rt", (int)type)"
+               aria-current="@(type == selected ? "page" : null)">@Label(type)</a>
+        }
+    </nav>
+
+    @if (loading)
+    {
+        <p role="status">Loading @Label(selected) highlights…</p>
+    }
+    else if (failed)
+    {
+        <div role="alert">Couldn’t load the highlights. <button class="btn btn-outline-light ms-2" @onclick="LoadAsync">Try again</button></div>
+    }
+    else if (review is null)
+    {
+        <p role="status">@(Personal ? "Player not found." : "The first global summary is pending the nightly ratings update.")</p>
+    }
+    else
+    {
+        @if (review.Statistics is { } stats)
+        {
+            <YearReviewOverview Statistics="stats" Connections="review.Connections"
+                                OnShowProfile="toon => profileModal!.Show(new() { ToonId = toon, RatingType = selected })" />
+        }
+        @foreach (var group in VisibleCards.GroupBy(card => card.Category is LongestWinStreak or LongestLossStreak))
+        {
+            <section aria-label="@($"{Label(selected)} {(group.Key ? "streaks" : "highlights")}")">
+                @foreach (var card in group)
+                {
+                    <article>
+                        <h2><i class="bi bi-@card.Icon" aria-hidden="true"></i>@card.Title</h2>
+                        @if (review.Highlights.TryGetValue(card.Category, out var record))
+                        {
+                            <strong>@Format(card.Category, record.Value)</strong>
+                            @if (record.Streak is { } streak)
+                            {
+                                var holder = record.Teams?.SelectMany(t => t.Players).FirstOrDefault(p => p.PlayerId == streak.PlayerId);
+                                <p class="streak">
+                                    @card.Description @(Personal ? "· Last game as" : "by")
+                                    <bdi>@(holder?.Name ?? review.PlayerName ?? "Unknown player")</bdi>
+                                </p>
+                            }
+                            else
+                            {
+                                <p>@card.Description</p>
+                            }
+                            @if (record.Teams is { Length: 2 } teams)
+                            {
+                                <div class="lineup">
+                                    @foreach (var team in teams)
+                                    {
+                                        <div class="team">
+                                            <h3>Team @team.TeamId
+                                                @if (team.Won)
+                                                {
+                                                    <span class="winner">Won</span>
+                                                }
+                                            </h3>
+                                            <ul>
+                                                @foreach (var player in team.Players)
+                                                {
+                                                    <li class="@(player.IsProfilePlayer || player.PlayerId == record.Streak?.PlayerId ? "profile-player" : null)">
+                                                        <span class="portrait preload-@player.Commander.ToString().ToLowerInvariant()" aria-hidden="true"></span>
+                                                        <div>
+                                                            <bdi>@player.Name</bdi>
+                                                            <small>@(player.Commander == Commander.None ? "Unknown" : player.Commander.ToString())</small>
+                                                        </div>
+                                                    </li>
+                                                }
+                                            </ul>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                            <footer>
+                                <span>@DateLabel(record)</span>
+                                <button type="button" aria-haspopup="dialog" aria-label="@($"View replay for {card.Title}")"
+                                        aria-busy="@(openingHash == record.ReplayHash ? "true" : "false")"
+                                        @onclick="() => OpenReplayAsync(record.ReplayHash)">
+                                    @(openingHash == record.ReplayHash ? "Loading…" : record.Streak is null ? "View replay →" : "View last game →")
+                                </button>
+                            </footer>
+                            @if (failedHash == record.ReplayHash && currentIndex < 0)
+                            {
+                                <p role="alert">Couldn’t load this replay. Select it to retry.</p>
+                            }
+                        }
+                        else
+                        {
+                            <p class="empty">@(group.Key ? "No qualifying streak" : "No qualifying replay")</p>
+                        }
+                    </article>
+                }
+            </section>
+        }
+        <p class="note">Replay ratings are pre-match averages. Middle control is the winning team’s share of the full match duration.
+            Streaks count consecutive qualifying games in this tab. The teams shown played the last game of the streak.</p>
+    }
+</div>
+
+@if (review is not null)
+{
+    <ReplayModal @ref="replayModal" HeaderLabel="@ReplayLabel" InitialRatingType="selected"
+                 IsScrollable="@(playlist.Length > 1)" OnScrollRequest="BrowseAsync" OnClose="ResetReplay"
+                 OnPlayerProfileRequest="request => profileModal!.Show(request)" />
+    <PlayerProfileModal @ref="profileModal" />
+}
+
+@code {
+    [Parameter] public int? Region { get; set; }
+    [Parameter] public int? Realm { get; set; }
+    [Parameter] public int? Toon { get; set; }
+    [SupplyParameterFromQuery] public int? Rt { get; set; }
+
+    private static readonly (YearHighlight Category, string Title, string Icon, string Description)[] Cards =
+    [
+        (Longest, "Longest replay", "stopwatch", "Match duration"),
+        (MostCompetitive, "Most competitive", "arrow-left-right", "Changes of middle control"),
+        (GreatestComeback, "Greatest comeback", "arrow-return-left", "Middle control in a win"),
+        (StrongestReplay, "Strongest replay", "stars", "Average player rating"),
+        (StrongestWin, "Strongest win", "trophy", "Opponents’ average rating"),
+        (HardestLoss, "Hardest loss", "heartbreak", "Opponents’ average rating"),
+        (GreatestUnderdogWin, "Greatest underdog win", "graph-up-arrow", "Rating deficit at the start"),
+        (LongestWinStreak, "Longest win streak", "fire", "Consecutive wins"),
+        (LongestLossStreak, "Longest loss streak", "graph-down-arrow", "Consecutive losses")
+    ];
+
+    private CancellationTokenSource? pending;
+    private YearReview? review;
+    private ReplayModal? replayModal;
+    private PlayerProfileModal? profileModal;
+    private (string Hash, string Title)[] playlist = [];
+    private readonly Dictionary<string, ReplayDetails> loaded = [];
+    private int replayVersion;
+    private int currentIndex = -1;
+    private string? openingHash, failedHash;
+    private bool loading, failed;
+    private bool Personal => Toon.HasValue;
+    private RatingType selected => Rt is int rt && Enum.IsDefined((RatingType)rt) ? (RatingType)rt : RatingType.All;
+    private IEnumerable<(YearHighlight Category, string Title, string Icon, string Description)> VisibleCards =>
+        Cards.Where(card => card.Category switch
+        {
+            StrongestReplay => !Personal,
+            StrongestWin or HardestLoss => Personal,
+            _ => true
+        });
+
+    private string? ReplayLabel => currentIndex < 0 ? null
+        : openingHash is not null ? "Loading replay…"
+        : failedHash is not null ? "Couldn’t load replay. Use the arrows to retry."
+        : $"2026 · {currentIndex + 1} of {playlist.Length} · {playlist[currentIndex].Title}";
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        pending?.Cancel();
+        ResetReplay();
+        loaded.Clear();
+        using var request = new CancellationTokenSource();
+        pending = request;
+        review = null;
+        failed = false;
+        loading = true;
+        try
+        {
+            var result = Personal
+                ? await Reviews.GetPlayerAsync(new() { Region = Region!.Value, Realm = Realm!.Value, Id = Toon!.Value },
+                    selected, request.Token)
+                : await Reviews.GetGlobalAsync(selected, request.Token);
+            if (request.IsCancellationRequested || result is null)
+                return;
+            review = result;
+            playlist = VisibleCards.Where(c => result.Highlights.ContainsKey(c.Category))
+                .GroupBy(c => result.Highlights[c.Category].ReplayHash)
+                .Select(g => (g.Key, string.Join(" · ", g.Select(c => c.Title))))
+                .ToArray();
+        }
+        catch (Exception) when (request.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to load 2026 highlights for {RatingType}", selected);
+            failed = true;
+        }
+        finally
+        {
+            if (pending == request)
+            {
+                pending = null;
+                loading = false;
+            }
+        }
+    }
+
+    private Task BrowseAsync(bool previous)
+    {
+        if (currentIndex < 0 || playlist.Length < 2)
+            return Task.CompletedTask;
+        var index = (currentIndex + (previous ? -1 : 1) + playlist.Length) % playlist.Length;
+        return OpenReplayAsync(playlist[index].Hash);
+    }
+
+    private async Task OpenReplayAsync(string hash)
+    {
+        if (openingHash is not null)
+            return;
+        failedHash = null;
+        if (!loaded.TryGetValue(hash, out var details))
+        {
+            var version = replayVersion;
+            openingHash = hash;
+            details = await Replays.GetReplayDetails(hash);
+            // Closing the modal or switching tabs invalidates the outstanding lookup.
+            if (version != replayVersion)
+                return;
+            openingHash = null;
+            if (details is null)
+            {
+                failedHash = hash;
+                return;
+            }
+            loaded.Add(hash, details);
+        }
+        currentIndex = Array.FindIndex(playlist, entry => entry.Hash == hash);
+        replayModal!.Show(details);
+    }
+
+    private void ResetReplay()
+    {
+        replayVersion++;
+        openingHash = failedHash = null;
+        currentIndex = -1;
+    }
+
+    private static string Label(RatingType type) => type switch
+    {
+        RatingType.StandardTE => "Standard TE",
+        RatingType.CommandersTE => "Commanders TE",
+        _ => type.ToString()
+    };
+
+    private static string DateLabel(ReplayHighlight record) =>
+        record.Streak is { } streak && streak.Start.Date != record.Gametime.Date
+            ? $"{streak.Start:dd MMM} – {record.Gametime:dd MMM}"
+            : record.Gametime.ToString("dd MMM yyyy");
+
+    private static string Format(YearHighlight category, decimal value) => category switch
+    {
+        Longest => $"{(int)value / 3600:D2}:{(int)value / 60 % 60:D2}:{(int)value % 60:D2}",
+        GreatestComeback => $"{value:0.##}%",
+        MostCompetitive => value.ToString("N0"),
+        _ => value.ToString("#,0.##")
+    };
+
+    public void Dispose()
+    {
+        pending?.Cancel();
+        ResetReplay();
+    }
+}

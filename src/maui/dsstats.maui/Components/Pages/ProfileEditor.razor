@@ -6,7 +6,17 @@
             <div class="fw-semibold">@Profile.Name</div>
             <div class="small text-body-secondary">@($"{Profile.ToonId.Region}-S2-{Profile.ToonId.Realm}-{Profile.ToonId.Id}")</div>
         </div>
-        <div class="col-12 col-md small">@Profile.Folder</div>
+        <div class="col-12 col-md small">
+            @foreach (var path in Profile.ReplayFolders())
+            {
+                <div>@path</div>
+                @if (!AvailableFolders.Contains(path)) { <span class="text-warning">@Loc["Unavailable"]</span> }
+            }
+        </div>
+        @if (!Profile.ReplayFolders().Any(AvailableFolders.Contains))
+        {
+            <button type="button" class="col-auto btn btn-sm btn-outline-danger" @onclick="() => OnRemove.InvokeAsync(Profile)">@Loc["Remove"]</button>
+        }
         <div class="col-auto">
             <label class="form-check mb-0">
                 <InputCheckbox class="form-check-input" @bind-Value="Profile.Active" />

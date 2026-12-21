@@ -73,7 +73,8 @@ public partial class ImportService
                 {
                     await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, token);
                     await ReplayIdentityLock.AcquireAsync(db, token);
-                    var unchanged = await TryUnchangedBatch(db, inputs, token);
+                    var unchanged = inputs.Any(r => r.Import.Replay.BrawlModifiers is { Count: > 0 })
+                        ? null : await TryUnchangedBatch(db, inputs, token);
                     if (unchanged != null)
                     {
                         await tx.CommitAsync(token);
@@ -129,6 +130,7 @@ public partial class ImportService
         var ids = games.Where(g => g.Id != 0).Select(g => g.Id).ToArray();
         Dictionary<int, Replay> existing = ids.Length == 0 ? [] : await db.Replays.Include(r => r.Players)
             .Where(r => ids.Contains(r.ReplayId)).ToDictionaryAsync(r => r.ReplayId, token);
+        await LoadTrackedBrawls(db, existing.Values, token);
         HashSet<int> sidecarIds = ids.Length == 0 || !games.Any(g => g.Inputs.Any(x => x.Import.SpawnPlayback != null))
             ? [] : await db.ReplaySpawnPlaybacks.Where(s => ids.Contains(s.ReplayId))
             .Select(s => s.ReplayId).ToHashSetAsync(token);
@@ -196,6 +198,15 @@ public partial class ImportService
                 changed.Add(replay);
             }
             ArgumentNullException.ThrowIfNull(replay);
+            if (replay.GameMode == GameMode.BrawlCommanders)
+            {
+                foreach (var input in game.Inputs)
+                {
+                    if (game.Id == 0 && input == game.Upgrade) continue;
+                    MergeServerBrawl(replay, input.Import.Replay, key =>
+                        playerIdsByToon.TryGetValue(key, out int id) ? id : definitions.PlayerId(key));
+                }
+            }
             accepted.Add((replay, game));
             replay.RandomSeed = game.Evidence.Seed;
             replay.GameStartTime = game.Evidence.GameStartTime;

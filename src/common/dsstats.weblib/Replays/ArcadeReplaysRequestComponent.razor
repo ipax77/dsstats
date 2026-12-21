@@ -100,6 +100,9 @@
 	[Parameter]
 	public EventCallback OnRequestChanged { get; set; }
 
+	[Parameter, EditorRequired]
+	public EventCallback OnPageChanged { get; set; }
+
 	EditContext editContext = null!;
 
 	private int TotalPages => Request.PageSize > 0 ? (int)Math.Ceiling((double)ReplaysCount / Request.PageSize) : 1;
@@ -122,31 +125,21 @@
 		OnRequestChanged.InvokeAsync();
 	}
 
-	private void Reset()
-	{
-		Request.Name = string.Empty;
-		Request.Page = 1;
-		OnRequestChanged.InvokeAsync();
-	}
-
 	private void OnPageSizeChanged()
 	{
-		Request.Page = 1;
-		OnRequestChanged.InvokeAsync();
+		GoToPage(1);
 	}
 
 	private void FirstPage()
 	{
-		Request.Page = 1;
-		OnRequestChanged.InvokeAsync();
+		GoToPage(1);
 	}
 
 	private void PreviousPage()
 	{
 		if (Request.Page > 1)
 		{
-			Request.Page--;
-			OnRequestChanged.InvokeAsync();
+			GoToPage(Request.Page - 1);
 		}
 	}
 
@@ -154,21 +147,19 @@
 	{
 		if (Request.Page < TotalPages)
 		{
-			Request.Page++;
-			OnRequestChanged.InvokeAsync();
+			GoToPage(Request.Page + 1);
 		}
 	}
 
 	private void LastPage()
 	{
-		Request.Page = TotalPages;
-		OnRequestChanged.InvokeAsync();
+		GoToPage(TotalPages);
 	}
 
 	private void GoToPage(int page)
 	{
 		Request.Page = page;
-		OnRequestChanged.InvokeAsync();
+		OnPageChanged.InvokeAsync();
 	}
 
 	private IEnumerable<int> GetPageNumbers()

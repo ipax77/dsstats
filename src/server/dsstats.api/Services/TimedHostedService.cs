@@ -15,6 +15,7 @@ public class TimedHostedService(
     IInHouseGameSessionService sessionService,
     ReplayUserRatingService replayUserRatingService,
     IHubContext<InHouseHub> hubContext,
+    IYearReviewRefresh yearReview,
     ILogger<TimedHostedService> logger) : BackgroundService
 {
     private static readonly TimeSpan InHouseInactivityLimit = TimeSpan.FromHours(12);
@@ -83,7 +84,7 @@ public class TimedHostedService(
     {
         if (!await arcadeJobService.RunAsync(token))
         {
-            logger.LogWarning("Skipping upgrade rankings because the daily ratings were not published.");
+            logger.LogWarning("Skipping upgrade rankings and year review because the daily ratings were not published.");
             return;
         }
 
@@ -95,6 +96,15 @@ public class TimedHostedService(
         {
             // A failed activation lookup must not skip the remaining daily maintenance.
             logger.LogError(ex, "Could not start the monthly Upgrade Impact refresh.");
+        }
+
+        try
+        {
+            await yearReview.RefreshAsync(DateTime.UtcNow, token);
+        }
+        catch (Exception ex) when (!token.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Could not refresh the 2026 year review. Keeping the last published results.");
         }
     }
 

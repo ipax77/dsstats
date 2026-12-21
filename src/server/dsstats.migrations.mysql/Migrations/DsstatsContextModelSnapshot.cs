@@ -766,10 +766,13 @@ namespace dsstats.migrations.mysql.Migrations
 
                     b.HasIndex("Rating");
 
-                    b.HasIndex("RatingType");
-
                     b.HasIndex("PlayerId", "RatingType")
                         .IsUnique();
+
+                    b.HasIndex("RatingType", "Change");
+
+                    b.HasIndex("RatingType", "Rating", "PlayerId")
+                        .IsDescending(false, true, false);
 
                     b.ToTable("PlayerRatings");
                 });
@@ -988,6 +991,28 @@ namespace dsstats.migrations.mysql.Migrations
                     b.HasKey("ReplayId");
 
                     b.ToTable("ReplayArcadeMatchExclusions");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayBrawlModifier", b =>
+                {
+                    b.Property<int>("ReplayId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("ModifierId")
+                        .HasColumnType("tinyint unsigned");
+
+                    b.Property<string>("UnknownName")
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)");
+
+                    b.HasKey("ReplayId", "Ordinal");
+
+                    b.HasIndex("ModifierId", "ReplayId");
+
+                    b.ToTable("ReplayBrawlModifiers");
                 });
 
             modelBuilder.Entity("dsstats.db.ReplayBuildDetail", b =>
@@ -1273,7 +1298,34 @@ namespace dsstats.migrations.mysql.Migrations
 
                     b.HasIndex("PlayerId", "ReplayId");
 
+                    b.HasIndex("Race", "ReplayId");
+
                     b.ToTable("ReplayPlayers");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayPlayerAura", b =>
+                {
+                    b.Property<int>("ReplayPlayerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("AuraId")
+                        .HasColumnType("tinyint unsigned");
+
+                    b.Property<int>("GameLoop")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UnknownName")
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)");
+
+                    b.HasKey("ReplayPlayerId", "Ordinal");
+
+                    b.HasIndex("AuraId", "ReplayPlayerId");
+
+                    b.ToTable("ReplayPlayerAuras");
                 });
 
             modelBuilder.Entity("dsstats.db.ReplayPlayerBuildDetail", b =>
@@ -2410,6 +2462,15 @@ namespace dsstats.migrations.mysql.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("dsstats.db.ReplayBrawlModifier", b =>
+                {
+                    b.HasOne("dsstats.db.Replay", null)
+                        .WithMany("BrawlModifiers")
+                        .HasForeignKey("ReplayId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("dsstats.db.ReplayBuildDetail", b =>
                 {
                     b.HasOne("dsstats.db.Replay", "Replay")
@@ -2460,6 +2521,15 @@ namespace dsstats.migrations.mysql.Migrations
                     b.Navigation("Player");
 
                     b.Navigation("Replay");
+                });
+
+            modelBuilder.Entity("dsstats.db.ReplayPlayerAura", b =>
+                {
+                    b.HasOne("dsstats.db.ReplayPlayer", null)
+                        .WithMany("AuraPicks")
+                        .HasForeignKey("ReplayPlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("dsstats.db.ReplayPlayerBuildDetail", b =>
@@ -2752,6 +2822,8 @@ namespace dsstats.migrations.mysql.Migrations
 
             modelBuilder.Entity("dsstats.db.Replay", b =>
                 {
+                    b.Navigation("BrawlModifiers");
+
                     b.Navigation("Players");
 
                     b.Navigation("Ratings");
@@ -2768,6 +2840,8 @@ namespace dsstats.migrations.mysql.Migrations
 
             modelBuilder.Entity("dsstats.db.ReplayPlayer", b =>
                 {
+                    b.Navigation("AuraPicks");
+
                     b.Navigation("Ratings");
 
                     b.Navigation("Spawns");

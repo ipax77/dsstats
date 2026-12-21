@@ -11,15 +11,23 @@
 @if (Settings.GetValue<bool>("ReplaySharing:Backfill"))
 {
     <section class="border-top mt-4 pt-3">
-        <h3 class="h5">Database maintenance</h3>
-        <h4 class="h6">Backfill replay metadata</h4>
-        <p>Recover missing random seeds and recording lengths from your original replay files.
-            Your replay files stay on this device.</p>
-        @if (!SyncEnabled)
+        @if (Brawl)
+        {
+            <h4 class="h6">Backfill Brawl data</h4>
+            <p>Recover missing Brawl Commanders modifiers and Aura picks from original replays on this device. No data will be uploaded.</p>
+        }
+        else
+        {
+            <h3 class="h5">Database maintenance</h3>
+            <h4 class="h6">Backfill replay metadata</h4>
+            <p>Recover missing random seeds and recording lengths from your original replay files.
+                Your replay files stay on this device.</p>
+        }
+        @if (!Brawl && !SyncEnabled)
         {
             <p>Backfill only updates your local library. It won’t create new share links for games you already uploaded.</p>
         }
-        <button type="button" class="btn btn-outline-light" disabled="@busy" @onclick="Check">Check eligibility</button>
+        <button type="button" class="btn btn-outline-light" disabled="@(busy || Disabled)" @onclick="Check">Check eligibility</button>
         @if (inventory != null)
         {
             <p class="mt-2">@inventory.Eligible.Length eligible, @inventory.Uploaded already uploaded.
@@ -30,7 +38,7 @@
             </p>
             @foreach (var root in inventory.Roots)
             {
-                <button type="button" class="btn btn-link" disabled="@busy" @onclick="() => Database.SelectMetadataFolder(root)">
+                <button type="button" class="btn btn-link" disabled="@(busy || Disabled)" @onclick="() => Database.SelectMetadataFolder(root)">
                     Reselect folder @root
                 </button>
             }
@@ -49,9 +57,9 @@
                 }
                 else
                 {
-                    <button class="btn btn-primary" type="button" disabled="@(inventory.Eligible.Length == 0 && !paused)"
+                    <button class="btn btn-primary" type="button" disabled="@(Disabled || inventory.Eligible.Length == 0 && !paused)"
                             @onclick="() => Run(false)">@(paused ? "Resume" : "Start backfill")</button>
-                    @if (CanSend && inventory.Pending.Length > 0 && !paused)
+                    @if (!Disabled && CanSend && inventory.Pending.Length > 0 && !paused)
                     {
                         <button class="btn btn-outline-info" type="button" @onclick="() => Run(true)">Sync pending metadata</button>
                     }
@@ -76,11 +84,14 @@
 
 @code {
     [Parameter, EditorRequired] public PwaConfig Config { get; set; } = null!;
+    [Parameter] public bool Brawl { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<bool> BusyChanged { get; set; }
     private MetadataInventory? inventory;
     private MetadataProgress progress = new();
     private bool send, busy, paused, pause, cancel, disposed;
     private string? message;
-    private bool SyncEnabled => Settings.GetValue<bool>("ReplaySharing:MetadataSync");
+    private bool SyncEnabled => !Brawl && Settings.GetValue<bool>("ReplaySharing:MetadataSync");
     private bool CanSend => send && Config.UploadCredential && SyncEnabled;
     private bool Stop => pause || cancel || disposed;
 
@@ -89,7 +100,7 @@
         busy = true;
         try
         {
-            inventory = await Database.MetadataInventoryAsync(Config.IgnoreReplays);
+            inventory = await Database.MetadataInventoryAsync(Config.IgnoreReplays, Brawl);
             paused = inventory.Progress != null;
             progress = inventory.Progress ?? new();
             message = paused ? "Paused. Resume when ready." : "";
@@ -99,15 +110,16 @@
 
     private async Task Run(bool syncOnly)
     {
-        if (busy || inventory == null) return;
+        if (busy || Disabled || inventory == null) return;
         busy = true;
         pause = cancel = false;
         if (!paused) progress = new();
         paused = false;
-        message = "Reading metadata";
+        message = Brawl ? "Reading Brawl data" : "Reading metadata";
+        await BusyChanged.InvokeAsync(true);
         try
         {
-            await Database.Checkpoint(progress);
+            await Database.Checkpoint(progress, Brawl);
             if (!syncOnly)
             {
                 foreach (var hash in inventory.Eligible)
@@ -120,7 +132,7 @@
                     progress.LastHash = hash;
                     if (progress.Scanned % 5 == 0)
                     {
-                        await Database.Checkpoint(progress);
+                        await Database.Checkpoint(progress, Brawl);
                         StateHasChanged();
                     }
                     await Task.Delay(1);
@@ -129,14 +141,14 @@
             if (!Stop && CanSend)
             {
                 message = "Sending metadata";
-                inventory = await Database.MetadataInventoryAsync(Config.IgnoreReplays);
+                inventory = await Database.MetadataInventoryAsync(Config.IgnoreReplays, Brawl);
                 foreach (var hashes in inventory.Pending.Chunk(50))
                 {
                     if (Stop || !CanSend) break;
                     var batch = await Database.PendingMetadata(hashes);
                     if (batch.Count == 0 || !CanSend || Stop) break;
                     await Sync(batch);
-                    await Database.Checkpoint(progress);
+                    await Database.Checkpoint(progress, Brawl);
                     StateHasChanged();
                     if (hashes[^1] != inventory.Pending[^1])
                         for (var i = 0; i < 32 && !Stop; i++) await Task.Delay(100);
@@ -153,9 +165,16 @@
         }
         finally
         {
-            await Database.Checkpoint(paused ? progress : null);
-            if (!disposed) inventory = await Database.MetadataInventoryAsync(Config.IgnoreReplays);
-            busy = false;
+            try
+            {
+                await Database.Checkpoint(paused ? progress : null, Brawl);
+                if (!disposed) inventory = await Database.MetadataInventoryAsync(Config.IgnoreReplays, Brawl);
+            }
+            finally
+            {
+                busy = false;
+                if (!disposed) await BusyChanged.InvokeAsync(false);
+            }
         }
     }
 
@@ -171,10 +190,13 @@
             using var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer);
             buffer.Position = 0;
-            switch (await ReplayMetadataReader.EnrichAsync(buffer, replay, CancellationToken.None))
+            var outcome = Brawl
+                ? await ReplayMetadataReader.EnrichBrawlAsync(buffer, replay, CancellationToken.None)
+                : await ReplayMetadataReader.EnrichAsync(buffer, replay, CancellationToken.None);
+            switch (outcome)
             {
                 case "enriched":
-                    if (await Database.SaveMetadata(hash, replay)) progress.Enriched++;
+                    if (Brawl ? await Database.SaveBrawl(hash, replay) : await Database.SaveMetadata(hash, replay)) progress.Enriched++;
                     else progress.Conflicts++;
                     break;
                 case "conflict": progress.Conflicts++; break;
@@ -216,7 +238,7 @@
         cancel = true;
         if (busy) return;
         paused = false;
-        await Database.Checkpoint(null);
+        await Database.Checkpoint(null, Brawl);
         message = "Cancelled. Completed updates were kept.";
     }
 

@@ -4,6 +4,7 @@
 @using dsstats.weblib.Stats
 @using Microsoft.JSInterop
 @inject IPlayerProfileService Profiles
+@inject Microsoft.Extensions.Options.IOptions<dsstats.shared.HostOptions> Host
 @inject IStatsService Stats
 @inject IJSRuntime JS
 @implements IAsyncDisposable
@@ -76,6 +77,9 @@
                                     @onclick="() => SelectRating(other.RatingType)">@Category(other.RatingType)<strong>@other.Rating.ToString("N0")</strong></button>
                         }
                     </nav>
+                    <a class="quiet-button" href="@YearReviewLinks.Summary(Host.Value, overview.ToonId, overview.RatingType)">
+                        <i class="bi bi-trophy text-warning" aria-hidden="true"></i> 2026 highlights →
+                    </a>
                     <ProfileReplayCounts Counts="overview.ReplayCounts" />
                 </div>
                 <div class="progress-grid">

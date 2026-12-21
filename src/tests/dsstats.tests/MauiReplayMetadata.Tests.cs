@@ -113,6 +113,35 @@ public sealed class MauiReplayMetadataTests
     }
 
     [TestMethod]
+    public async Task BrawlBackfillKeepsUploadAndSeedState()
+    {
+        Assert.AreEqual(GameMode.BrawlCommanders, original.GameMode);
+        Assert.AreEqual(4, original.BrawlModifiers!.Count(m => m == "Aura"));
+        replay.BrawlModifiers = [];
+        foreach (var p in replay.Players) p.AuraPicks = [];
+        replay.RandomSeed = original.RandomSeed;
+        replay.RecordingDurationMs = original.RecordingDurationMs;
+        replay.Uploaded = true;
+        await db.SaveChangesAsync();
+        int id = replay.ReplayId;
+        CollectionAssert.AreEqual(new[] { id }, (await local.InventoryAsync(default, brawl: true)).Eligible);
+        Assert.AreEqual("enriched", await local.EnrichAsync(id, default, brawl: true));
+        Assert.IsEmpty((await local.InventoryAsync(default, brawl: true)).Eligible);
+        Assert.AreEqual("unchanged", await local.EnrichAsync(id, default, brawl: true));
+        Assert.AreEqual(0, await db.ReplayMetadataAudits.CountAsync());
+        var saved = await db.Replays.AsNoTracking().Include(r => r.Players).ThenInclude(p => p.Player).SingleAsync();
+        await db.LoadBrawlAsync([saved], default);
+        Assert.IsTrue(saved.Uploaded);
+        Assert.AreEqual(original.RandomSeed, saved.RandomSeed);
+        CollectionAssert.AreEqual(original.BrawlModifiers, saved.ModifierNames());
+        foreach (var p in saved.Players)
+        {
+            var expected = original.Players.Single(x => x.GamePos == p.GamePos);
+            CollectionAssert.AreEqual(expected.AuraPicks, p.OrderedPicks());
+        }
+    }
+
+    [TestMethod]
     public async Task BackfillPreservesIdentityAndOnlyAnAcceptedUploadEnablesSharing()
     {
         var before = await local.InventoryAsync(default);
@@ -172,6 +201,32 @@ public sealed class MauiReplayMetadataTests
         Assert.AreEqual(1, progress.Synced);
         Assert.IsEmpty((await local.InventoryAsync(default)).Pending);
         Assert.IsTrue(await local.CanShareAsync(replay.ReplayHash));
+    }
+
+    [TestMethod]
+    public async Task DisabledProfileMetadataStaysPendingUntilReenabled()
+    {
+        replay.Uploaded = true;
+        await db.SaveChangesAsync();
+        Assert.AreEqual("enriched", await local.EnrichAsync(replay.ReplayId, default));
+        var pending = (await local.InventoryAsync(default)).Pending;
+        Assert.HasCount(1, pending);
+        var profile = new Sc2Profile
+        {
+            Folder = Path.GetDirectoryName(replay.FileName!)!, Active = false,
+            ToonId = new() { Region = 2, Realm = 1, Id = 42 }
+        };
+        config.Sc2Profiles.Add(profile);
+        await db.SaveChangesAsync();
+        var handler = new MockSync { Status = "synced" };
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:5279") };
+        var progress = new MetadataProgress();
+        await local.SyncAsync(client, pending, progress, default);
+        Assert.AreEqual(0, handler.Requests);
+        profile.Active = true;
+        await db.SaveChangesAsync();
+        await local.SyncAsync(client, pending, progress, default);
+        Assert.AreEqual(1, progress.Synced);
     }
 
     [TestMethod]

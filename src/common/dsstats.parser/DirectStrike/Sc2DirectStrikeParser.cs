@@ -15,6 +15,32 @@ public static partial class Sc2DirectStrikeParser
             throw new InvalidOperationException("no direct strike replay.");
         }
 
+        var playerContexts = CreatePlayers(replay, out var players);
+        var directStrikeReplay = CreateReplay(replay, players);
+        SetTrackerData(replay, playerContexts, directStrikeReplay);
+        SetGameEventData(replay, playerContexts, directStrikeReplay);
+        FinalizeBuildUnitModifications(playerContexts);
+        SetReplayDuration(directStrikeReplay);
+        return directStrikeReplay;
+    }
+
+    // Local maintenance only needs player identity and the tracker upgrade stream.
+    internal static DirectStrikeReplay? ReadBrawl(Sc2Replay replay)
+    {
+        if (replay.Details?.Title.StartsWith("Direct Strike", StringComparison.OrdinalIgnoreCase) != true) return null;
+        var contexts = CreatePlayers(replay, out var players);
+        var result = CreateReplay(replay, players);
+        if (result.GameMode != GameMode.BrawlCommanders) return null;
+        var byId = GetPlayerContextsByControlPlayerId(replay, contexts);
+        var tracker = new BrawlTracker(result);
+        foreach (var e in replay.TrackerEvents?.SUpgradeEvents ?? [])
+            tracker.Observe(e.Gameloop, e.PlayerId, e.UpgradeTypeName, e.Count, byId.GetValueOrDefault(e.PlayerId)?.Player);
+        tracker.CheckAvailability();
+        return result;
+    }
+
+    private static DirectStrikePlayerContext[] CreatePlayers(Sc2Replay replay, out DirectStrikePlayer[] players)
+    {
         MetadataPlayer[] metadataPlayers = CopyToArray(replay.Metadata?.Players);
         Dictionary<int, MetadataPlayer> metadataPlayersById = new(metadataPlayers.Length);
         foreach (MetadataPlayer metadataPlayer in metadataPlayers)
@@ -22,9 +48,9 @@ public static partial class Sc2DirectStrikeParser
             metadataPlayersById.TryAdd(metadataPlayer.PlayerID, metadataPlayer);
         }
 
-        DetailsPlayer[] detailsPlayers = CopyToArray(replay.Details.Players);
+        DetailsPlayer[] detailsPlayers = CopyToArray(replay.Details!.Players);
         DirectStrikePlayerContext[] playerContexts = new DirectStrikePlayerContext[detailsPlayers.Length];
-        DirectStrikePlayer[] players = new DirectStrikePlayer[detailsPlayers.Length];
+        players = new DirectStrikePlayer[detailsPlayers.Length];
         for (int i = 0; i < detailsPlayers.Length; i++)
         {
             MetadataPlayer? metadataPlayer = GetMetadataPlayer(metadataPlayers, metadataPlayersById, i);
@@ -33,23 +59,18 @@ public static partial class Sc2DirectStrikeParser
             players[i] = player;
         }
 
-        DirectStrikeReplay directStrikeReplay = new()
+        return playerContexts;
+    }
+
+    private static DirectStrikeReplay CreateReplay(Sc2Replay replay, DirectStrikePlayer[] players) => new()
         {
             BaseBuild = replay.Metadata?.BaseBuild ?? string.Empty,
-            GameMode = GetGameMode(GetGameModeUpgradeNames(replay), detailsPlayers.Length),
-            GameTime = replay.Details.DateTimeUTC,
+            GameMode = GetGameMode(GetGameModeUpgradeNames(replay), players.Length),
+            GameTime = replay.Details!.DateTimeUTC,
             Observers = ParseObservers(replay),
             TE = replay.Details.Title.EndsWith("TE", StringComparison.OrdinalIgnoreCase),
             Players = Array.AsReadOnly(players),
         };
-
-        SetTrackerData(replay, playerContexts, directStrikeReplay);
-        SetGameEventData(replay, playerContexts, directStrikeReplay);
-        FinalizeBuildUnitModifications(playerContexts);
-        SetReplayDuration(directStrikeReplay);
-
-        return directStrikeReplay;
-    }
 
     private static void SetReplayDuration(DirectStrikeReplay replay)
     {

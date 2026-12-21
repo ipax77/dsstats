@@ -514,7 +514,8 @@ public sealed partial class BuildsServiceTests
         var arcade = new ArcadeJobService(scopes, Mock.Of<IImportService>(), ratings.Object,
             NullLogger<ArcadeJobService>.Instance, config);
         using var job = new UpgradeImpactJob(scopes, PriorityFactory(f), NullLogger<UpgradeImpactJob>.Instance);
-        var scheduler = new TimedHostedService(arcade, job, ratings.Object, null!, null!, null!, null!,
+        var review = new Mock<IYearReviewRefresh>();
+        var scheduler = new TimedHostedService(arcade, job, ratings.Object, null!, null!, null!, null!, review.Object,
             NullLogger<TimedHostedService>.Instance);
         await scheduler.RunDailyRatingsAsync(default);
         Assert.IsFalse(await f.Context.UpgradeImpactActivations.AnyAsync());
@@ -525,10 +526,13 @@ public sealed partial class BuildsServiceTests
         await f.Context.SaveChangesAsync();
         ratings.Setup(r => r.CreateRatings()).ThrowsAsync(new InvalidOperationException("Publication failed"));
         await scheduler.RunDailyRatingsAsync(default);
+        review.Verify(r => r.RefreshAsync(It.IsAny<DateTime>(), default), Times.Once);
         await job.Completion;
         Assert.IsFalse(await f.Context.UpgradeImpactMonths.AnyAsync());
         ratings.Setup(r => r.CreateRatings()).Returns(Task.CompletedTask);
+        review.Setup(r => r.RefreshAsync(It.IsAny<DateTime>(), default)).ThrowsAsync(new IOException());
         await scheduler.RunDailyRatingsAsync(default);
+        review.Verify(r => r.RefreshAsync(It.IsAny<DateTime>(), default), Times.Exactly(2));
         await job.Completion;
         Assert.AreEqual(1, await f.Context.UpgradeImpactMonths.CountAsync());
         ratings.Verify(r => r.CreateRatings(), Times.Exactly(3));

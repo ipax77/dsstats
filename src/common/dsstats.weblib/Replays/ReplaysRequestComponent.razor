@@ -138,6 +138,9 @@
 	[Parameter]
 	public EventCallback OnRequestChanged { get; set; }
 
+	[Parameter, EditorRequired]
+	public EventCallback OnPageChanged { get; set; }
+
 	ReplayFiliterModal? replayFiliterModal;
 	EditContext editContext = null!;
 	bool IsServerHost => HostOptions.Value.Kind == HostAppKind.BlazorServer;
@@ -193,22 +196,19 @@
 
 	private void OnPageSizeChanged()
 	{
-		Request.Page = 1;
-		OnRequestChanged.InvokeAsync();
+		GoToPage(1);
 	}
 
 	private void FirstPage()
 	{
-		Request.Page = 1;
-		OnRequestChanged.InvokeAsync();
+		GoToPage(1);
 	}
 
 	private void PreviousPage()
 	{
 		if (Request.Page > 1)
 		{
-			Request.Page--;
-			OnRequestChanged.InvokeAsync();
+			GoToPage(Request.Page - 1);
 		}
 	}
 
@@ -216,21 +216,19 @@
 	{
 		if (Request.Page < TotalPages)
 		{
-			Request.Page++;
-			OnRequestChanged.InvokeAsync();
+			GoToPage(Request.Page + 1);
 		}
 	}
 
 	private void LastPage()
 	{
-		Request.Page = TotalPages;
-		OnRequestChanged.InvokeAsync();
+		GoToPage(TotalPages);
 	}
 
 	private void GoToPage(int page)
 	{
 		Request.Page = page;
-		OnRequestChanged.InvokeAsync();
+		OnPageChanged.InvokeAsync();
 	}
 
 	private IEnumerable<int> GetPageNumbers()

@@ -1,5 +1,5 @@
 @page "/te/upgrade-impact"
-@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@rendermode InteractiveServer
 @using dsstats.shared
 @using dsstats.shared.Interfaces
 @using dsstats.shared.UpgradeImpact
@@ -11,7 +11,7 @@
 @inject IJSRuntime JS
 @inject ILogger<UpgradeImpactPage> Logger
 
-<PageTitle>Upgrade impact · dsstats</PageTitle>
+<PageTitle>dsstats - Upgrade Impact Calculator</PageTitle>
 
 <section class="impact-page">
     <header>
@@ -93,6 +93,8 @@
     protected override async Task OnInitializedAsync()
     {
         loading = true;
+        if (!RendererInfo.IsInteractive) return;
+
         try
         {
             var stored = await JS.InvokeAsync<string?>("localStorage.getItem", StorageKey);
@@ -167,6 +169,9 @@
 
     private async Task LoadMatchup(string? comparison)
     {
+        // Wait for the browser's saved research settings before fetching the rosters.
+        if (!RendererInfo.IsInteractive) return;
+
         pending?.Cancel();
         selection = null;
         using var request = new CancellationTokenSource();

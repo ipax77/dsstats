@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeDB, DB_NAME, openDB, STORES } from '../db-core';
-import { acceptedDigest, confirmMetadata, metadataBatch, metadataCheckpoint, metadataInventory, saveConfig, saveMetadata, exportUnuploadedReplays, exportUnuploadedReplays10, getReplayByHash, getReplaySpawnPlayback, markReplaysAsUploaded, saveReplayFull } from '../dsstatsDb';
+import { saveBrawl, acceptedDigest, confirmMetadata, metadataBatch, metadataCheckpoint, metadataInventory, saveConfig, saveMetadata, exportUnuploadedReplays, exportUnuploadedReplays10, getReplayByHash, getReplaySpawnPlayback, markReplaysAsUploaded, saveReplayFull } from '../dsstatsDb';
 import { shareLink } from '../../../../common/dsstats.weblib/wwwroot/js/replayShare.js';
 import { getTestReplay, getTestReplayList, getTestReplayMeta } from './replays.test';
 
@@ -55,6 +55,44 @@ describe("dsstats IndexedDb Upload Flow", () => {
         closeDB();
         expect(await acceptedDigest(first.compatHash)).toBe(digest);
         expect(await acceptedDigest(other.compatHash)).toBeNull();
+    });
+
+    it("backfills Brawl locally without changing upload, seed sync or sharing state", async () => {
+        const first = getTestReplay(1);
+        first.gameMode = 1;
+        first.randomSeed = 42;
+        first.recordingDurationMs = 900000;
+        const hash = first.compatHash;
+        const meta = { ...getTestReplayMeta(first), matchVersion: 1, matchDigest: "a".repeat(64), uploaded: 1 };
+        await saveReplayFull(hash, first, getTestReplayList(first), meta);
+        await metadataCheckpoint({ lastHash: hash }, true);
+        expect((await metadataInventory([])).progress).toBeUndefined();
+        expect((await metadataInventory([], true)).eligible).toEqual([hash]);
+        expect((await metadataInventory([first.fileName], true)).eligible).toEqual([]);
+        const picks = [{ name: "Fire", gameLoop: 123 }, { name: "Fire", gameLoop: 190 }];
+        const update = { ...first, brawlModifiers: ["Aura", "Aura", "Aura"],
+            players: first.players.map((p, i) => ({ toonId: p.player.toonId, auraPicks: i ? [] : picks })).reverse() };
+        expect(await saveBrawl(hash, { ...update, randomSeed: 43 })).toBe(false);
+        expect(await saveBrawl(hash, update)).toBe(true);
+        expect(await saveBrawl(hash, update)).toBe(false);
+        await saveReplayFull(hash, first, getTestReplayList(first), getTestReplayMeta(first));
+        closeDB();
+        expect((await getReplayByHash(hash))?.players[0].auraPicks).toEqual(picks);
+        const extended = getTestReplay(1);
+        extended.gameMode = 1;
+        extended.brawlModifiers = update.brawlModifiers;
+        extended.players[0].auraPicks = [...picks, { name: "Life", gameLoop: 300 }];
+        const conflict = structuredClone(extended);
+        conflict.players[0].auraPicks![0].name = "Force";
+        conflict.players[1].auraPicks = picks;
+        await saveReplayFull(hash, conflict, getTestReplayList(conflict), getTestReplayMeta(conflict));
+        expect((await getReplayByHash(hash))?.players[1].auraPicks).toEqual([]);
+        await saveReplayFull(hash, extended, getTestReplayList(extended), getTestReplayMeta(extended));
+        expect((await getReplayByHash(hash))?.players[0].auraPicks).toEqual(extended.players[0].auraPicks);
+        expect((await metadataInventory([], true)).eligible).toEqual([]);
+        expect((await metadataInventory([])).pending).toEqual([]);
+        expect(await acceptedDigest(hash)).toBe(meta.matchDigest);
+        expect((await exportUnuploadedReplays()).hashes).toEqual([]);
     });
 
     it("backfills in place, treats zero as a seed and retries only unconfirmed metadata", async () => {

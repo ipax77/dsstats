@@ -38,6 +38,8 @@ public class DsstatsContext : DbContext
     public DbSet<Spawn> Spawns { get; set; }
     public DbSet<SpawnUnit> SpawnUnits { get; set; }
     public DbSet<Unit> Units { get; set; }
+    public DbSet<ReplayBrawlModifier> ReplayBrawlModifiers => Set<ReplayBrawlModifier>();
+    public DbSet<ReplayPlayerAura> ReplayPlayerAuras => Set<ReplayPlayerAura>();
     public DbSet<PlayerUpgrade> PlayerUpgrades { get; set; }
     public DbSet<Upgrade> Upgrades { get; set; }
     public DbSet<PlayerRating> PlayerRatings { get; set; }
@@ -102,6 +104,7 @@ public class DsstatsContext : DbContext
         modelBuilder.Entity<PlayerReplayCounts>().Property(x => x.PlayerId).ValueGeneratedNever();
         modelBuilder.Entity<ReplayPlayer>().HasIndex(x => x.PlayerId);
         modelBuilder.Entity<ReplayPlayer>().HasIndex(x => new { x.PlayerId, x.ReplayId });
+        modelBuilder.Entity<ReplayPlayer>().HasIndex(x => new { x.Race, x.ReplayId });
         modelBuilder.Entity<ArcadeReplayPlayer>().HasIndex(x => x.PlayerId);
         modelBuilder.Entity<ArcadeReplayPlayer>().HasIndex(x => new { x.PlayerId, x.ArcadeReplayId });
         modelBuilder.Entity<ReplayArcadeMatch>().HasIndex(x => new { x.ReplayId, x.ArcadeReplayId });
@@ -140,6 +143,12 @@ public class DsstatsContext : DbContext
 
             entity.HasIndex(i => i.Name);
         });
+
+        if (Database.ProviderName != "Microsoft.EntityFrameworkCore.Sqlite")
+        {
+            modelBuilder.Entity<MauiConfig>().Ignore(c => c.Sc2Directories);
+            modelBuilder.Entity<Sc2Profile>().Ignore(p => p.AdditionalFolders);
+        }
 
         modelBuilder.Entity<Sc2Profile>(entity =>
         {
@@ -297,8 +306,19 @@ public class DsstatsContext : DbContext
             entity.Property(i => i.UpdatedAtUtc).HasPrecision(6);
         });
 
-        modelBuilder.Entity<ReplayPlayer>(entity =>
+        modelBuilder.Entity<ReplayBrawlModifier>(entity =>
         {
+            entity.HasKey(x => new { x.ReplayId, x.Ordinal });
+            entity.HasIndex(x => new { x.ModifierId, x.ReplayId });
+            entity.HasOne<Replay>().WithMany(x => x.BrawlModifiers)
+                .HasForeignKey(x => x.ReplayId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ReplayPlayerAura>(entity =>
+        {
+            entity.HasKey(x => new { x.ReplayPlayerId, x.Ordinal });
+            entity.HasIndex(x => new { x.AuraId, x.ReplayPlayerId });
+            entity.HasOne<ReplayPlayer>().WithMany(x => x.AuraPicks)
+                .HasForeignKey(x => x.ReplayPlayerId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Unit>(entity =>
@@ -346,7 +366,10 @@ public class DsstatsContext : DbContext
         {
             entity.HasIndex(x => new { x.PlayerId, x.RatingType })
                 .IsUnique();
-            entity.HasIndex(i => i.RatingType);
+            // Match the leaderboard's default order, including its tie breaker.
+            entity.HasIndex(i => new { i.RatingType, i.Rating, i.PlayerId })
+                .IsDescending(false, true, false);
+            entity.HasIndex(i => new { i.RatingType, i.Change });
             entity.HasIndex(i => i.Rating);
             entity.HasIndex(i => i.LastGame);
         });

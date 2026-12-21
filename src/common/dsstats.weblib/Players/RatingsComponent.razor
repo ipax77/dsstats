@@ -8,7 +8,9 @@
 </div>
 <div class="row">
     <div class="col-auto">
-        <div class="table-responsive" style="max-height: 76vh; max-width: 1060px; overflow-x: auto; overflow-y: auto;">
+        @* Give Virtualize the full viewport on first measurement, even before any rows arrive. *@
+        <div @key="countedFilters" class="table-responsive"
+             style="min-height: min(76vh, @(PageRowCount * RowHeight)px); max-height: 76vh; max-width: 1060px; overflow: auto;">
             <table class="tptable">
                 <CascadingValue Value="PlayerRequest.Orders">
                     <thead class="user-select-none">
@@ -52,9 +54,9 @@
                 @if (totalCount > 0)
                 {
                     <tbody class="text-nowrap">
-                        <Virtualize @ref="virtualizeComponent" Context="rating" ItemsProvider="LoadRatings" ItemSize="47" SpacerElement="tr">
+                        <Virtualize @ref="virtualizeComponent" Context="rating" ItemsProvider="LoadRatings" ItemSize="@RowHeight" SpacerElement="tr">
                             <ItemContent>
-                                <tr @key="rating" class="pointer" style="height: 47px;" @onclick="() => ShowPlayerStats(rating.ToonIdString)">
+                                <tr @key="rating" class="pointer" style="height: @(RowHeight)px;" @onclick="() => ShowPlayerStats(rating.ToonIdString)">
                                     <td class="text-warning">
                                         <span class="d-inline-block text-truncate" style="max-width: 200px;">@rating.Pos.ToString("N0")</span>
                                     </td>
@@ -74,7 +76,7 @@
                             </ItemContent>
                             <Placeholder>
                                 <tr>
-                                    <td colspan="100" style="height: 47px;">Loading ...</td>
+                                    <td colspan="100" style="height: @(RowHeight)px;">Loading ...</td>
                                 </tr>
                             </Placeholder>
                             <EmptyContent>
@@ -117,16 +119,24 @@
     [Parameter]
     public EventCallback<PlayerRatingsRequest> OnRequestChanged { get; set; }
 
-    int totalCount = 0;
+    const int RowHeight = 47;
+    int totalCount;
+    int PageRowCount => Math.Clamp(totalCount - (PlayerRequest.Page - 1) * PlayerRequest.PageSize,
+        0, PlayerRequest.PageSize);
+    (RatingType, string, int, bool) Filters =>
+        (PlayerRequest.RatingType, PlayerRequest.Name, PlayerRequest.RegionId, PlayerRequest.IsActive);
+    (RatingType, string, int, bool) countedFilters;
     Virtualize<PlayerRatingListItem>? virtualizeComponent;
     PlayerModal? playerModal;
     RatingsRequestComponent? ratingsRequestComponent;
     bool showRatingDistribution;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        _ = SetCount();
-        base.OnInitialized();
+        if (RendererInfo.IsInteractive)
+        {
+            await SetCount();
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -140,22 +150,27 @@
 
     private async Task SetCount()
     {
-        totalCount = await PlayerService.GetRatingsCount(PlayerRequest);
-        await InvokeAsync(StateHasChanged);
+        var filters = Filters;
+        var count = await PlayerService.GetRatingsCount(PlayerRequest);
+        if (filters == Filters)
+        {
+            countedFilters = filters;
+            totalCount = count;
+        }
     }
 
     private async Task Reload()
     {
         ratingsRequestComponent?.SetLoading(true);
-        totalCount = await PlayerService.GetRatingsCount(PlayerRequest);
-        PlayerRequest.Page = 1;
-        if (virtualizeComponent != null)
+        if (countedFilters != Filters)
         {
-            await InvokeAsync(async () =>
-            {
-                await virtualizeComponent.RefreshDataAsync();
-                StateHasChanged();
-            });
+            // A new filter key recreates the scroller at the top and triggers its own load.
+            PlayerRequest.Page = 1;
+            await SetCount();
+        }
+        else if (totalCount > 0 && virtualizeComponent != null)
+        {
+            await virtualizeComponent.RefreshDataAsync();
         }
         ratingsRequestComponent?.SetLoading(false);
         await OnRequestChanged.InvokeAsync(PlayerRequest);
@@ -163,11 +178,14 @@
 
     private async ValueTask<ItemsProviderResult<PlayerRatingListItem>> LoadRatings(ItemsProviderRequest request)
     {
-        var numReplays = Math.Min(request.Count, totalCount - request.StartIndex);
+        var pageCount = PageRowCount;
+        if (request.StartIndex >= pageCount)
+            return new ItemsProviderResult<PlayerRatingListItem>([], pageCount);
+
         PlayerRequest.Skip = request.StartIndex;
-        PlayerRequest.Take = numReplays;
+        PlayerRequest.Take = Math.Min(request.Count, pageCount - request.StartIndex);
         var ratings = await PlayerService.GetRatings(PlayerRequest, request.CancellationToken);
-        return new ItemsProviderResult<PlayerRatingListItem>(ratings, Math.Min(totalCount, PlayerRequest.PageSize));
+        return new ItemsProviderResult<PlayerRatingListItem>(ratings, pageCount);
     }
 
     private Task ShowPlayerStats(string toonIdString) => playerModal!.ShowProfile(new()
@@ -213,6 +231,7 @@
                 Ascending = exOrder == null ? false : !exOrder.Ascending
             });
         }
+        PlayerRequest.Page = 1;
         await Reload();
     }
 }

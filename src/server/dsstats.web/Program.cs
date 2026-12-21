@@ -62,6 +62,7 @@ builder.Services.AddKeyedScoped<IReplayRepository, ReplayRepository>("api");
 builder.Services.AddScoped<IReplayImportService, ReplayImportService>();
 builder.Services.AddScoped<IPlayerService, PlayerService>();
 builder.Services.AddScoped<IPlayerProfileService, PlayerProfileService>();
+builder.Services.AddScoped<IYearReviewService, YearReviewService>();
 
 builder.Services.AddScoped<IStatsService, StatsService>();
 builder.Services.AddScoped<IBuildsService, BuildsService>();

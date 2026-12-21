@@ -29,6 +29,37 @@ public class MiddleIncome
         => h.GetPercent(second);
 
     [TestMethod]
+    [DataRow(5, 0, 0)]
+    [DataRow(10, 0, 0)]
+    [DataRow(25, 0, 15)]
+    [DataRow(40, 15, 15)]
+    [DataRow(50, 15, 25)]
+    public void MiddleControlStopsAtTargetSecond(int target, int team1, int team2)
+    {
+        int[] changes = [2, 10, 25, 40];
+        Assert.AreEqual((team1, team2), ReplayDtoExtensions.GetMiddleControlSeconds(changes, target));
+    }
+
+    [TestMethod]
+    public void SwitchesInTheSameSecondStillAlternateOwnership()
+    {
+        var replay = Replay(50, 2, 10, 25, 25);
+        Assert.AreEqual((0, 40), replay.GetMiddleIncome(50));
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow(new[] { 1 })]
+    [DataRow(new[] { 0, 10 })]
+    [DataRow(new[] { 1, -5 })]
+    [DataRow(new[] { 1, 10, 30, 20 })]
+    [DataRow(new[] { 2, 10, 20, 40, 30 })]
+    public void MissingOrInvalidMiddleDataGivesNeitherTeamControl(int[]? changes)
+    {
+        Assert.AreEqual((0, 0), ReplayDtoExtensions.GetMiddleControlSeconds(changes, 50));
+    }
+
+    [TestMethod]
     public void CanGetResultWithEmptyMiddle()
     {
         var durationInSeconds = 600;

@@ -21,6 +21,8 @@
     <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
     <Compile Include="..\..\server\dsstats.web\AI\*.cs" Link="AI\%(Filename)%(Extension)" />
     <Compile Include="..\..\maui\dsstats.maui\Services\MauiReplayMetadata.cs" Link="Maui\MauiReplayMetadata.cs" />
+    <Compile Include="..\..\maui\dsstats.maui\Services\MauiReplayDiscovery.cs" Link="Maui\MauiReplayDiscovery.cs" />
+    <Compile Include="..\..\maui\dsstats.maui\Services\WatchService.cs" Link="Maui\WatchService.cs" />
     <Compile Include="..\..\maui\dsstats.maui\Services\MauiDatabase.cs" Link="Maui\MauiDatabase.cs" />
   </ItemGroup>
 
@@ -117,6 +119,7 @@
     <ProjectReference Include="..\..\server\dsstats.db\dsstats.db.csproj" />
     <ProjectReference Include="..\..\server\dsstats.api\dsstats.api.csproj" />
     <ProjectReference Include="..\..\server\dsstats.apiServices\dsstats.apiServices.csproj" />
+    <ProjectReference Include="..\..\common\dsstats.decode\dsstats.decode.csproj" />
     <ProjectReference Include="..\..\common\dsstats.parser\dsstats.parser.csproj" />
     <ProjectReference Include="..\..\play\dsstats.play\dsstats.play.csproj" />
     <ProjectReference Include="..\..\common\dsstats.shared\dsstats.shared.csproj" />

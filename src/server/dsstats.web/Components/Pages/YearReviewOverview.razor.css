@@ -1,0 +1,35 @@
+.overview { container-type: inline-size; margin-bottom: 1.25rem }
+dl, .contacts { display: grid; border: 1px solid var(--line); border-radius: 12px }
+dl {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    background: linear-gradient(110deg, #193341, #19293c);
+    padding-block: 1rem;
+    margin: 0;
+}
+dl > div, .contact { min-width: 0; padding-inline: clamp(.85rem, 2cqi, 1.5rem) }
+dl > div + div, .contact + .contact { border-left: 1px solid var(--line) }
+dt, h3 { font-weight: 600; font-size: .85rem; margin: 0 0 .35rem; color: var(--muted) }
+dt i { color: #87dccc; margin-right: .45rem }
+dd { font-size: clamp(1.2rem, 3cqi, 1.65rem); font-weight: 700; font-variant-numeric: tabular-nums; margin: 0; line-height: 1.25 }
+h2 { font-size: 1.1rem; font-weight: 600; margin: 1.35rem 0 .75rem }
+.contacts { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-block: 1rem; background: #142336 }
+h3 { color: var(--gold); margin-bottom: .6rem }
+button { display: flex; gap: .75rem; align-items: center; text-align: left; width: 100%; padding: 0; border: 0; background: none; color: #87dccc }
+button:is(:hover, :focus-visible) { color: white }
+button:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px }
+button i { margin-left: auto; font-size: .85rem }
+.portrait { flex: 0 0 42px; height: 42px; border-radius: 8px; background-color: #101b2a }
+bdi { font-weight: 600; overflow-wrap: anywhere }
+small, .empty { color: var(--muted); font-size: .83rem; display: block }
+@container (max-width: 740px) {
+    dl { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 1rem }
+    dl > div:nth-child(odd), .contact + .contact { border-left: 0 }
+    .contacts { grid-template-columns: 1fr; padding: 0 .9rem }
+    .contact { padding: .85rem 0 }
+    .contact + .contact { border-top: 1px solid var(--line) }
+    h3 { margin-bottom: .3rem }
+}
+@container (max-width: 345px) {
+    dt i { display: none }
+    dd { font-size: 1rem }
+}

@@ -1,4 +1,5 @@
 using dsstats.db;
+using dsstats.maui.Services;
 using dsstats.shared;
 using dsstats.shared.Maui;
 using Microsoft.Data.Sqlite;
@@ -311,6 +312,165 @@ public sealed class MauiConfigPersistenceTests
 
         Assert.IsTrue(MauiManualReplayFolderDetection.IsPathInFolder(inside, folder));
         Assert.IsFalse(MauiManualReplayFolderDetection.IsPathInFolder(sibling, folder));
+    }
+
+    [TestMethod]
+    public async Task UploadResolvesPreviouslyUnnamedProfilesByFullIdentity()
+    {
+        await using var fixture = await SqliteFixture.Create();
+        await using var db = fixture.CreateContext();
+        db.Players.AddRange(CreatePlayer("Local", 2, 1, 123), CreatePlayer("Other", 1, 1, 123));
+        await db.SaveChangesAsync();
+        var names = await db.GetUploadNamesAsync([
+            (new ToonIdRec(2, 1, 123), ""),
+            (new ToonIdRec(2, 1, 123), ""),
+            (new ToonIdRec(1, 1, 123), "Renamed"),
+            (new ToonIdRec(3, 1, 123), "")
+        ], CancellationToken.None);
+        CollectionAssert.AreEqual(new[] { "Local", "Renamed" }, names.Select(n => n.Name).ToArray());
+    }
+
+    [TestMethod]
+    public async Task RemovingExactMultiplayerPathPreservesSiblingAndOtherLocations()
+    {
+        await using var fixture = await SqliteFixture.Create();
+        var path = Path.Combine(Path.GetTempPath(), "selected", "Replays", "Multiplayer");
+        var sibling = path + "-Archive";
+        var profile = CreateEntityProfile("Old", path, false, 1, 1, 1);
+        profile.AdditionalFolders = [sibling];
+        var dto = CreateConfig([profile.ToDto()]);
+        dto.Sc2Directories = [path, sibling];
+        await SaveConfig(fixture, dto);
+        MauiConfigPersistence.RemoveSc2Directory(dto, path.ToUpperInvariant() + Path.DirectorySeparatorChar);
+        MauiConfigPersistence.RefreshDiscoveredProfileDtos(dto, []);
+        await SaveConfig(fixture, dto);
+        var saved = await LoadConfig(fixture);
+        Assert.AreEqual(sibling, saved.Sc2Directories.Single());
+        Assert.AreEqual(sibling, saved.Sc2Profiles.Single().ReplayFolders().Single());
+        Assert.IsFalse(saved.Sc2Profiles.Single().Active);
+        MauiConfigPersistence.RemoveSc2Directory(saved, sibling);
+        await SaveConfig(fixture, saved);
+        Assert.IsEmpty((await LoadConfig(fixture)).Sc2Profiles);
+    }
+
+    [TestMethod]
+    public async Task BackgroundIgnoreDoesNotRestoreRemovedProfilesOrOverwriteNewerPreferences()
+    {
+        await using var fixture = await SqliteFixture.Create();
+        var root = Path.Combine(Path.GetTempPath(), "profile");
+        var obsolete = CreateEntityProfile("Old", Path.Combine(root, "Multiplayer"), true, 1, 1, 1);
+        var start = CreateConfig([obsolete.ToDto()]);
+        start.Sc2Directories = [root];
+        await SaveConfig(fixture, start);
+        var before = await LoadConfig(fixture);
+        var edited = await LoadConfig(fixture);
+        MauiConfigPersistence.RemoveSc2Directory(edited, root);
+        edited.UploadCredential = false;
+        edited.IgnoreReplays = [Path.Combine(root, "A.SC2Replay")];
+        await SaveConfig(fixture, edited);
+        await using (var context = fixture.CreateContext())
+        {
+            var current = await context.MauiConfig.Include(c => c.Sc2Profiles).SingleAsync();
+            var path = Path.Combine(before.Sc2Profiles.Single().Folder, "B.SC2Replay");
+            MauiConfigPersistence.AddIgnoredReplays(current, [path, path.ToUpperInvariant()]);
+            await context.SaveChangesAsync();
+        }
+        var result = await LoadConfig(fixture);
+        Assert.IsEmpty(result.Sc2Directories);
+        Assert.IsEmpty(result.Sc2Profiles);
+        Assert.IsFalse(result.UploadCredential);
+        Assert.AreEqual(2, result.IgnoreReplays.Length);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task PendingUploadFiltersByFolderFileAndUploaderWithoutStarvingOlderRows(bool service)
+    {
+        await using var fixture = await SqliteFixture.Create();
+        await using var db = fixture.CreateContext();
+        var root = Path.Combine(Path.GetTempPath(), "archive");
+        var folder = Path.Combine(root, "profile");
+        var ignored = Path.Combine(root, "ignored.SC2Replay");
+        var now = DateTime.UtcNow;
+        var player = CreatePlayer("Disabled", 2, 1, 42);
+        var other = CreatePlayer("Active", 1, 1, 42);
+        var eligible = CreateReplay(Path.Combine(root, "old.SC2Replay"), now.AddDays(-1), player, other);
+        eligible.Players.Last().IsUploader = true;
+        var byIdentity = CreateReplay(Path.Combine(root, "renamed.SC2Replay"), now, player);
+        byIdentity.Players.Single().IsUploader = true;
+        var byPath = CreateReplay(Path.Combine(root, "2-S2-1-42", "game.SC2Replay"), now);
+        var byName = CreateReplay(ignored, now);
+        db.Replays.AddRange(byIdentity, byPath, byName, eligible);
+        for (int i = 0; i < 251; i++)
+            db.Replays.Add(CreateReplay(Path.Combine(folder, $"{i}.SC2Replay"), now.AddMinutes(1)));
+        await db.SaveChangesAsync();
+
+        var maui = CreateConfig([CreateEntityProfile("Disabled", folder, false, 2, 1, 42).ToDto()]);
+        maui.IgnoreReplays = [ignored.ToUpperInvariant()];
+        var options = new dsstats.service.Models.AppOptions
+        {
+            IgnoreProfiles = [new() { Folder = folder, PlayerId = new(42, 1, 2) }],
+            IgnoreReplays = [ignored.ToUpperInvariant()]
+        };
+        async Task<List<int>> Batch()
+        {
+            var scanner = service ? dsstats.service.Services.DsstatsService.CreateScanner(options) : maui.CreateScanner();
+            return await db.GetPendingUploadIdsAsync(scanner.IsReplayExcluded, scanner.ExcludedIds, default);
+        }
+        Assert.AreEqual(eligible.ReplayId, (await Batch()).Single());
+        Assert.AreEqual(255, await db.Replays.CountAsync(r => !r.Uploaded));
+        options.IgnoreProfiles.Clear();
+        maui.Sc2Profiles.Single().Active = true;
+        var first = await Batch();
+        Assert.AreEqual(250, first.Count);
+        await db.Replays.Where(r => first.Contains(r.ReplayId)).ExecuteUpdateAsync(s => s.SetProperty(r => r.Uploaded, true));
+        var remaining = await Batch();
+        Assert.IsTrue(remaining.Contains(byIdentity.ReplayId));
+        Assert.IsTrue(remaining.Contains(byPath.ReplayId));
+        Assert.IsFalse(remaining.Contains(byName.ReplayId));
+        options.IgnoreReplays.Clear();
+        maui.IgnoreReplays = [];
+        Assert.IsTrue((await Batch()).Contains(byName.ReplayId));
+    }
+
+    [TestMethod]
+    public async Task MissingProfilesSurviveAndRescanPersistsRenamesNewAccountsAndFolders()
+    {
+        await using var fixture = await SqliteFixture.Create();
+        var original = CreateEntityProfile("Old", @"C:\Old", false, 1, 1, 123);
+        await SaveConfig(fixture, CreateConfig([original.ToDto()]));
+        await using (var context = fixture.CreateContext())
+        {
+            var entity = await context.MauiConfig.Include(c => c.Sc2Profiles).SingleAsync();
+            Assert.IsFalse(MauiConfigPersistence.RefreshDiscoveredProfiles(entity, [], context));
+            await context.SaveChangesAsync();
+            Assert.AreEqual(0, entity.GetToonIdDtos().Count);
+        }
+        var dto = await LoadConfig(fixture);
+        Assert.IsFalse(dto.Sc2Profiles.Single().Active);
+        MauiConfigPersistence.RefreshDiscoveredProfileDtos(dto, []);
+        Assert.AreEqual(1, dto.Sc2Profiles.Count);
+        dto.Sc2Directories = [@"D:\Custom", @"d:\custom\"];
+        var renamed = CreateEntityProfile("New", @"D:\New", true, 1, 1, 123);
+        renamed.AdditionalFolders = [@"C:\Old"];
+        var discovered = Enumerable.Range(1, 150)
+            .Select(i => CreateEntityProfile("P" + i, @"C:\Replays\" + i, true, 2, 1, i))
+            .Append(renamed).ToList();
+        MauiConfigPersistence.RefreshDiscoveredProfileDtos(dto, discovered);
+        await SaveConfig(fixture, dto);
+        var saved = await LoadConfig(fixture);
+        Assert.AreEqual(151, saved.Sc2Profiles.Count);
+        Assert.AreEqual(1, saved.Sc2Directories.Length);
+        var prior = saved.Sc2Profiles.Single(p => p.ToonId.Region == 1);
+        Assert.IsFalse(prior.Active);
+        Assert.AreEqual("New", prior.Name);
+        CollectionAssert.AreEqual(new[] { @"D:\New", @"C:\Old" }, prior.ReplayFolders().ToArray());
+        var missing = saved.Sc2Profiles.First(p => p.ToonId.Region == 2);
+        saved.Sc2Profiles.Remove(missing);
+        saved.RemovedProfiles.Add(missing.ToonId);
+        await SaveConfig(fixture, saved);
+        Assert.AreEqual(150, (await LoadConfig(fixture)).Sc2Profiles.Count);
     }
 
     [TestMethod]

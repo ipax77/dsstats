@@ -231,18 +231,8 @@
 					Loc["Yes"],
 					Loc["No"]);
 
-				config.UploadAskTime = DateTime.UtcNow;
-
-				if (confirmed)
-				{
-					config.UploadCredential = true;
-					await DsstatsService.SaveConfig(config);
-					await Upload();
-				}
-				else
-				{
-					await DsstatsService.SaveConfig(config);
-				}
+				await DsstatsService.SetUploadPreferenceAsync(confirmed, DateTime.UtcNow);
+				if (confirmed) await Upload();
 			});
 		}
 		catch
@@ -276,9 +266,7 @@
 	{
 		if (!dry)
 		{
-			var config = await DsstatsService.GetConfigDto();
-			config.Culture = culture;
-			await DsstatsService.SaveConfig(config);
+			await DsstatsService.SetCultureAsync(culture);
 		}
 
 		CultureInfo cultureInfo = new CultureInfo(culture);

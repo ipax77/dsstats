@@ -19,6 +19,7 @@ public sealed class MauiConfig
     public string Culture { get; set; } = "iv";
     [Precision(0)]
     public DateTime UploadAskTime { get; set; }
+    public string[] Sc2Directories { get; set; } = [];
     public string[] IgnoreReplays { get; set; } = [];
     public SessionWindowMode SessionWindowMode { get; set; } = SessionWindowMode.Time;
     public int SessionWindowHours { get; set; } = 6;
@@ -42,6 +43,7 @@ public sealed class MauiConfig
 public sealed class Sc2Profile
 {
     public int Sc2ProfileId { get; set; }
+    public string[] AdditionalFolders { get; set; } = [];
     [MaxLength(30)]
     public string Name { get; set; } = string.Empty;
     [MaxLength(200)]
@@ -75,7 +77,7 @@ public static class MauiConfigExtensions
     public static List<ToonIdDto> GetToonIdDtos(this MauiConfig config)
     {
         return config.Sc2Profiles
-            .Where(p => p.ToonId.Id > 0)
+            .Where(p => p.Active && p.ToonId.Id > 0)
             .Select(p => new ToonIdDto
             {
                 Region = p.ToonId.Region,
@@ -96,6 +98,7 @@ public static class MauiConfigExtensions
         Culture = entity.Culture,
         UploadAskTime = entity.UploadAskTime,
         IgnoreReplays = entity.IgnoreReplays,
+        Sc2Directories = entity.Sc2Directories,
         SessionWindowMode = entity.SessionWindowMode,
         SessionWindowHours = entity.SessionWindowHours,
         SessionWindowReplayCount = entity.SessionWindowReplayCount,
@@ -111,6 +114,7 @@ public static class MauiConfigExtensions
     public static Sc2ProfileDto ToDto(this Sc2Profile entity) => new()
     {
         Name = entity.Name,
+        AdditionalFolders = entity.AdditionalFolders,
         Folder = entity.Folder,
         Active = entity.Active,
         ToonId = new ToonIdDto
@@ -170,13 +174,27 @@ public static class MauiConfigPersistence
         }
     }
 
+    public static void AddIgnoredReplays(MauiConfig entity, IEnumerable<string> paths)
+    {
+        entity.IgnoreReplays = entity.IgnoreReplays.Concat(paths)
+            .Select(NormalizeReplayPath)
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
     public static List<MauiReplayFolderAssignment> ApplyConfig(
         MauiConfig entity,
         MauiConfigDto dto,
         DsstatsContext context)
     {
         ApplyScalars(entity, dto);
-        ApplySc2ProfileActivation(entity, dto);
+        foreach (var old in entity.Sc2Profiles.ToList())
+        {
+            if (dto.RemovedProfiles.Contains(old.ToDto().ToonId))
+                context.Sc2Profiles.Remove(old);
+        }
+        MergeProfiles(entity, dto.Sc2Profiles, updateActivation: true);
         return ApplyManualReplayFolders(entity, dto, context);
     }
 
@@ -185,96 +203,87 @@ public static class MauiConfigPersistence
         IEnumerable<Sc2Profile> discoveredProfiles,
         DsstatsContext context)
     {
-        var changed = MigrateInvalidProfilesToManualReplayFolders(entity, context);
-        var discoveredByToonId = BuildValidToonIdLookup(discoveredProfiles);
-        var existingProfiles = entity.Sc2Profiles.ToList();
-        var existingByToonId = BuildValidToonIdLookup(existingProfiles);
-        HashSet<Sc2Profile> matchedProfiles = [];
+        var migrated = MigrateInvalidProfilesToManualReplayFolders(entity, context);
+        return MergeProfiles(entity, discoveredProfiles.Select(p => p.ToDto()), updateActivation: false) || migrated;
+    }
 
-        foreach (var discoveredEntry in discoveredByToonId)
+    private static bool MergeProfiles(MauiConfig entity, IEnumerable<Sc2ProfileDto> incoming, bool updateActivation)
+    {
+        bool changed = false;
+        var existing = BuildValidToonIdLookup(entity.Sc2Profiles);
+        foreach (var dto in incoming)
         {
-            var key = discoveredEntry.Key;
-            var discoveredProfile = discoveredEntry.Value;
-            if (existingByToonId.TryGetValue(key, out var existingProfile))
+            if (!IsValidToonId(dto.ToonId)) continue;
+            var id = new ToonIdKey(dto.ToonId.Region, dto.ToonId.Realm, dto.ToonId.Id);
+            if (!existing.TryGetValue(id, out var profile))
             {
-                matchedProfiles.Add(existingProfile);
-                changed |= SetIfChanged(existingProfile.Name, discoveredProfile.Name, value => existingProfile.Name = value);
-                changed |= SetIfChanged(existingProfile.Folder, discoveredProfile.Folder, value => existingProfile.Folder = value);
-                continue;
-            }
-
-            var newProfile = new Sc2Profile
-            {
-                Name = discoveredProfile.Name,
-                Folder = discoveredProfile.Folder,
-                Active = true,
-                ToonId = new ToonId
+                profile = new Sc2Profile
                 {
-                    Region = discoveredProfile.ToonId.Region,
-                    Realm = discoveredProfile.ToonId.Realm,
-                    Id = discoveredProfile.ToonId.Id,
-                }
-            };
-            entity.Sc2Profiles.Add(newProfile);
-            matchedProfiles.Add(newProfile);
-            changed = true;
-        }
-
-        foreach (var existingProfile in existingProfiles)
-        {
-            if (!IsValidToonId(existingProfile.ToonId))
-            {
-                continue;
-            }
-
-            if (!matchedProfiles.Contains(existingProfile))
-            {
-                context.Sc2Profiles.Remove(existingProfile);
+                    ToonId = new() { Region = id.Region, Realm = id.Realm, Id = id.Id },
+                    Active = dto.Active
+                };
+                existing.Add(id, profile);
+                entity.Sc2Profiles.Add(profile);
                 changed = true;
             }
+            if (!string.IsNullOrWhiteSpace(dto.Name))
+                changed |= SetIfChanged(profile.Name, dto.Name, value => profile.Name = value);
+            changed |= SetIfChanged(profile.Folder, dto.Folder, value => profile.Folder = value);
+            if (!profile.AdditionalFolders.SequenceEqual(dto.AdditionalFolders, StringComparer.OrdinalIgnoreCase))
+            {
+                profile.AdditionalFolders = dto.AdditionalFolders;
+                changed = true;
+            }
+            if (updateActivation)
+                changed |= SetIfChanged(profile.Active, dto.Active, value => profile.Active = value);
         }
-
+        // An unavailable profile is not evidence that the user removed it.
         return changed;
     }
 
-    public static void RefreshDiscoveredProfileDtos(
-        MauiConfigDto dto,
-        IEnumerable<Sc2Profile> discoveredProfiles)
+    public static void RemoveSc2Directory(MauiConfigDto dto, string path)
     {
-        var existingByToonId = dto.Sc2Profiles
-            .Where(profile => IsValidToonId(profile.ToonId))
-            .ToDictionary(profile => new ToonIdKey(profile.ToonId.Region, profile.ToonId.Realm, profile.ToonId.Id));
-
-        List<Sc2ProfileDto> profiles = [];
-        foreach (var discoveredProfile in discoveredProfiles)
+        var root = NormalizeFolderPath(path);
+        bool Outside(string folder)
         {
-            if (!IsValidToonId(discoveredProfile.ToonId))
-            {
-                continue;
-            }
-
-            var key = new ToonIdKey(
-                discoveredProfile.ToonId.Region,
-                discoveredProfile.ToonId.Realm,
-                discoveredProfile.ToonId.Id);
-
-            profiles.Add(new()
-            {
-                Name = discoveredProfile.Name,
-                Folder = discoveredProfile.Folder,
-                Active = existingByToonId.TryGetValue(key, out var existingProfile)
-                    ? existingProfile.Active
-                    : discoveredProfile.Active,
-                ToonId = new()
-                {
-                    Region = key.Region,
-                    Realm = key.Realm,
-                    Id = key.Id,
-                }
-            });
+            var normalized = NormalizeFolderPath(folder);
+            return !normalized.Equals(root, StringComparison.OrdinalIgnoreCase)
+                && !MauiManualReplayFolderDetection.IsPathInFolder(normalized, root);
         }
 
-        dto.Sc2Profiles = profiles;
+        dto.Sc2Directories = dto.Sc2Directories.Where(p =>
+            !NormalizeFolderPath(p).Equals(root, StringComparison.OrdinalIgnoreCase)).ToArray();
+        foreach (var profile in dto.Sc2Profiles.ToArray())
+        {
+            var remaining = profile.ReplayFolders().Where(Outside).ToArray();
+            if (remaining.Length == 0)
+            {
+                dto.Sc2Profiles.Remove(profile);
+                dto.RemovedProfiles.Add(profile.ToonId);
+                continue;
+            }
+            profile.Folder = remaining[0];
+            profile.AdditionalFolders = remaining[1..];
+        }
+    }
+
+    public static void RefreshDiscoveredProfileDtos(
+        MauiConfigDto dto, IEnumerable<Sc2Profile> discoveredProfiles)
+    {
+        var existing = dto.Sc2Profiles.DistinctBy(p => p.ToonId).ToDictionary(p => p.ToonId);
+        foreach (var profile in discoveredProfiles)
+        {
+            if (!IsValidToonId(profile.ToonId)) continue;
+            var updated = profile.ToDto();
+            if (existing.TryGetValue(updated.ToonId, out var old))
+            {
+                updated.Active = old.Active;
+                if (string.IsNullOrWhiteSpace(updated.Name)) updated.Name = old.Name;
+            }
+            dto.RemovedProfiles.Remove(updated.ToonId);
+            existing[updated.ToonId] = updated;
+        }
+        dto.Sc2Profiles = existing.Values.ToList();
     }
 
     public static void SyncGeneratedManualReplayFolderIds(IEnumerable<MauiReplayFolderAssignment> assignments)
@@ -296,6 +305,9 @@ public static class MauiConfigPersistence
         _ = SetIfChanged(entity.Culture, dto.Culture, value => entity.Culture = value);
         _ = SetIfChanged(entity.UploadAskTime, dto.UploadAskTime, value => entity.UploadAskTime = value);
 
+        entity.Sc2Directories = dto.Sc2Directories.Select(NormalizeFolderPath)
+            .Where(p => p.Length != 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        dto.Sc2Directories = entity.Sc2Directories;
         var ignoreReplays = dto.IgnoreReplays
             .Select(NormalizeReplayPath)
             .Where(path => !string.IsNullOrWhiteSpace(path))
@@ -311,29 +323,6 @@ public static class MauiConfigPersistence
 
         entity.SetSessionSettings(dto.GetSessionSettings());
         _ = SetIfChanged(entity.SessionWindowInitialized, dto.SessionWindowInitialized, value => entity.SessionWindowInitialized = value);
-    }
-
-    private static void ApplySc2ProfileActivation(MauiConfig entity, MauiConfigDto dto)
-    {
-        var activeByToonId = dto.Sc2Profiles
-            .Where(profile => IsValidToonId(profile.ToonId))
-            .ToDictionary(
-                profile => new ToonIdKey(profile.ToonId.Region, profile.ToonId.Realm, profile.ToonId.Id),
-                profile => profile.Active);
-
-        foreach (var profile in entity.Sc2Profiles)
-        {
-            if (!IsValidToonId(profile.ToonId))
-            {
-                continue;
-            }
-
-            var key = new ToonIdKey(profile.ToonId.Region, profile.ToonId.Realm, profile.ToonId.Id);
-            if (activeByToonId.TryGetValue(key, out var active))
-            {
-                _ = SetIfChanged(profile.Active, active, value => profile.Active = value);
-            }
-        }
     }
 
     private static List<MauiReplayFolderAssignment> ApplyManualReplayFolders(

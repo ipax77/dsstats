@@ -82,13 +82,49 @@
                 <fieldset class="border-top py-4">
                     <legend class="h5 mb-1">@Loc["SC2 Profiles"]</legend>
                     <p class="form-text">@Loc["Only active profiles are included when decoding and uploading replays."]</p>
-                    @foreach (var profile in mauiConfig.Sc2Profiles.OrderBy(o => o.Name).ThenBy(o => o.ToonId.Region))
+                    <div class="d-flex flex-wrap gap-2 mb-2">
+                        <button type="button" class="btn btn-outline-light btn-sm" @onclick="RescanProfilesFromDisk">
+                            <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>@Loc["Rescan SC2 Profiles from Disk"]
+                        </button>
+                        <button type="button" class="btn btn-outline-light btn-sm" @onclick="PickSc2Folder">
+                            <i class="bi bi-folder2-open me-1" aria-hidden="true"></i>@Loc["Select SC2 folder"]
+                        </button>
+                        @if (scanning) { <span class="spinner-border spinner-border-sm" role="status"></span> }
+                    </div>
+                    <p class="form-text">@Loc["SC2 folder help"]</p>
+                    @foreach (var path in mauiConfig.Sc2Directories)
                     {
-                        <ProfileEditor @key="profile" Profile="profile" />
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <code class="path">@path</code>
+                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => RemoveDirectory(path)">@Loc["Remove"]</button>
+                        </div>
                     }
-                    <button type="button" class="btn btn-outline-light btn-sm" @onclick="RescanProfilesFromDisk">
-                        <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>@Loc["Rescan SC2 Profiles from Disk"]
-                    </button>
+                    @if (scanError != null) { <div class="text-warning" role="alert">@scanError</div> }
+                    @if (lastScan != null)
+                    {
+                        <details class="small mb-3">
+                            <summary>@Loc["SC2 scan summary", lastScan.Profiles.DistinctBy(p => p.ToonId).Count(), lastScan.SearchedDirectories.Count]</summary>
+                            @foreach (var path in lastScan.SearchedDirectories) { <div class="path">@path</div> }
+                            @foreach (var issue in lastScan.Issues.Concat(DsstatsService.ReplayScanIssues))
+                            {
+                                <div class="text-warning path">@issue.Path — @issue.Reason</div>
+                            }
+                        </details>
+                    }
+                    @{
+                        var filtered = FilteredProfiles;
+                    }
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <input type="search" class="form-control" placeholder="@Loc["Search SC2 profiles"]" aria-label="@Loc["Search SC2 profiles"]"
+                               @bind="profileFilter" @bind:event="oninput" @bind:after="() => profilePage = 0" @oninput:stopPropagation />
+                        <span class="text-nowrap small" role="status">@(filtered.Count == 0 ? 0 : profilePage * PageSize + 1)–@Math.Min((profilePage + 1) * PageSize, filtered.Count) / @filtered.Count</span>
+                        <button type="button" class="btn btn-outline-light btn-sm" aria-label="@Loc["Previous page"]" disabled="@(profilePage == 0)" @onclick="() => profilePage--">‹</button>
+                        <button type="button" class="btn btn-outline-light btn-sm" aria-label="@Loc["Next page"]" disabled="@((profilePage + 1) * PageSize >= filtered.Count)" @onclick="() => profilePage++">›</button>
+                    </div>
+                    @foreach (var profile in filtered.Skip(profilePage * PageSize).Take(PageSize))
+                    {
+                        <ProfileEditor @key="profile" Profile="profile" AvailableFolders="availableFolders" OnRemove="RemoveProfile" />
+                    }
                 </fieldset>
 
                 <fieldset class="border-top py-4">
@@ -141,7 +177,9 @@
                 </fieldset>
             </fieldset>
         </EditForm>
-        <MetadataBackfill @key="mauiConfig" Disabled="@(hasChanges || isSaving)" UploadEnabled="mauiConfig.UploadCredential"
-                          BusyChanged="value => maintenanceBusy = value" />
+        <MetadataBackfill @key="mauiConfig" Disabled="@(hasChanges || isSaving || brawlBusy)" UploadEnabled="mauiConfig.UploadCredential"
+                          BusyChanged="value => metadataBusy = value" />
+        <MetadataBackfill @key="(mauiConfig, true)" Brawl="true" Disabled="@(hasChanges || isSaving || metadataBusy)"
+                          BusyChanged="value => brawlBusy = value" />
     }
 </div>

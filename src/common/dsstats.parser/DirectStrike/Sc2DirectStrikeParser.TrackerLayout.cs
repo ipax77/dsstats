@@ -649,16 +649,24 @@ public static partial class Sc2DirectStrikeParser
         int? victoryTeam = null;
         bool hasInvalidVictoryTeam = false;
 
+        var brawl = directStrikeReplay.GameMode == GameMode.BrawlCommanders
+            ? new BrawlTracker(directStrikeReplay) : null;
         foreach (SUpgradeEvent upgradeEvent in replay.TrackerEvents?.SUpgradeEvents ?? [])
         {
-            if (upgradeEvent.Gameloop == 0
-                || !playerContextsByControlPlayerId.TryGetValue(upgradeEvent.PlayerId, out PlayerContextIndex context))
+            if (upgradeEvent.Gameloop == 0)
+            {
+                brawl?.Observe(0, upgradeEvent.PlayerId, upgradeEvent.UpgradeTypeName, upgradeEvent.Count, null);
+                continue;
+            }
+
+            if (!playerContextsByControlPlayerId.TryGetValue(upgradeEvent.PlayerId, out PlayerContextIndex context))
             {
                 continue;
             }
 
             DirectStrikePlayer player = context.Context.Player;
             string upgradeName = upgradeEvent.UpgradeTypeName;
+            brawl?.Observe(upgradeEvent.Gameloop, upgradeEvent.PlayerId, upgradeName, upgradeEvent.Count, player);
             if (upgradeName == PlayerIsAfkUpgrade)
             {
                 afkGameloopsByPlayer ??= new int[playerContexts.Length];
@@ -707,6 +715,7 @@ public static partial class Sc2DirectStrikeParser
             GetPlayerUpgrades(upgradesByPlayer, context.Index).TryAdd(upgradeName, upgradeEvent.Gameloop);
         }
 
+        brawl?.CheckAvailability();
         if (victoryTeam is { } team && !hasInvalidVictoryTeam)
         {
             directStrikeReplay.WinnerTeam = team;

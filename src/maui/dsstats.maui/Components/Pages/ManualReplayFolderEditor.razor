@@ -9,6 +9,11 @@
             </label>
         </div>
         <div class="col-auto">
+            <button type="button" class="btn btn-outline-light btn-sm" aria-label="@Loc["Folder"]" @onclick="PickFolder">
+                <i class="bi bi-folder2-open" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="col-auto">
             <label class="form-check mb-0">
                 <InputCheckbox class="form-check-input" @bind-Value="Folder.Active" />
                 <span class="form-check-label">@Loc["Active"]</span>
@@ -20,4 +25,5 @@
             </button>
         </div>
     </div>
+    @if (pickerError != null) { <div class="text-warning" role="alert">@pickerError</div> }
 </div>

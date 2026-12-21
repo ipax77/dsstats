@@ -82,6 +82,7 @@
     <ItemGroup>
       <ProjectReference Include="..\dsstats.builder\dsstats.builder.csproj" />
       <ProjectReference Include="..\..\common\dsstats.localization\dsstats.localization.csproj" />
+      <ProjectReference Include="..\..\common\dsstats.decode\dsstats.decode.csproj" />
       <ProjectReference Include="..\..\common\dsstats.parser\dsstats.parser.csproj" />
       <ProjectReference Include="..\..\common\dsstats.shared\dsstats.shared.csproj" />
       <ProjectReference Include="..\..\common\dsstats.weblib\dsstats.weblib.csproj" />

@@ -76,7 +76,8 @@
 						}
 					</div>
 
-                    <MetadataBackfill Config="config" />
+                    <MetadataBackfill Config="config" Disabled="brawlBusy" BusyChanged="v => metadataBusy = v" />
+                    <MetadataBackfill Config="config" Brawl="true" Disabled="metadataBusy" BusyChanged="v => brawlBusy = v" />
 
 					<!-- Save Button -->
 					<div class="text-center mt-4">
@@ -109,7 +110,8 @@
 
 
 @code {
-	private PwaConfig? config;
+	private bool metadataBusy, brawlBusy;
+    private PwaConfig? config;
 
 	protected override async Task OnInitializedAsync()
 	{

@@ -187,6 +187,13 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddSingleton<AuthenticationFilterAttribute>();
 builder.Services.AddSingleton<UploadService>();
 builder.Services.AddSingleton<ArcadeJobService>();
+builder.Services.AddOptions<YearReviewOptions>()
+    .Configure<Microsoft.Extensions.Options.IOptions<UploadStorageOptions>>((review, storage) =>
+        review.Directory = Path.Combine(storage.Value.ReplayBaseDir, "year-review"))
+    .Bind(builder.Configuration.GetSection("YearReview"));
+builder.Services.AddSingleton<YearReviewService>();
+builder.Services.AddSingleton<IYearReviewService>(sp => sp.GetRequiredService<YearReviewService>());
+builder.Services.AddSingleton<IYearReviewRefresh>(sp => sp.GetRequiredService<YearReviewService>());
 builder.Services.AddSingleton<UpgradeImpactJob>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<UpgradeImpactJob>());
 builder.Services.AddSingleton(new ReplayMatchingOptions(

@@ -7,7 +7,7 @@ namespace dsstats.dbServices;
 
 public partial class ImportService
 {
-    private static async Task<DuplicateResult> HandleDuplicates(
+    private async Task<DuplicateResult> HandleDuplicates(
         List<Replay> replays,
         DsstatsContext context,
         IReadOnlyDictionary<string, SpawnPlaybackEncodedSidecar> sidecarsByReplayHash)
@@ -20,6 +20,7 @@ public partial class ImportService
                 // Collect optional metadata even when the longest recording came from an older client.
                 foreach (var duplicate in g.Where(x => x != keeper))
                 {
+                    MergeBrawl(keeper, duplicate);
                     SetUploaders(keeper, duplicate);
                     keeper.RandomSeed ??= duplicate.RandomSeed;
                     KeepTiming(keeper, duplicate);
@@ -33,6 +34,7 @@ public partial class ImportService
             .Include(i => i.Players)
             .Where(x => importReplayHashes.Contains(x.ReplayHash))
             .ToDictionaryAsync(k => k.ReplayHash, v => v);
+        await LoadTrackedBrawls(context, dbReplays.Values, CancellationToken.None);
         var dbReplayHashesWithSidecars = await context.ReplaySpawnPlaybacks
             .Where(x => x.Replay != null && importReplayHashes.Contains(x.Replay.ReplayHash))
             .Select(x => x.Replay!.ReplayHash)
@@ -53,6 +55,15 @@ public partial class ImportService
                         sidecarToSave = await GetSpawnPlaybackSidecar(dbReplay.ReplayId, context);
                     }
 
+                    if (dbReplay.BrawlModifiers is { Count: > 0 })
+                    {
+                        // Deleting the old recording cascades to its dependent rows.
+                        // Preserve the best compatible sequence on the new recording.
+                        MergeBrawl(dbReplay, replay);
+                        replay.BrawlModifiers = null;
+                        foreach (var player in replay.Players) player.AuraPicks = null;
+                        MergeBrawl(replay, dbReplay);
+                    }
                     SetUploaders(replay, dbReplay);
                     replay.RandomSeed = dbReplay.RandomSeed ?? replay.RandomSeed;
                     KeepTiming(replay, dbReplay, preferOtherOnTie: true);
@@ -66,6 +77,7 @@ public partial class ImportService
                 }
                 else
                 {
+                    MergeBrawl(dbReplay, replay);
                     SetUploaders(dbReplay, replay);
                     KeepTiming(dbReplay, replay);
                     if (dbReplay.RandomSeed == null && replay.RandomSeed.HasValue)

@@ -16,6 +16,23 @@ namespace dsstats.tests;
 public class ReplayPaginationTests
 {
     [TestMethod]
+    public async Task PagingReusesTotalUntilExplicitReload()
+    {
+        await using var fixture = new Fixture();
+        await fixture.Render();
+        fixture.Request.Page = 3;
+        await fixture.ChangePage();
+
+        Assert.AreEqual(3, (await fixture.Load(0, 50)).TotalItemCount);
+        Assert.AreEqual(1, fixture.CountReads);
+
+        fixture.Count = 21;
+        await fixture.Reload();
+        Assert.AreEqual(1, (await fixture.Load(0, 50)).TotalItemCount);
+        Assert.AreEqual(2, fixture.CountReads);
+    }
+
+    [TestMethod]
     public async Task PageChangeSurvivesReloadAndLoadsDifferentReplays()
     {
         await using var fixture = new Fixture();
@@ -80,13 +97,14 @@ public class ReplayPaginationTests
         private readonly PaginationRenderer renderer;
         public ReplaysRequest Request { get; } = new() { PageSize = 10 };
         public int Count { get; set; } = 23;
+        public int CountReads { get; private set; }
         public List<(int Page, int Skip, int Take)> Reads { get; } = [];
 
         public Fixture()
         {
             var repository = new Mock<IReplayRepository>();
             repository.Setup(x => x.GetReplaysCount(It.IsAny<ReplaysRequest>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(() => Count);
+                .ReturnsAsync(() => { CountReads++; return Count; });
             repository.Setup(x => x.GetReplays(It.IsAny<ReplaysRequest>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((ReplaysRequest request, CancellationToken _) =>
                 {
@@ -102,6 +120,7 @@ public class ReplayPaginationTests
 
         public Task Render() => renderer.Dispatcher.InvokeAsync(() => renderer.Render(Request));
         public Task Reload() => renderer.Dispatcher.InvokeAsync(() => renderer.Component.Reload.InvokeAsync());
+        public Task ChangePage() => renderer.Dispatcher.InvokeAsync(() => renderer.Component.ChangePage.InvokeAsync());
         public Task<ItemsProviderResult<ReplayListDto>> Load(int start, int count) =>
             renderer.Dispatcher.InvokeAsync(() => renderer.Component.Provider!(new(start, count, default)).AsTask());
 
@@ -115,6 +134,7 @@ public class ReplayPaginationTests
     public sealed class HeadlessReplays : ReplaysComponent
     {
         public EventCallback Reload { get; private set; }
+        public EventCallback ChangePage { get; private set; }
         public ItemsProviderDelegate<ReplayListDto>? Provider { get; private set; }
 
         protected override void BuildRenderTree(RenderTreeBuilder builder)
@@ -128,6 +148,8 @@ public class ReplayPaginationTests
                 if (frame.FrameType != RenderTreeFrameType.Attribute) continue;
                 if (frame.AttributeName == nameof(ReplaysRequestComponent.OnRequestChanged))
                     Reload = (EventCallback)frame.AttributeValue;
+                if (frame.AttributeName == nameof(ReplaysRequestComponent.OnPageChanged))
+                    ChangePage = (EventCallback)frame.AttributeValue;
                 if (frame.AttributeName == "ItemsProvider")
                     Provider = (ItemsProviderDelegate<ReplayListDto>)frame.AttributeValue;
             }

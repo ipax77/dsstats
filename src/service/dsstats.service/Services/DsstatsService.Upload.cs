@@ -12,8 +12,6 @@ namespace dsstats.service.Services;
 
 internal sealed partial class DsstatsService
 {
-    private const int SpawnPlaybackUploadBatchSize = 50;
-    private const int ReplayOnlyUploadBatchSize = 250;
     private static readonly Uri UploadEndpoint = new("api10/Upload", UriKind.Relative);
     private static readonly Uri SpawnPlaybackUploadEndpoint = new("api10/upload/import-spawn-playbacks", UriKind.Relative);
     private static readonly JsonSerializerOptions UploadJsonOptions = new(JsonSerializerDefaults.Web);
@@ -30,24 +28,17 @@ internal sealed partial class DsstatsService
         var context = scope.ServiceProvider.GetRequiredService<DsstatsContext>();
         var httpClient = httpClientFactory.CreateClient("api");
         httpClient.DefaultRequestHeaders.Authorization = new("DS8upload77");
-        var requestNames = GetUploadRequestNames(config);
         var uploadedCount = 0;
 
         try
         {
+            var scanner = CreateScanner(config);
+            var requestNames = await context.GetUploadNamesAsync(GetUploadProfiles(config), ct);
             while (!ct.IsCancellationRequested)
             {
-                var candidates = await GetUploadCandidates(context, ct);
-                if (candidates.Count == 0)
-                {
-                    break;
-                }
-
-                var batchCandidates = SelectUploadBatchCandidates(candidates);
-                var replays = await GetUploadReplays(
-                    context,
-                    batchCandidates.Select(candidate => candidate.ReplayId).ToList(),
-                    ct);
+                var ids = await context.GetPendingUploadIdsAsync(scanner.IsReplayExcluded, scanner.ExcludedIds, ct);
+                if (ids.Count == 0) break;
+                var replays = await GetUploadReplays(context, ids, ct);
 
                 if (replays.Count == 0)
                 {
@@ -99,32 +90,12 @@ internal sealed partial class DsstatsService
         return uploadedCount;
     }
 
-    private static async Task<List<UploadReplayCandidate>> GetUploadCandidates(
-        DsstatsContext context,
-        CancellationToken ct)
-    {
-        return await context.Replays
-            .Where(x => !x.Uploaded)
-            .AsNoTracking()
-            .OrderByDescending(o => o.Gametime)
-            .Select(x => new UploadReplayCandidate(x.ReplayId, x.SpawnPlayback != null))
-            .Take(ReplayOnlyUploadBatchSize)
-            .ToListAsync(ct);
-    }
-
-    private static List<UploadReplayCandidate> SelectUploadBatchCandidates(List<UploadReplayCandidate> candidates)
-    {
-        return candidates.Any(candidate => candidate.HasSidecar)
-            ? candidates.Take(SpawnPlaybackUploadBatchSize).ToList()
-            : candidates;
-    }
-
     private static async Task<List<Replay>> GetUploadReplays(
         DsstatsContext context,
         List<int> replayIds,
         CancellationToken ct)
     {
-        return await context.Replays
+        var replays = await context.Replays
             .Where(x => replayIds.Contains(x.ReplayId))
             .AsNoTracking()
             .OrderByDescending(o => o.Gametime)
@@ -140,9 +111,11 @@ internal sealed partial class DsstatsService
                         .ThenInclude(i => i.Unit)
             .AsSplitQuery()
             .ToListAsync(ct);
+        await context.LoadBrawlAsync(replays, ct);
+        return replays;
     }
 
-    private ServiceUploadBatch CreateUploadBatch(
+    private static ServiceUploadBatch CreateUploadBatch(
         Guid appGuid,
         List<RequestNames> requestNames,
         List<Replay> replays)
@@ -316,19 +289,9 @@ internal sealed partial class DsstatsService
         throw new HttpRequestException(message, null, response.StatusCode);
     }
 
-    private static List<RequestNames> GetUploadRequestNames(AppOptions config)
-    {
-        return config.Sc2Profiles
-            .Where(x => x.PlayerId.ToonId > 0)
-            .Select(s => new RequestNames
-            {
-                Name = s.Name,
-                ToonId = s.PlayerId.ToonId,
-                RegionId = s.PlayerId.RegionId,
-                RealmId = s.PlayerId.RealmId,
-            })
-            .ToList();
-    }
+    internal static IEnumerable<(ToonIdRec Id, string Name)> GetUploadProfiles(AppOptions config)
+        => FilterProfiles(config).DistinctBy(p => p.PlayerId)
+            .Select(p => (new ToonIdRec(p.PlayerId.RegionId, p.PlayerId.RealmId, p.PlayerId.ToonId), p.Name));
 
     private static byte[] SerializeUploadRequest(UploadRequestDto request)
     {
@@ -357,7 +320,6 @@ internal sealed partial class DsstatsService
         return ms.ToArray();
     }
 
-    private sealed record UploadReplayCandidate(int ReplayId, bool HasSidecar);
 
     private sealed record ServiceUploadBatch(
         UploadRequestDto Request,

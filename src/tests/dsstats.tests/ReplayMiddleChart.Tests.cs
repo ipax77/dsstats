@@ -7,6 +7,22 @@ namespace dsstats.tests;
 public sealed class ReplayMiddleChartTests
 {
     [TestMethod]
+    [DataRow(new[] { 1, 10 }, "0 changes")]
+    [DataRow(new[] { 2, 10, 70 }, "1 change")]
+    [DataRow(new[] { 2, 0, 15, 70, 100 }, "3 changes")]
+    [DataRow(new int[0], "Changes unavailable")]
+    [DataRow(new[] { 0, 10 }, "Changes unavailable")]
+    [DataRow(new[] { 1, 100 }, "Changes unavailable")]
+    [DataRow(new[] { 1, 10, 10 }, "Changes unavailable")]
+    [DataRow(new[] { 2, 10, 101 }, "Changes unavailable")]
+    public void MiddleChangesExcludeFirstCaptureAndRejectInvalidTimelines(int[] changes, string expected)
+    {
+        var replay = new ReplayDto { Duration = 100, MiddleChanges = [.. changes] };
+        var helper = new ReplayHelper(new() { Replay = replay }, new(new DotNetSpawnPlaybackSidecarDecoder()));
+        Assert.AreEqual(expected, helper.MiddleChangeLabel);
+    }
+
+    [TestMethod]
     public void MiddleShareUsesElapsedControlAndLeavesNeutralTime()
     {
         ReplayDto replay = new() { Duration = 100, MiddleChanges = [2, 10, 70] };

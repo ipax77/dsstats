@@ -1,5 +1,6 @@
 // dsstatsDb.ts v1.5
 export * from "./replay-backfill";
+import { BRAWL_COMMANDERS, preserveBrawl } from "./replay-backfill";
 import { openDB, STORES } from "./db-core";
 import { ExportedReplays, FileInfoRecord, PlayerDto, ProfileCandidateDto, PwaConfig, ReplayDto, ReplayFilter, ReplayListDto, ReplayMeta, TrackedProfileDto, UploadRequestDto, ExportResult, ReplayRatingDto, SessionWindowSettingsDto, TableOrder, RequestNames, SpawnPlaybackExportDto } from "./dtos";
 import { getReplaysFromFolder, readFileContentStream } from "./pick-replays";
@@ -58,9 +59,21 @@ export async function saveReplayFull(
         const lists = tx.objectStore(STORES.lists);
         const metas = tx.objectStore(STORES.meta);
 
-        replays.put({ ...replay, replayHash: replayHash, gametime: replay.gametime });
+        if (replay.gameMode === BRAWL_COMMANDERS) {
+            const previous = replays.get(replayHash);
+            const previousMeta = metas.get(replayHash);
+            previousMeta.onsuccess = () => {
+                if (previous.result) preserveBrawl(previous.result, replay);
+                replays.put({ ...replay, replayHash });
+                const saved = previousMeta.result as ReplayMeta | undefined;
+                // Keep upload and share state, but track the current file for local maintenance.
+                metas.put(saved ? { ...saved, filePath: meta.filePath, size: meta.size, lastModified: meta.lastModified } : meta);
+            };
+        } else {
+            replays.put({ ...replay, replayHash });
+            metas.put(meta);
+        }
         lists.put({ ...list, gametime: list.gametime });
-        metas.put(meta);
         if (hasSpawnPlayback) {
             tx.objectStore(STORES.spawnPlayback).put({ replayHash, payload: preparedSpawnPlaybackPayload });
         }

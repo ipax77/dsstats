@@ -2,7 +2,13 @@
 @using pax.BlazorChartJs
 
 <div class="ds-chart-heading">
-    <strong>Middle control</strong>
+    <div>
+        <strong>Middle control · @ReplayHelper.MiddleChangeLabel</strong>
+        @if (ReplayHelper.MiddleChangeCount.HasValue)
+        {
+            <small class="d-block text-body-secondary">Shading shows which team held the middle.</small>
+        }
+    </div>
     <div class="ds-chart-toggles">
         @if (Replay.Players.Any(p => p.TierUpgrades.Count > 0))
         {

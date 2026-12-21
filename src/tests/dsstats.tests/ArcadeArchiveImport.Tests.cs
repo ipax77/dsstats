@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using System.Data.Common;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -21,6 +22,69 @@ namespace dsstats.tests;
 public class ArcadeArchiveImportTests
 {
     private const string Hash = "d1d7eb51bae26f818089c13c3fd93db6e6167d617ba20ef56d5a52883ecd0bc3";
+
+    [TestMethod]
+    public async Task ArcadeTotal_SharesInFlightReadAndRetriesAfterFailure()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        using var cancellation = new CancellationTokenSource();
+        var pending = new TaskCompletionSource<DsstatsContext>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var factory = new Mock<IDbContextFactory<DsstatsContext>>();
+        factory.SetupSequence(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+            .Returns(pending.Task)
+            .ThrowsAsync(new InvalidOperationException("Retry"));
+
+        var first = ArcadeReplayCountCache.GetAsync(cache, factory.Object, cancellation.Token);
+        var second = ArcadeReplayCountCache.GetAsync(cache, factory.Object, default);
+        cancellation.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => first);
+        Assert.IsFalse(second.IsCompleted);
+        pending.SetException(new InvalidOperationException("First read"));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => second);
+        var retry = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            ArcadeReplayCountCache.GetAsync(cache, factory.Object, default));
+        Assert.AreEqual("Retry", retry.Message);
+        factory.Verify(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [TestMethod]
+    public async Task ArcadeTotal_IsSharedAcrossRequestsAndInvalidatedOnlyByNewReplays()
+    {
+        await using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        using var services = Build(connection);
+        var factory = services.GetRequiredService<IDbContextFactory<DsstatsContext>>();
+        await using var db = await factory.CreateDbContextAsync();
+        await db.Database.MigrateAsync();
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var importer = new ImportService(factory, services.GetRequiredService<IServiceScopeFactory>(),
+            Mock.Of<IRatingService>(), NullLogger<ImportService>.Instance, memoryCache: cache);
+        var reads = new Mock<IDbContextFactory<DsstatsContext>>();
+        reads.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+            .Returns((CancellationToken token) => factory.CreateDbContextAsync(token));
+        Task<int> Count(string? name = null) =>
+            new ReplayRepository(reads.Object, cache, NullLogger<ReplayRepository>.Instance)
+                .GetArcadeReplaysCount(new() { Name = name });
+
+        Assert.AreEqual(0, await Count());
+        Assert.AreEqual(0, await Count(" "));
+        reads.Verify(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()), Times.Once);
+
+        await importer.ImportArcadeReplaysRaw([Replay()]);
+        Assert.AreEqual(1, await Count());
+        await importer.ImportArcadeReplays([Replay()]);
+        Assert.AreEqual(1, await Count());
+        reads.Verify(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+
+        var next = Replay();
+        next.BnetRecordId++;
+        await importer.ImportArcadeReplays([next]);
+        Assert.AreEqual(2, await Count());
+        Assert.AreEqual(0, await Count("missing"));
+        Assert.AreEqual(2, await Count("Player1"));
+        Assert.AreEqual(2, await Count());
+        reads.Verify(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()), Times.Exactly(5));
+    }
 
     [TestMethod]
     public void MySqlHashMigrationOnlyCreatesOneEmptyTable()

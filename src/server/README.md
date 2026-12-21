@@ -148,6 +148,41 @@ requires restoring the old schema. Pause writers and preserve a backup of
 the summaries first. Downgrading to `20261212060500_ReplayRandomSeed`
 renames the table back and discards the four new fields.
 
+## 2026 Year in Review
+
+The dashboard links to `/year-in-review/2026`. Each player profile links to a
+live summary for its selected rating type. Both views use the game's UTC date
+and require a regular rating for an uploaded 3v3 replay without leavers.
+
+The global banner counts replays, distinct players, total replay time (each
+match counted once) and average duration. The personal banner shows games,
+win rate, time played and the highest post-match rating recorded in those
+games. Missing individual ratings do not exclude games from the other totals.
+
+Personal summaries rank teammates by games together, and opponents separately
+by losses and wins from the profile player's perspective. Each category uses
+the lowest player ID to break ties. One opponent can lead both categories.
+Portraits show each player's most-used commander in that role. Selecting a
+player opens their profile in the same rating category.
+
+Win and loss streaks count consecutive qualifying games per player and rating
+type in 2026. Other games are ignored. Games are ordered by UTC game time,
+then replay ID. Ties go to the first player to reach that length, with the
+lowest player ID breaking ties in the same game. Each card shows the lineup
+and opens the replay from the last game of the streak.
+
+In production, `TimedHostedService` publishes the global results after the
+nightly ratings update. Until the first successful refresh the page shows a
+pending message. Subsequent refresh failures leave the previous result available.
+
+- Keep the API's snapshot directory writable and persistent. It defaults to
+  `year-review` under `UploadStorage:ReplayBaseDir`. Set `YearReview:Directory`
+  to override it. The API replaces `2026.json` atomically.
+- Set `YearReview:Weekly` to `true` to refresh every seven days instead of daily.
+  The first successful run after January 2027 finalizes the global results
+  regardless of cadence. It includes imports through January 31 UTC.
+  Later uploads can still appear in live player summaries.
+
 ## Contributing
 
 Contributions are welcome! Please feel free to open an issue or submit a pull request.
