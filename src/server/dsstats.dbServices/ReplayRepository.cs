@@ -550,7 +550,6 @@ public partial class ReplayRepository(
                    WinnerTeam = r.WinnerTeam,
                    Players = r.Players.Select(s => new ReplayPlayerList()
                    {
-                       Name = s.Name,
                        Race = s.Race,
                        Team = s.TeamId,
                    }).ToList(),
@@ -574,7 +573,6 @@ public partial class ReplayRepository(
                    WinnerTeam = r.WinnerTeam,
                    Players = r.Players.Select(s => new ReplayPlayerList()
                    {
-                       Name = s.Name,
                        Race = s.Race,
                        Team = s.TeamId,
                    }).ToList(),
@@ -601,7 +599,6 @@ public partial class ReplayRepository(
                    WinnerTeam = r.WinnerTeam,
                    Players = r.Players.Select(s => new ReplayPlayerList()
                    {
-                       Name = s.Name,
                        Race = s.Race,
                        Team = s.TeamId,
                    }).ToList(),
@@ -634,7 +631,6 @@ public partial class ReplayRepository(
                    WinnerTeam = r.WinnerTeam,
                    Players = r.Players.Select(s => new ReplayPlayerList()
                    {
-                       Name = s.Name,
                        Race = s.Race,
                        Team = s.TeamId,
                    }).ToList(),

@@ -104,6 +104,7 @@ public class DsstatsContext : DbContext
         modelBuilder.Entity<PlayerReplayCounts>().Property(x => x.PlayerId).ValueGeneratedNever();
         modelBuilder.Entity<ReplayPlayer>().HasIndex(x => x.PlayerId);
         modelBuilder.Entity<ReplayPlayer>().HasIndex(x => new { x.PlayerId, x.ReplayId });
+        modelBuilder.Entity<ReplayPlayer>().HasIndex(x => new { x.Race, x.ReplayId });
         modelBuilder.Entity<ArcadeReplayPlayer>().HasIndex(x => x.PlayerId);
         modelBuilder.Entity<ArcadeReplayPlayer>().HasIndex(x => new { x.PlayerId, x.ArcadeReplayId });
         modelBuilder.Entity<ReplayArcadeMatch>().HasIndex(x => new { x.ReplayId, x.ArcadeReplayId });

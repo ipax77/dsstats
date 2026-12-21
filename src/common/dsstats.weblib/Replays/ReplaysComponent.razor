@@ -10,9 +10,11 @@
 
 <div>
 	<div style="max-width: 1060px;">
-		<ReplaysRequestComponent Request="ReplaysRequest" ReplaysCount="replaysCount" IsLoading="isLoading" OnRequestChanged="Reload" />
+		<ReplaysRequestComponent Request="ReplaysRequest" ReplaysCount="replaysCount" IsLoading="isLoading"
+								 OnRequestChanged="Reload" OnPageChanged="ReloadPage" />
 	</div>
-	<div class="table-responsive" style="max-height: 76vh; max-width: 1160px; overflow-x: auto; overflow-y: auto;">
+	@* Reserve the viewport before Virtualize measures it so the first request fills the table. *@
+	<div class="table-responsive" style="min-height: min(76vh, @(PageRowCount * RowHeight)px); max-height: 76vh; max-width: 1160px; overflow: auto;">
 		<table class="tptable">
 			<colgroup>
 				<col width="11%" />
@@ -71,9 +73,9 @@
 			@if (replaysCount > 0)
 			{
 				<tbody>
-					<Virtualize @ref="virtualizeComponent" Context="replay" ItemsProvider="LoadReplays" ItemSize="47" SpacerElement="tr">
+					<Virtualize @ref="virtualizeComponent" Context="replay" ItemsProvider="LoadReplays" ItemSize="@RowHeight" SpacerElement="tr">
 						<ItemContent>
-							<tr @key="replay" class="pointer" style="height: 47px; @(lastReplaysHash == replay.ReplayHash ? "background-color: #343a40;" : "")"
+							<tr @key="replay" class="pointer" style="height: @(RowHeight)px; @(lastReplaysHash == replay.ReplayHash ? "background-color: #343a40;" : "")"
 								id="@replay.ReplayHash" @onclick="() => LoadReplay(replay.ReplayHash)">
 								<td>@replay.Gametime.ToString("yyyy-MM-dd")</td>
 								<td>@replay.GameMode</td>
@@ -110,12 +112,12 @@
 						</ItemContent>
 						<Placeholder>
 							<tr>
-								<td colspan="100" style="height: 47px;">Loading ...</td>
+								<td colspan="100" style="height: @(RowHeight)px;">Loading ...</td>
 							</tr>
 						</Placeholder>
 						<EmptyContent>
 							<tr>
-								<td colspan="100" style="height: 47px;">No replays found.</td>
+								<td colspan="100" style="height: @(RowHeight)px;">No replays found.</td>
 							</tr>
 						</EmptyContent>
 					</Virtualize>
@@ -147,7 +149,10 @@
     [Parameter]
     public Func<ReplayDetails, Task>? LoadRatings { get; set; }
 
+	const int RowHeight = 47;
 	int replaysCount;
+	int PageRowCount => Math.Min(ReplaysRequest.PageSize,
+		Math.Max(0, replaysCount - (ReplaysRequest.Page - 1) * ReplaysRequest.PageSize));
 
 	Virtualize<ReplayListDto>? virtualizeComponent;
 	ReplayDetails? ReplayDetails = null;
@@ -175,23 +180,31 @@
 
 	private async Task SetCount()
 	{
-		SetReplayUserRatingRequestOptions();
 		replaysCount = await ReplayRepository.GetReplaysCount(ReplaysRequest);
 		isLoading = false;
 		await InvokeAsync(StateHasChanged);
 	}
 
-	private async Task Reload()
+	private Task Reload() => ReloadAsync(refreshCount: true);
+	private Task ReloadPage() => ReloadAsync(refreshCount: false);
+
+	private async Task ReloadAsync(bool refreshCount)
 	{
 		isLoading = true;
 		await InvokeAsync(StateHasChanged);
 		try
 		{
-			SetReplayUserRatingRequestOptions();
-			replaysCount = await ReplayRepository.GetReplaysCount(ReplaysRequest);
+			if (refreshCount)
+			{
+				replaysCount = await ReplayRepository.GetReplaysCount(ReplaysRequest);
+			}
 			var totalPages = Math.Max(1, (int)Math.Ceiling((double)replaysCount / ReplaysRequest.PageSize));
 			ReplaysRequest.Page = Math.Clamp(ReplaysRequest.Page, 1, totalPages);
-			if (virtualizeComponent != null && replaysCount > 0)
+			if (replaysCount == 0)
+			{
+				virtualizeComponent = null;
+			}
+			else if (virtualizeComponent != null)
 			{
 				await virtualizeComponent.RefreshDataAsync();
 			}
@@ -206,8 +219,7 @@
 
 	private async ValueTask<ItemsProviderResult<ReplayListDto>> LoadReplays(ItemsProviderRequest request)
 	{
-		var pageCount = Math.Min(ReplaysRequest.PageSize,
-			Math.Max(0, replaysCount - (ReplaysRequest.Page - 1) * ReplaysRequest.PageSize));
+		var pageCount = PageRowCount;
 		var numReplays = Math.Min(request.Count, Math.Max(0, pageCount - request.StartIndex));
 		if (numReplays == 0)
 		{
@@ -216,7 +228,6 @@
 		}
 		ReplaysRequest.Skip = request.StartIndex;
 		ReplaysRequest.Take = numReplays;
-		SetReplayUserRatingRequestOptions();
 		var replays = await ReplayRepository.GetReplays(ReplaysRequest, request.CancellationToken);
 		latestResponse = replays;
 		return new ItemsProviderResult<ReplayListDto>(replays, pageCount);
@@ -249,7 +260,7 @@
 			});
 		}
 		ReplaysRequest.Page = 1;
-		await Reload();
+		await ReloadPage();
 	}
 
 	private async Task LoadReplay(string replayHash)
@@ -265,11 +276,6 @@
 			ReplaysRequest.ReplayHash = replayHash;
 			await OnRequestChanged.InvokeAsync(ReplaysRequest);
 		}
-	}
-
-	private void SetReplayUserRatingRequestOptions()
-	{
-		ReplaysRequest.IncludeReplayUserRatings = IsServerHost;
 	}
 
 	private async Task CloseReplay()

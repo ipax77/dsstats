@@ -1298,6 +1298,8 @@ namespace dsstats.migrations.postgresql.Migrations
 
                     b.HasIndex("PlayerId", "ReplayId");
 
+                    b.HasIndex("Race", "ReplayId");
+
                     b.ToTable("ReplayPlayers");
                 });
 

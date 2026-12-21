@@ -1253,6 +1253,8 @@ namespace dsstats.migrations.sqlite.Migrations
 
                     b.HasIndex("PlayerId", "ReplayId");
 
+                    b.HasIndex("Race", "ReplayId");
+
                     b.ToTable("ReplayPlayers");
                 });
 
