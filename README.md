@@ -39,7 +39,18 @@ We really like people helping us with the project. Nevertheless, take your time 
 
 ## ChangeLog
 
-<details open="open"><summary>v3.3.0</summary>
+<details open="open"><summary>v3.4.0</summary>
+
+>- **2026 Year in Review** is available from the dashboard. Explore global records for rated 3v3 games without leavers and open the replays behind the biggest comebacks and underdog wins.
+>- Select **2026 highlights** on a player’s profile to see their peak rating, most frequent teammate, and longest winning and losing streaks. Each streak links to its final game.
+>- **Brawl Commanders** replays now show match modifiers and each player’s Aura picks and bonuses. In MAUI and mydsstats, use **Backfill Brawl data** to recover missing details from your original replay files without uploading them.
+>- **Middle control** now shows how many times the middle changed hands. Expand the chart to see when each team held it.
+>- MAUI and the Windows service can now find SC2 profiles without shortcuts. In MAUI, use **Settings → SC2 Profiles → Select SC2 folder** to add a custom location.
+>- Browsing **Ratings**, **Replays**, and **SC2 Arcade Replays** takes fewer requests because changing pages no longer triggers a recount.
+
+</details>
+
+<details><summary>v3.3.0</summary>
 
 >- Added **TE → Upgrade Impact** on the website. Compare units to see when an upgrade changes the number of volleys needed for a kill and how much extra time a defender gains to fire back.
 >- **Builds** now ranks weapon, armor, and shield upgrades by their estimated impact. Select an opponent to see rankings for the whole matchup or for the average armies at a specific point in the game.
@@ -140,7 +151,7 @@ We really like people helping us with the project. Nevertheless, take your time 
 
 </details>
 
-<details open="open"><summary>v3.0.4</summary>
+<details><summary>v3.0.4</summary>
 
 >- Improve replay decoding speed (~-50%) and memory usage (~-90%)
 
