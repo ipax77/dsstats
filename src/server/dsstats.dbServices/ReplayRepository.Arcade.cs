@@ -77,42 +77,38 @@ public partial class ReplayRepository
         await using var context = await contextFactory.CreateDbContextAsync(token);
         try
         {
-            // First, get the base replays without ratings
-            var query = GetArcadeReplaysQueriable(request, context);
-            var ordered = GetOrderedArcadeReplays(query, request);
-            var list = await ordered
-                .Skip(((request.Page - 1) * request.PageSize) + request.Skip)
-                .Take(request.Take)
-                .AsSplitQuery()
-                .ToListAsync(token);
-
-            // If no results, return early
-            if (list.Count == 0)
-            {
+            long skip = ((long)request.Page - 1) * request.PageSize + request.Skip;
+            if (skip < 0 || skip > int.MaxValue || request.Take <= 0)
                 return [];
-            }
 
-            // Extract the replay IDs from the paginated results
-            var replayIds = list
-                .Select(s => int.Parse(s.ReplayHash))
-                .ToList();
+            // Page the indexed keys first so deep offsets don't load every skipped replay.
+            var pageIds = GetOrderedArcadeReplays(FilterArcadeReplays(context, request), request)
+                .Skip((int)skip)
+                .Take(request.Take)
+                .Select(r => r.ArcadeReplayId);
 
-            // Load ratings only for these specific replays
-            var ratings = await context.ArcadeReplayRatings
-                .Where(x => replayIds.Contains(x.ArcadeReplayId))
-                .ToDictionaryAsync(x => x.ArcadeReplayId, token);
+            // Only project team slots and the two rating values shown in the list.
+            // ArcadeReplayId is not unique in the ratings index, so take at most one rating per replay.
+            var query = from id in pageIds
+                        join replay in context.ArcadeReplays on id equals replay.ArcadeReplayId
+                        let ratingId = context.ArcadeReplayRatings
+                            .Where(r => r.ArcadeReplayId == replay.ArcadeReplayId)
+                            .Min(r => (int?)r.ArcadeReplayRatingId)
+                        join rating in context.ArcadeReplayRatings on ratingId equals rating.ArcadeReplayRatingId into ratings
+                        from rating in ratings.DefaultIfEmpty()
+                        select new ReplayList
+                        {
+                            ReplayHash = replay.ArcadeReplayId.ToString(),
+                            GameTime = replay.CreatedAt,
+                            GameMode = replay.GameMode,
+                            Duration = replay.Duration,
+                            WinnerTeam = replay.WinnerTeam,
+                            Players = replay.Players.Select(p => new ReplayPlayerList { Team = p.Team }).ToList(),
+                            Exp2Win = rating == null ? null : rating.ExpectedWinProbability / 100.0,
+                            AvgRating = rating == null ? null : rating.AvgRating,
+                        };
 
-            // Merge ratings into the results
-            foreach (var replay in list)
-            {
-                var replayId = int.Parse(replay.ReplayHash);
-                if (ratings.TryGetValue(replayId, out var rating))
-                {
-                    replay.Exp2Win = rating.ExpectedWinProbability / 100.0;
-                    replay.AvgRating = rating.AvgRating;
-                }
-            }
-
+            var list = await query.AsSingleQuery().ToListAsync(token);
             return list.Select(s => s.GetDto()).ToList();
         }
         catch (OperationCanceledException) { }
@@ -125,13 +121,13 @@ public partial class ReplayRepository
 
     public async Task<int> GetArcadeReplaysCount(ArcadeReplaysRequest request, CancellationToken token = default)
     {
-        await using var context = await contextFactory.CreateDbContextAsync(token);
         try
         {
-            // Count query - no need for ratings at all
-            var query = GetArcadeReplaysQueriableForCount(request, context);
-            var count = await query.CountAsync(token);
-            return count;
+            if (string.IsNullOrWhiteSpace(request.Name))
+                return await ArcadeReplayCountCache.GetAsync(memoryCache, contextFactory, token);
+
+            await using var context = await contextFactory.CreateDbContextAsync(token);
+            return await FilterArcadeReplays(context, request).CountAsync(token);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -141,42 +137,11 @@ public partial class ReplayRepository
         return 0;
     }
 
-    private static IQueryable<ReplayList> GetArcadeReplaysQueriable(ArcadeReplaysRequest request, DsstatsContext context)
+    private static IQueryable<ArcadeReplay> FilterArcadeReplays(DsstatsContext context, ArcadeReplaysRequest request)
     {
-        // Query without loading ratings - they'll be loaded separately after pagination
-        var query = from r in context.ArcadeReplays
-                    select new ReplayList()
-                    {
-                        ReplayHash = r.ArcadeReplayId.ToString(),
-                        GameTime = r.CreatedAt,
-                        GameMode = r.GameMode,
-                        Duration = r.Duration,
-                        WinnerTeam = r.WinnerTeam,
-                        Players = r.Players.Select(s => new ReplayPlayerList()
-                        {
-                            Name = s.Player!.Name,
-                            Team = s.Team,
-                        }).ToList(),
-                    };
+        var query = context.ArcadeReplays.AsNoTracking();
 
-        if (!string.IsNullOrEmpty(request.Name))
-        {
-            var names = request.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            foreach (var name in names)
-            {
-                query = query.Where(x => x.Players.Any(p => p.Name.Contains(name)));
-            }
-        }
-
-        return query;
-    }
-
-    private IQueryable<ArcadeReplay> GetArcadeReplaysQueriableForCount(ArcadeReplaysRequest request, DsstatsContext context)
-    {
-        // Simplified query for counting - no need for projections or ratings
-        var query = context.ArcadeReplays.AsQueryable();
-
-        if (!string.IsNullOrEmpty(request.Name))
+        if (!string.IsNullOrWhiteSpace(request.Name))
         {
             var names = request.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             foreach (var name in names)
@@ -188,22 +153,26 @@ public partial class ReplayRepository
         return query;
     }
 
-    private static IOrderedQueryable<ReplayList> GetOrderedArcadeReplays(IQueryable<ReplayList> query, ArcadeReplaysRequest request)
+    private static IOrderedQueryable<ArcadeReplay> GetOrderedArcadeReplays(IQueryable<ArcadeReplay> query, ArcadeReplaysRequest request)
     {
+        // The CreatedAt ASC, ArcadeReplayId DESC index also serves the reverse order.
+        if (request.TableOrders is [{ Column: nameof(ReplayList.GameTime), Ascending: true }])
+            return query.OrderBy(x => x.CreatedAt).ThenByDescending(x => x.ArcadeReplayId);
+
         if (request.TableOrders is null || request.TableOrders.Count == 0)
         {
-            return query.OrderByDescending(x => x.GameTime);
+            return query.OrderByDescending(x => x.CreatedAt).ThenBy(x => x.ArcadeReplayId);
         }
 
-        IOrderedQueryable<ReplayList>? orderedQuery = null;
+        IOrderedQueryable<ArcadeReplay>? orderedQuery = null;
         foreach (var order in request.TableOrders)
         {
             switch (order.Column)
             {
                 case nameof(ReplayList.GameTime):
                     orderedQuery = orderedQuery == null
-                        ? (order.Ascending ? query.OrderBy(x => x.GameTime) : query.OrderByDescending(x => x.GameTime))
-                        : (order.Ascending ? orderedQuery.ThenBy(x => x.GameTime) : orderedQuery.ThenByDescending(x => x.GameTime));
+                        ? (order.Ascending ? query.OrderBy(x => x.CreatedAt) : query.OrderByDescending(x => x.CreatedAt))
+                        : (order.Ascending ? orderedQuery.ThenBy(x => x.CreatedAt) : orderedQuery.ThenByDescending(x => x.CreatedAt));
                     break;
                 case nameof(ReplayList.Duration):
                     orderedQuery = orderedQuery == null
@@ -217,6 +186,6 @@ public partial class ReplayRepository
                     break;
             }
         }
-        return orderedQuery ?? query.OrderByDescending(x => x.GameTime);
+        return (orderedQuery ?? query.OrderByDescending(x => x.CreatedAt)).ThenBy(x => x.ArcadeReplayId);
     }
 }

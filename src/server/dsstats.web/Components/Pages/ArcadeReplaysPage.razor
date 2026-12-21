@@ -48,7 +48,8 @@
 	{
 		var queryDic = newRequest.BuildQueryParams(ParamMap);
 
-		NavigationManager.NavigateTo(
-			NavigationManager.GetUriWithQueryParameters(queryDic));
+		var uri = NavigationManager.GetUriWithQueryParameters(queryDic);
+		if (!string.Equals(uri, NavigationManager.Uri, StringComparison.Ordinal))
+			NavigationManager.NavigateTo(uri);
 	}
 }
