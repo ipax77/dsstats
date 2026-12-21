@@ -163,7 +163,7 @@ public partial class DsstatsService
         List<int> replayIds,
         CancellationToken token)
     {
-        return await context.Replays
+        var replays = await context.Replays
             .Where(x => replayIds.Contains(x.ReplayId))
             .AsNoTracking()
             .OrderByDescending(o => o.Gametime)
@@ -180,6 +180,8 @@ public partial class DsstatsService
             .AsSplitQuery()
             .ToListAsync(token)
             .ConfigureAwait(false);
+        await context.LoadBrawlAsync(replays, token);
+        return replays;
     }
 
     private static MauiUploadBatch CreateUploadBatch(

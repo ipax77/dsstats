@@ -33,11 +33,57 @@ public sealed class ImportServiceDuplicatesTests
             options.UseSqlite("Filename=:memory:", o => o.MigrationsAssembly("dsstats.migrations.sqlite"));
         using var db = new DsstatsContext(options.Options);
         var sql = db.GetService<IMigrator>().GenerateScript("20261215091000_ArcadeReplaySummaries", "ReplayIdentity");
+        var brawl = db.GetService<IMigrator>().GenerateScript("UpgradeImpactMonthly", "BrawlDetails");
+        StringAssert.Contains(brawl, "ReplayBrawlModifiers");
+        StringAssert.Contains(brawl, "ReplayPlayerAuras");
+        Assert.IsFalse(brawl.Contains("DROP ") || brawl.Contains("ALTER TABLE") || brawl.Contains("UPDATE "));
         StringAssert.Contains(sql, "ReplayHashAliases");
         StringAssert.Contains(sql, "ReplayImportConflicts");
         StringAssert.Contains(sql, "IX_Replays_RegionId_RandomSeed_Gametime");
         Assert.IsFalse(sql.Contains("DROP ") || sql.Contains("ALTER TABLE") || sql.Contains("UPDATE "));
         StringAssert.Contains(ReplayDuplicateAudit.Project(db.ByReplayHash("test")).ToQueryString(), "ReplayHashAliases");
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task BrawlReimportsPreserveMultiplicityAndIdentity(bool server)
+    {
+        await using var fixture = await Fixture.Create(options: server ? new ReplayMatchingOptions() : null);
+        ReplayDto Game(int seconds)
+        {
+            var game = CreateReplay("Direct Strike", seconds, 100);
+            game.GameMode = GameMode.BrawlCommanders;
+            foreach (var player in game.Players) player.Race = Commander.Artanis;
+            return game;
+        }
+        var original = Game(800);
+        var hash = original.ComputeHash();
+        await fixture.Importer.InsertReplays([original]);
+        var incoming = Game(800);
+        incoming.BrawlModifiers = ["Aura", "Aura", "Aura", "NewModifier"];
+        incoming.Players[0].AuraPicks = [new("Force", 500), new("Force", 600)];
+        Assert.AreEqual(hash, incoming.ComputeHash());
+        await fixture.Importer.InsertReplays([incoming]);
+        await fixture.Importer.InsertReplays([incoming, original]);
+        incoming.Players[0].AuraPicks!.Add(new("NewAura", 700));
+        await fixture.Importer.InsertReplays([incoming]);
+        var conflict = Game(800);
+        conflict.BrawlModifiers = incoming.BrawlModifiers;
+        conflict.Players[0].AuraPicks = [new("Fire", 500), new("Fire", 600), new("Future", 700)];
+        await fixture.Importer.InsertReplays([conflict]);
+        await fixture.Importer.InsertReplays([Game(900)]);
+        await using var db = await fixture.Factory.CreateDbContextAsync();
+        Assert.AreEqual(1, await db.Replays.CountAsync());
+        Assert.AreEqual(4, await db.ReplayBrawlModifiers.CountAsync());
+        Assert.AreEqual(1, await db.ReplayPlayerAuras.CountAsync(x => x.UnknownName == "NewAura"));
+        Assert.AreEqual(2, await db.ReplayPlayerAuras.CountAsync(x => x.AuraId == BrawlAura.Force));
+        var repository = new ReplayRepository(fixture.Factory, Mock.Of<Microsoft.Extensions.Caching.Memory.IMemoryCache>(),
+            NullLogger<ReplayRepository>.Instance);
+        var saved = (await repository.GetReplayDetails(hash))!.Replay;
+        CollectionAssert.AreEqual(incoming.BrawlModifiers, saved.BrawlModifiers);
+        CollectionAssert.AreEqual(incoming.Players[0].AuraPicks, saved.Players[0].AuraPicks);
+        Assert.IsNull(saved.Players[1].AuraPicks);
     }
 
     [TestMethod]

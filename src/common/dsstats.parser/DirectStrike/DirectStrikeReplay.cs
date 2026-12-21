@@ -10,6 +10,7 @@ public sealed class DirectStrikeReplay
     public TimeSpan CannonTime { get; set; }
     public TimeSpan Duration { get; set; }
     public TimeSpan GameEndTime { get; set; }
+    public List<string>? BrawlModifiers { get; internal set; }
     public GameMode GameMode { get; set; }
     public DateTime GameTime { get; set; }
     public int FirstMiddleControlTeam { get; set; }

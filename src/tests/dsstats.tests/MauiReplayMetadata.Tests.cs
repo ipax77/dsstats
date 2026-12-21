@@ -113,6 +113,35 @@ public sealed class MauiReplayMetadataTests
     }
 
     [TestMethod]
+    public async Task BrawlBackfillKeepsUploadAndSeedState()
+    {
+        Assert.AreEqual(GameMode.BrawlCommanders, original.GameMode);
+        Assert.AreEqual(4, original.BrawlModifiers!.Count(m => m == "Aura"));
+        replay.BrawlModifiers = [];
+        foreach (var p in replay.Players) p.AuraPicks = [];
+        replay.RandomSeed = original.RandomSeed;
+        replay.RecordingDurationMs = original.RecordingDurationMs;
+        replay.Uploaded = true;
+        await db.SaveChangesAsync();
+        int id = replay.ReplayId;
+        CollectionAssert.AreEqual(new[] { id }, (await local.InventoryAsync(default, brawl: true)).Eligible);
+        Assert.AreEqual("enriched", await local.EnrichAsync(id, default, brawl: true));
+        Assert.IsEmpty((await local.InventoryAsync(default, brawl: true)).Eligible);
+        Assert.AreEqual("unchanged", await local.EnrichAsync(id, default, brawl: true));
+        Assert.AreEqual(0, await db.ReplayMetadataAudits.CountAsync());
+        var saved = await db.Replays.AsNoTracking().Include(r => r.Players).ThenInclude(p => p.Player).SingleAsync();
+        await db.LoadBrawlAsync([saved], default);
+        Assert.IsTrue(saved.Uploaded);
+        Assert.AreEqual(original.RandomSeed, saved.RandomSeed);
+        CollectionAssert.AreEqual(original.BrawlModifiers, saved.ModifierNames());
+        foreach (var p in saved.Players)
+        {
+            var expected = original.Players.Single(x => x.GamePos == p.GamePos);
+            CollectionAssert.AreEqual(expected.AuraPicks, p.OrderedPicks());
+        }
+    }
+
+    [TestMethod]
     public async Task BackfillPreservesIdentityAndOnlyAnAcceptedUploadEnablesSharing()
     {
         var before = await local.InventoryAsync(default);

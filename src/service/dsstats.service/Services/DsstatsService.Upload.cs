@@ -124,7 +124,7 @@ internal sealed partial class DsstatsService
         List<int> replayIds,
         CancellationToken ct)
     {
-        return await context.Replays
+        var replays = await context.Replays
             .Where(x => replayIds.Contains(x.ReplayId))
             .AsNoTracking()
             .OrderByDescending(o => o.Gametime)
@@ -140,6 +140,8 @@ internal sealed partial class DsstatsService
                         .ThenInclude(i => i.Unit)
             .AsSplitQuery()
             .ToListAsync(ct);
+        await context.LoadBrawlAsync(replays, ct);
+        return replays;
     }
 
     private ServiceUploadBatch CreateUploadBatch(

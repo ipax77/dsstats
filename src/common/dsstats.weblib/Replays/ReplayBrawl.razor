@@ -1,0 +1,115 @@
+@using dsstats.shared
+
+@if (Replay.BrawlModifiers is not { Count: > 0 } modifiers)
+{
+    <p class="unavailable">Brawl information unavailable</p>
+}
+else
+{
+    var slots = modifiers.Count(m => m == "Aura");
+    var hasPicks = slots > 0 || Replay.Players.Any(p => p.AuraPicks is { Count: > 0 });
+    <details class="brawl">
+        <summary>
+            <strong>Brawl modifiers</strong>
+            @foreach (var group in modifiers.GroupBy(m => m))
+            {
+                <span class="modifier">@ModifierName(group.Key)@(group.Count() > 1 ? $" ×{group.Count()}" : "")</span>
+            }
+        </summary>
+        @if (hasPicks)
+        {
+            <div class="teams">
+                @foreach (var team in Replay.Players.OrderBy(p => p.TeamId).ThenBy(p => p.GamePos).GroupBy(p => p.TeamId))
+                {
+                    <section>
+                        <h3>Team @team.Key</h3>
+                        @foreach (var player in team)
+                        {
+                            var picks = player.AuraPicks;
+                            <div class="line @(player == selected ? "chosen" : "")">
+                                <button class="player" type="button" aria-pressed="@(player == selected ? "true" : "false")"
+                                        @onclick="() => Select(player)">
+                                    <strong>@player.Name</strong><small>@player.Race</small>
+                                </button>
+                                <div class="picks">
+                                    @foreach (var pick in picks ?? [])
+                                    {
+                                        var label = PickLabel(pick);
+                                        <button type="button" class="pick" data-aura="@pick.Name" title="@label"
+                                                aria-label="@($"{player.Name} · {label}")"
+                                                @onclick="() => Select(player, pick)">@pick.Name</button>
+                                    }
+                                    @for (int i = picks?.Count ?? 0; i < slots; i++)
+                                    {
+                                        <span class="empty" role="img" aria-label="No Aura pick recorded">—</span>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </section>
+                }
+            </div>
+            @if (selected != null)
+            {
+                <div class="bonuses" role="status">
+                    <strong>@selected.Name · Final bonuses</strong>
+                    <span>@(selected.AuraPicks is { Count: > 0 } known ? Describe(AuraEffects.Total(known)) : "No picks recorded")</span>
+                    @if (selected.AuraPicks?.Any(p => AuraEffects.For(p.Name) == default) == true)
+                    {
+                        <small>Unknown effects are excluded.</small>
+                    }
+                    @if (selectedPick != null)
+                    {
+                        <small>@PickLabel(selectedPick)</small>
+                    }
+                </div>
+            }
+        }
+        else
+        {
+            <p class="note">This match had no Aura selections.</p>
+        }
+    </details>
+}
+
+@code {
+    [Parameter, EditorRequired] public ReplayDto Replay { get; set; } = null!;
+    private ReplayPlayerDto? selected;
+    private AuraPick? selectedPick;
+
+    protected override void OnInitialized() =>
+        selected = Replay.Players.FirstOrDefault(p => p.IsUploader) ?? Replay.Players.MinBy(p => p.GamePos);
+
+    private void Select(ReplayPlayerDto player, AuraPick? pick = null)
+    {
+        selected = player;
+        selectedPick = pick;
+    }
+
+    private static string PickLabel(AuraPick pick) =>
+        $"{pick.Name} · {ReplayHelper.FormatDuration((int)(pick.GameLoop / 22.4))} · {Describe(AuraEffects.For(pick.Name))}";
+
+    private static string ModifierName(string name) => name switch
+    {
+        "Superscan" => "Extra · Superscan",
+        "HeavensDevils" => "Heaven’s Devils",
+        "HillsCantina" => "Hill’s Cantina",
+        "TychusHomebrew" => "Tychus’ Homebrew",
+        _ => System.Text.RegularExpressions.Regex.Replace(name, "(?<=[a-z])([A-Z])", " $1")
+    };
+
+    private static string Describe(AuraBonus b)
+    {
+        List<string> parts = [];
+        if (b.Range > 0) parts.Add($"+{b.Range} ranged weapon range");
+        if (b.MoveSpeed > 0) parts.Add($"+{b.MoveSpeed} movement speed");
+        if (b.Life > 0) parts.Add($"+{b.Life} life");
+        if (b.Armor > 0) parts.Add($"+{b.Armor} armor (life and shields)");
+        if (b.Damage > 0) parts.Add($"+{b.Damage} damage");
+        if (b.LifeRegen > 0) parts.Add($"+{b.LifeRegen} life/s");
+        if (b.EnergyRegen > 0) parts.Add($"+{b.EnergyRegen}% energy regeneration");
+        if (b.AttackSpeed > 0) parts.Add($"+{b.AttackSpeed}% attack speed");
+        if (b.CooldownSpeed > 0) parts.Add($"+{b.CooldownSpeed}% cooldown and charge recovery speed");
+        return parts.Count == 0 ? "Effect unavailable" : string.Join(" · ", parts);
+    }
+}

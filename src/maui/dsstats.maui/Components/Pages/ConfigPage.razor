@@ -141,7 +141,9 @@
                 </fieldset>
             </fieldset>
         </EditForm>
-        <MetadataBackfill @key="mauiConfig" Disabled="@(hasChanges || isSaving)" UploadEnabled="mauiConfig.UploadCredential"
-                          BusyChanged="value => maintenanceBusy = value" />
+        <MetadataBackfill @key="mauiConfig" Disabled="@(hasChanges || isSaving || brawlBusy)" UploadEnabled="mauiConfig.UploadCredential"
+                          BusyChanged="value => metadataBusy = value" />
+        <MetadataBackfill @key="(mauiConfig, true)" Brawl="true" Disabled="@(hasChanges || isSaving || metadataBusy)"
+                          BusyChanged="value => brawlBusy = value" />
     }
 </div>

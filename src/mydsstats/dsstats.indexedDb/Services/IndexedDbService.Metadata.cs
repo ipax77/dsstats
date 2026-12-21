@@ -20,8 +20,8 @@ public sealed class MetadataProgress
 
 public partial class IndexedDbService
 {
-    public async Task<MetadataInventory> MetadataInventoryAsync(List<string> ignored) =>
-        await (await _moduleTask).InvokeAsync<MetadataInventory>("metadataInventory", ignored);
+    public async Task<MetadataInventory> MetadataInventoryAsync(List<string> ignored, bool brawl = false) =>
+        await (await _moduleTask).InvokeAsync<MetadataInventory>("metadataInventory", ignored, brawl);
 
     public async Task SelectMetadataFolder(string root) =>
         await (await _moduleTask).InvokeVoidAsync("selectMetadataFolder", root);
@@ -34,8 +34,15 @@ public partial class IndexedDbService
             new { dto.Gametime, dto.RandomSeed, dto.RecordingDurationMs, dto.GameStartTime, dto.GameStartTimeSource },
             MatchHashV1.Compute(dto));
 
-    public async Task Checkpoint(MetadataProgress? progress) =>
-        await (await _moduleTask).InvokeVoidAsync("metadataCheckpoint", (object?)progress);
+    public async Task<bool> SaveBrawl(string hash, ReplayDto dto) =>
+        await (await _moduleTask).InvokeAsync<bool>("saveBrawl", hash, new
+        {
+            dto.Gametime, dto.Title, dto.BaseBuild, dto.RandomSeed, dto.RecordingDurationMs, dto.BrawlModifiers,
+            Players = dto.Players.Select(p => new { p.Player.ToonId, p.AuraPicks }).ToArray()
+        });
+
+    public async Task Checkpoint(MetadataProgress? progress, bool brawl = false) =>
+        await (await _moduleTask).InvokeVoidAsync("metadataCheckpoint", progress, brawl);
 
     public async Task<List<ReplayMetadataUpdate>> PendingMetadata(string[] hashes) =>
         await (await _moduleTask).InvokeAsync<List<ReplayMetadataUpdate>>("metadataBatch", (object)hashes);

@@ -137,6 +137,7 @@ export interface ReplayMeta {
 }
 
 export interface ReplayDto {
+    brawlModifiers?: string[];
     fileName: string;
     compatHash: string;
     title: string;
@@ -169,6 +170,7 @@ export interface SpawnPlaybackInfoDto {
 }
 
 export interface ReplayPlayerDto {
+    auraPicks?: { name: string; gameLoop: number }[];
     compatHash?: string;
     name: string;
     clan?: string;

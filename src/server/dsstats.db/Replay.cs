@@ -39,6 +39,7 @@ public class Replay
     [Precision(0)]
     public DateTime Imported { get; set; }
     public bool Uploaded { get; set; }
+    public ICollection<ReplayBrawlModifier>? BrawlModifiers { get; set; }
     public ICollection<ReplayPlayer> Players { get; set; } = [];
     public ICollection<ReplayRating> Ratings { get; set; } = [];
     public ReplaySpawnPlayback? SpawnPlayback { get; set; }

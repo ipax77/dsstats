@@ -1,0 +1,41 @@
+.brawl, .unavailable {
+    background: #101923;
+    color: #edf2f9;
+    border: 1px solid #394858;
+    border-radius: 6px;
+    font-size: .9rem;
+    min-width: 0;
+    container-type: inline-size;
+}
+.brawl summary, .unavailable { padding: .65rem 1rem; }
+.brawl summary { cursor: pointer; color: #e8ba6b; }
+.brawl summary strong { margin-inline: .35rem .7rem; }
+.modifier { display: inline-block; margin: .15rem .4rem .15rem 0; color: #edf2f9; background: #263648; padding: .12rem .5rem; border-radius: 4px; }
+.teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; padding: .25rem 1rem 1rem; }
+h3 { font-size: .8rem; color: #a9b8cc; margin: .35rem 0; }
+.line { display: flex; align-items: center; gap: .6rem; padding: .4rem .5rem; border-left: 3px solid transparent; }
+.chosen { border-color: #e8ba6b; background: #1b2b3c; }
+button { border: 0; color: inherit; background: none; }
+button:focus-visible, summary:focus-visible { outline: 2px solid #ffdc97; outline-offset: 2px; }
+.player { text-align: left; padding: 0; flex: 0 0 24%; min-width: 0; color: #a9d1ff; overflow-wrap: anywhere; }
+.player small { display: block; color: #bdc9da; }
+.picks { display: flex; gap: .3rem; flex-wrap: wrap; }
+.pick, .empty { background: #253649; font-size: .83rem; border-radius: 4px; padding: .32rem .45rem; overflow-wrap: anywhere; }
+.pick:hover, .player:hover { text-decoration: underline; }
+.pick[data-aura=Fire], .pick[data-aura=Blood] { color: #ffb79b; }
+.pick[data-aura=Ice], .pick[data-aura=Water], .pick[data-aura=Air] { color: #92e8ff; }
+.pick[data-aura=Life], .pick[data-aura=Earth] { color: #b6ea99; }
+.pick[data-aura=Shadow], .pick[data-aura=Storm] { color: #dabaff; }
+.pick[data-aura=Time], .pick[data-aura=Force] { color: #ffdc97; }
+.empty, .note, .bonuses small { color: #bdc9da; }
+.bonuses, .note { border-top: 1px solid #394858; padding: .8rem 1rem; margin: 0; overflow-wrap: anywhere; }
+.bonuses strong { color: #e8ba6b; margin-right: .8rem; }
+.bonuses small { display: block; margin-top: .35rem; }
+@container (max-width: 68rem) { .teams { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 34rem) {
+    .line { display: block; }
+    .player { display: block; width: 100%; padding-bottom: .35rem; }
+    .player small { display: inline; margin-left: .5rem; }
+    .pick { min-height: 2.4rem; }
+    .bonuses strong { display: block; }
+}

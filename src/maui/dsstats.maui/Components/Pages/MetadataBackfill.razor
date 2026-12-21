@@ -8,18 +8,26 @@
 @implements IDisposable
 
 <section class="border-top p-3 p-md-4">
-    <h2 class="h5">Backfill replay metadata</h2>
-    <p class="form-text">Recover missing random seeds and recording lengths from your original replay files.
-        Your games, ratings and upload history stay intact. Backfill never uploads replay files.</p>
-    @if (Disabled)
+    <h2 class="h5">@(Brawl ? "Backfill Brawl data" : "Backfill replay metadata")</h2>
+    @if (Brawl)
     {
-        <p class="form-text">Save your settings before running maintenance.</p>
+        <p class="form-text">Recover missing Brawl Commanders modifiers and Aura picks from original replays on this device. No data will be uploaded.</p>
+    }
+    else
+    {
+        <p class="form-text">Recover missing random seeds and recording lengths from your original replay files.
+            Your games, ratings and upload history stay intact. Backfill never uploads replay files.</p>
+    }
+    @if (Disabled && !Brawl)
+    {
+        <p class="form-text">Save any changes and finish other maintenance first.</p>
     }
     <button class="btn btn-outline-light" type="button" disabled="@(Disabled || busy)" @onclick="Check">Check eligibility</button>
     @if (inventory != null)
     {
-        <p class="mt-2 mb-2">@inventory.Eligible.Length eligible, @inventory.Uploaded already uploaded to @(destination).
-            @inventory.Pending.Length waiting to sync.</p>
+        <p class="mt-2 mb-2">@inventory.Eligible.Length eligible.
+            @if (!Brawl) { <span>@inventory.Uploaded already uploaded to @destination. @inventory.Pending.Length waiting to sync.</span> }
+        </p>
         @if (inventory.Eligible.Length > 0)
         {
             <details class="mb-3">
@@ -30,13 +38,16 @@
                 <span class="small user-select-all">@fallbackFolder</span>
             </details>
         }
-        <label class="form-check">
-            <input class="form-check-input" type="checkbox" @bind="send" disabled="@(!UploadEnabled || busy || Disabled)" />
-            Send metadata for previously uploaded replays to @destination
-        </label>
-        @if (!UploadEnabled)
+        @if (!Brawl)
         {
-            <p class="form-text">Uploads are disabled. Changes stay on this device.</p>
+            <label class="form-check">
+                <input class="form-check-input" type="checkbox" @bind="send" disabled="@(!UploadEnabled || busy || Disabled)" />
+                Send metadata for previously uploaded replays to @destination
+            </label>
+            @if (!UploadEnabled)
+            {
+                <p class="form-text">Uploads are disabled. Changes stay on this device.</p>
+            }
         }
         <div class="d-flex flex-wrap gap-2 my-3">
             @if (run != null)
@@ -62,24 +73,25 @@
         <strong>@message</strong>
         @if (inventory != null)
         {
-            <div class="small">Scanned @progress.Scanned, enriched locally @progress.Enriched, synced @progress.Synced,
+            <div class="small">Scanned @progress.Scanned, enriched locally @progress.Enriched, @if (!Brawl) { <span>synced @progress.Synced,</span> }
                 unchanged @progress.Unchanged, skipped @progress.Skipped, conflicts @progress.Conflicts, failed @progress.Failed.</div>
         }
     </div>
 </section>
 
 @code {
+    [Parameter] public bool Brawl { get; set; }
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public bool UploadEnabled { get; set; }
     [Parameter] public EventCallback<bool> BusyChanged { get; set; }
     private static readonly string destination = new Uri(MauiProgram.ApiOrigin).Authority;
-    private string checkpoint => $"ReplayMetadata.{destination}.{Database.FileName}";
+    private string checkpoint => $"{(Brawl ? "Brawl" : "ReplayMetadata")}.{destination}.{Database.FileName}";
     private MetadataInventory? inventory;
     private MetadataProgress progress = new();
     private CancellationTokenSource? run;
     private bool busy, paused, cancelled, disposed, send;
     private string? message, fallbackFolder;
-    private bool CanSend => send && UploadEnabled && !Disabled;
+    private bool CanSend => !Brawl && send && UploadEnabled && !Disabled;
 
     private async Task PickFolder()
     {
@@ -97,7 +109,7 @@
         busy = true;
         try
         {
-            inventory = await Task.Run(() => Metadata.InventoryAsync(default));
+            inventory = await Task.Run(() => Metadata.InventoryAsync(default, Brawl));
             var saved = Preferences.Default.Get(checkpoint, "");
             paused = saved.Length > 0;
             progress = paused ? JsonSerializer.Deserialize<MetadataProgress>(saved) ?? new() : new();
@@ -131,7 +143,7 @@
             SaveProgress();
             if (!progress.SyncOnly)
             {
-                message = "Reading metadata…";
+                message = Brawl ? "Reading Brawl data…" : "Reading metadata…";
                 foreach (var id in inventory.Eligible)
                 {
                     if (id <= progress.LastId) continue;
@@ -186,7 +198,7 @@
             else Preferences.Default.Remove(checkpoint);
             if (!disposed)
             {
-                try { inventory = await Task.Run(() => Metadata.InventoryAsync(default)); }
+                try { inventory = await Task.Run(() => Metadata.InventoryAsync(default, Brawl)); }
                 catch (Exception) { message = "Could not refresh eligibility."; }
                 busy = false;
                 await BusyChanged.InvokeAsync(false);
@@ -199,7 +211,7 @@
         await Decoder.DbSemaphore.WaitAsync(token);
         try
         {
-            switch (await Task.Run(() => Metadata.EnrichAsync(id, token, fallbackFolder, progress.RunId), token))
+            switch (await Task.Run(() => Metadata.EnrichAsync(id, token, fallbackFolder, progress.RunId, Brawl), token))
             {
                 case "enriched": progress.Enriched++; break;
                 case "conflict": progress.Conflicts++; break;

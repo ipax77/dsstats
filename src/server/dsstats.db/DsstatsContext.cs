@@ -38,6 +38,8 @@ public class DsstatsContext : DbContext
     public DbSet<Spawn> Spawns { get; set; }
     public DbSet<SpawnUnit> SpawnUnits { get; set; }
     public DbSet<Unit> Units { get; set; }
+    public DbSet<ReplayBrawlModifier> ReplayBrawlModifiers => Set<ReplayBrawlModifier>();
+    public DbSet<ReplayPlayerAura> ReplayPlayerAuras => Set<ReplayPlayerAura>();
     public DbSet<PlayerUpgrade> PlayerUpgrades { get; set; }
     public DbSet<Upgrade> Upgrades { get; set; }
     public DbSet<PlayerRating> PlayerRatings { get; set; }
@@ -297,8 +299,19 @@ public class DsstatsContext : DbContext
             entity.Property(i => i.UpdatedAtUtc).HasPrecision(6);
         });
 
-        modelBuilder.Entity<ReplayPlayer>(entity =>
+        modelBuilder.Entity<ReplayBrawlModifier>(entity =>
         {
+            entity.HasKey(x => new { x.ReplayId, x.Ordinal });
+            entity.HasIndex(x => new { x.ModifierId, x.ReplayId });
+            entity.HasOne<Replay>().WithMany(x => x.BrawlModifiers)
+                .HasForeignKey(x => x.ReplayId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ReplayPlayerAura>(entity =>
+        {
+            entity.HasKey(x => new { x.ReplayPlayerId, x.Ordinal });
+            entity.HasIndex(x => new { x.AuraId, x.ReplayPlayerId });
+            entity.HasOne<ReplayPlayer>().WithMany(x => x.AuraPicks)
+                .HasForeignKey(x => x.ReplayPlayerId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Unit>(entity =>

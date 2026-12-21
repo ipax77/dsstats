@@ -31,6 +31,7 @@ public class ReplayPlayer
     public Replay? Replay { get; set; }
     public int PlayerId { get; set; }
     public Player? Player { get; set; }
+    public ICollection<ReplayPlayerAura>? AuraPicks { get; set; }
     public ICollection<Spawn> Spawns { get; set; } = [];
     public ICollection<PlayerUpgrade> Upgrades { get; set; } = [];
     public ICollection<ReplayPlayerRating> Ratings { get; set; } = [];

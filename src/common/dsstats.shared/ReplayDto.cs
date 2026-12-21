@@ -11,6 +11,8 @@ public class ReplayDto
     public string Title { get; set; } = string.Empty;
     public string Version { get; set; } = string.Empty;
     public GameMode GameMode { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? BrawlModifiers { get; set; }
     public int RegionId { get; set; }
     public DateTime Gametime { get; set; }
     public int BaseBuild { get; set; }
@@ -45,6 +47,8 @@ public sealed class SpawnPlaybackInfoDto
 
 public class ReplayPlayerDto
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<AuraPick>? AuraPicks { get; set; }
     public string? CompatHash { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? Clan { get; set; }

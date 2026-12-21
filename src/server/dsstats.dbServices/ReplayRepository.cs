@@ -72,6 +72,13 @@ public partial class ReplayRepository(
             .OrderBy(p => p.GamePos)
             .ToListAsync(token);
 
+        if (replayEntity.GameMode == GameMode.BrawlCommanders)
+        {
+            replayEntity.Players = players;
+            await context.LoadBrawlAsync([replayEntity], token);
+            replay.Replay.BrawlModifiers = replayEntity.ModifierNames();
+        }
+
         var playerIds = players.Select(p => p.ReplayPlayerId).ToList();
         var spawns = await (
             from spawn in context.Spawns.AsNoTracking()
@@ -125,6 +132,7 @@ public partial class ReplayRepository(
             .Select(player => new ReplayPlayerDto
             {
                 CompatHash = player.CompatHash,
+                AuraPicks = player.OrderedPicks(),
                 Name = player.Name,
                 Clan = player.Clan,
                 Race = player.Race,

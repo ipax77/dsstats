@@ -73,11 +73,20 @@ public sealed class MauiReplayMetadata(IDbContextFactory<DsstatsContext> factory
         return await db.Replays.AnyAsync(r => r.ReplayHash == hash && r.Uploaded && !blocked.Contains(r.ReplayId), token);
     }
 
-    public async Task<MetadataInventory> InventoryAsync(CancellationToken token)
+    public async Task<MetadataInventory> InventoryAsync(CancellationToken token, bool brawl = false)
     {
         await using var db = await factory.CreateDbContextAsync(token);
         var config = await ConfigAsync(db, token);
         var ignored = Ignored(config);
+        if (brawl)
+        {
+            var candidates = await db.Replays.AsNoTracking()
+                .Where(r => r.GameMode == GameMode.BrawlCommanders && !r.BrawlModifiers!.Any())
+                .OrderBy(r => r.ReplayId).Select(r => new { r.ReplayId, r.FileName, r.Uploaded }).ToListAsync(token);
+            var files = candidates.Where(r => !string.IsNullOrWhiteSpace(r.FileName)
+                && !ignored.Contains(MauiConfigPersistence.NormalizeReplayPath(r.FileName))).ToArray();
+            return new(files.Select(r => r.ReplayId).ToArray(), files.Count(r => r.Uploaded), []);
+        }
         var pending = Unconfirmed(db).Where(a => a.Status == Pending).Select(a => a.ReplayId);
         var rows = await db.Replays.AsNoTracking().OrderBy(r => r.ReplayId)
             .Select(r => new
@@ -101,7 +110,7 @@ public sealed class MauiReplayMetadata(IDbContextFactory<DsstatsContext> factory
         (config?.IgnoreReplays ?? []).Select(MauiConfigPersistence.NormalizeReplayPath)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-    public async Task<string> EnrichAsync(int id, CancellationToken token, string? fallbackFolder = null, Guid? runId = null)
+    public async Task<string> EnrichAsync(int id, CancellationToken token, string? fallbackFolder = null, Guid? runId = null, bool brawl = false)
     {
         await using var db = await factory.CreateDbContextAsync(token);
         var stored = await db.Replays.AsNoTracking().Include(r => r.Players).ThenInclude(p => p.Player)
@@ -121,7 +130,8 @@ public sealed class MauiReplayMetadata(IDbContextFactory<DsstatsContext> factory
         var dto = stored.ToDto();
         await using var file = File.OpenRead(path);
         if (file.Length is 0 or > 5 * 1024 * 1024) return "skipped";
-        var outcome = await ReplayMetadataReader.EnrichAsync(file, dto, token);
+        var outcome = brawl ? await ReplayMetadataReader.EnrichBrawlAsync(file, dto, token)
+            : await ReplayMetadataReader.EnrichAsync(file, dto, token);
         if (outcome != "enriched") return outcome;
 
         // Keep file I/O outside the write transaction. Never replace a replay or its dependents.
@@ -130,6 +140,20 @@ public sealed class MauiReplayMetadata(IDbContextFactory<DsstatsContext> factory
         if (row == null || row.FileName != original || row.ReplayHash != stored.ReplayHash || row.Gametime != stored.Gametime
             || row.RandomSeed != stored.RandomSeed || row.RecordingDurationMs != stored.RecordingDurationMs)
             return "conflict";
+        if (brawl)
+        {
+            if (row.GameMode != GameMode.BrawlCommanders || row.Duration != stored.Duration) return "conflict";
+            if (await db.ReplayBrawlModifiers.AnyAsync(m => m.ReplayId == id, token)) return "unchanged";
+            var players = await db.ReplayPlayers.Where(p => p.ReplayId == id).ToListAsync(token);
+            if (players.Count != stored.Players.Count || players.Any(p => !stored.Players.Any(s =>
+                s.ReplayPlayerId == p.ReplayPlayerId && s.PlayerId == p.PlayerId))) return "conflict";
+            row.BrawlModifiers = BrawlData.Modifiers(dto);
+            foreach (var player in players)
+                player.AuraPicks = BrawlData.Picks(dto.Players.Single(p => p.Player.PlayerId == player.PlayerId), dto);
+            await db.SaveChangesAsync(token);
+            await tx.CommitAsync(token);
+            return "enriched";
+        }
         row.RandomSeed ??= dto.RandomSeed;
         if (row.RecordingDurationMs == null && dto.RecordingDurationMs != null)
         {
