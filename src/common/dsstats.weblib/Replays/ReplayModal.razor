@@ -9,8 +9,11 @@
             @if (ReplayDetails is not null)
             {
                 <ReplayComponent ShareActions="ShareActions" ReplayDetails="ReplayDetails" ModalPresentation="true" TitleId="@titleId"
+                                 InitialRatingType="InitialRatingType"
                                  IsScrollable="IsScrollable" IsCloseable="true" OnScrollRequest="OnScrollRequest" OnPlayerRequest="OnPlayerRequest"
-                                 OnPlayerProfileRequest="OnPlayerProfileRequest" OnClose="Close" />
+                                 OnPlayerProfileRequest="OnPlayerProfileRequest" OnClose="Close">
+                    <HeaderLabel><span aria-live="polite">@(HeaderLabel ?? "Replay")</span></HeaderLabel>
+                </ReplayComponent>
             }
         </div>
     </div>
@@ -27,6 +30,8 @@
     private bool disposed;
 
     [Parameter] public RenderFragment<ReplayDetails>? ShareActions { get; set; }
+    [Parameter] public string? HeaderLabel { get; set; }
+    [Parameter] public RatingType? InitialRatingType { get; set; }
     [Parameter] public bool IsScrollable { get; set; }
     [Parameter] public bool IsCloseable { get; set; }
     [Parameter] public EventCallback<PlayerStatsResponse> OnPlayerRequest { get; set; }

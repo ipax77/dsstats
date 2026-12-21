@@ -37,6 +37,7 @@ public partial class ReplayComponent : ComponentBase, IAsyncDisposable
     [Parameter] public RenderFragment HeaderLabel { get; set; } = builder => builder.AddContent(0, "Replay");
 
     [Parameter] public string? TitleId { get; set; }
+    [Parameter] public RatingType? InitialRatingType { get; set; }
 
     [Parameter]
     public bool IsScrollable { get; set; }
@@ -164,6 +165,8 @@ public partial class ReplayComponent : ComponentBase, IAsyncDisposable
         currentReplayHash = replayDetails.ReplayHash;
         currentReplay = replayDetails.Replay;
         _replayHelper = new ReplayHelper(ReplayDetails, SpawnPlaybackSidecarCache);
+        if (InitialRatingType is { } type && replayDetails.ReplayRatings.Any(r => r.RatingType == type))
+            _replayHelper.RatingType = type;
         team1Players = ReplayDetails.Replay.Players
             .Where(player => player.TeamId == 1)
             .OrderBy(player => player.GamePos)

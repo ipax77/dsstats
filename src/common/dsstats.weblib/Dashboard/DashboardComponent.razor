@@ -1,13 +1,18 @@
 ﻿@using dsstats.shared
 
+@inject Microsoft.Extensions.Options.IOptions<dsstats.shared.HostOptions> Host
+
 <div class="container-fluid mb-5">
-	<div class="d-flex bgchart p-2 rounded">
+	<div class="d-flex flex-wrap align-items-center gap-2 bgchart p-2 rounded">
 		<div>
 			<img src="favicon.png" />
 		</div>
-		<div class="align-self-center ms-2">
-			<h3 class="text-warning">Direct Strike Fan Project</h3>
+		<div>
+			<h3 class="text-warning mb-0">Direct Strike Fan Project</h3>
 		</div>
+		<a class="btn btn-warning fw-bold ms-auto" href="@YearReviewLinks.Summary(Host.Value)">
+			<i class="bi bi-trophy-fill me-1" aria-hidden="true"></i> 2026 Year in Review →
+		</a>
 	</div>
 	<div class="row mt-2">
 		<div class="col-auto me-1 bgchart p-3 rounded border">

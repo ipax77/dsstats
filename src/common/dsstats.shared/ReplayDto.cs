@@ -164,15 +164,16 @@ public static class ReplayDtoExtensions
     }
 
     public static (int, int) GetMiddleIncome(this ReplayDto replay, int targetGameloop)
+        => GetMiddleControlSeconds(replay.MiddleChanges, targetGameloop);
+
+    public static (int, int) GetMiddleControlSeconds(IReadOnlyList<int>? changes, int targetGameloop)
     {
         int team1 = 0;
         int team2 = 0;
 
         // No middle crossings → nobody ever gets middle
-        if (replay.MiddleChanges == null || replay.MiddleChanges.Count < 2)
+        if (changes == null || changes.Count < 2)
             return (team1, team2);
-
-        var changes = replay.MiddleChanges;
 
         int currentTeam = changes[0];
         int currentStart = changes[1];
