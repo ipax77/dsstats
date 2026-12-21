@@ -55,6 +55,11 @@
     }
     else
     {
+        @if (review.Statistics is { } stats)
+        {
+            <YearReviewOverview Statistics="stats" Connections="review.Connections"
+                                OnShowProfile="toon => profileModal!.Show(new() { ToonId = toon, RatingType = selected })" />
+        }
         @foreach (var group in VisibleCards.GroupBy(card => card.Category is LongestWinStreak or LongestLossStreak))
         {
             <section aria-label="@($"{Label(selected)} {(group.Key ? "streaks" : "highlights")}")">
@@ -126,7 +131,7 @@
                 }
             </section>
         }
-        <p class="note">Ratings are the averages before the match. Middle control is the winning team’s share of the full match duration.
+        <p class="note">Replay ratings are pre-match averages. Middle control is the winning team’s share of the full match duration.
             Streaks count consecutive qualifying games in this tab. The teams shown played the last game of the streak.</p>
     }
 </div>

@@ -154,6 +154,17 @@ The dashboard links to `/year-in-review/2026`. Each player profile links to a
 live summary for its selected rating type. Both views use the game's UTC date
 and require a regular rating for an uploaded 3v3 replay without leavers.
 
+The global banner counts replays, distinct players, total replay time (each
+match counted once) and average duration. The personal banner shows games,
+win rate, time played and the highest post-match rating recorded in those
+games. Missing individual ratings do not exclude games from the other totals.
+
+Personal summaries rank teammates by games together, and opponents separately
+by losses and wins from the profile player's perspective. Each category uses
+the lowest player ID to break ties. One opponent can lead both categories.
+Portraits show each player's most-used commander in that role. Selecting a
+player opens their profile in the same rating category.
+
 Win and loss streaks count consecutive qualifying games per player and rating
 type in 2026. Other games are ignored. Games are ordered by UTC game time,
 then replay ID. Ties go to the first player to reach that length, with the

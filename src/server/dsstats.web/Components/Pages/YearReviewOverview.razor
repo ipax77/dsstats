@@ -1,0 +1,97 @@
+@using dsstats.shared
+
+<div class="overview">
+    <dl aria-label="Year statistics">
+        <div>
+            <dt><i class="bi bi-controller" aria-hidden="true"></i>@(Personal ? "Games played" : "Replays")</dt>
+            <dd>@Statistics.Games.ToString("N0")</dd>
+        </div>
+        @if (Statistics.Wins is int wins)
+        {
+            <div>
+                <dt><i class="bi bi-trophy" aria-hidden="true"></i>Win rate</dt>
+                <dd>@(Statistics.Games > 0 ? ((double)wins / Statistics.Games).ToString("P1") : "—")</dd>
+            </div>
+        }
+        else
+        {
+            <div>
+                <dt><i class="bi bi-people" aria-hidden="true"></i>Unique players</dt>
+                <dd>@Statistics.UniquePlayers?.ToString("N0")</dd>
+            </div>
+        }
+        <div>
+            <dt><i class="bi bi-clock" aria-hidden="true"></i>@(Personal ? "Time played" : "Total replay time")</dt>
+            <dd>@($"{Statistics.DurationSeconds / 3600:N0}h {Statistics.DurationSeconds / 60 % 60:00}m")</dd>
+        </div>
+        @if (Personal)
+        {
+            <div title="Highest rating after a qualifying game">
+                <dt><i class="bi bi-graph-up-arrow" aria-hidden="true"></i>Peak rating</dt>
+                <dd>@(Statistics.PeakRating?.ToString("N0") ?? "—")</dd>
+            </div>
+        }
+        else
+        {
+            <div>
+                <dt><i class="bi bi-stopwatch" aria-hidden="true"></i>Average duration</dt>
+                <dd>@AverageDuration</dd>
+            </div>
+        }
+    </dl>
+
+    @if (Connections is { } contacts)
+    {
+        <h2>Allies and rivals</h2>
+        <div class="contacts">
+            @Contact("Partner in crime", contacts.Partner, "No teammates", p =>
+                $"{Count(p.Wins + p.Losses, "game")} together · {Count(p.Wins, "win")}")
+            @Contact("Nemesis", contacts.Nemesis, "No losses", p =>
+                $"{Count(p.Losses, "loss")} in {Count(p.Wins + p.Losses, "game")}")
+            @Contact("Favorite victim", contacts.FavoriteVictim, "No wins", p =>
+                $"{Count(p.Wins, "win")} in {Count(p.Wins + p.Losses, "game")}")
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public YearReviewStatistics Statistics { get; set; } = default!;
+    [Parameter] public YearReviewConnections? Connections { get; set; }
+    [Parameter] public EventCallback<ToonIdDto> OnShowProfile { get; set; }
+
+    private bool Personal => Statistics.Wins.HasValue;
+    private string AverageDuration
+    {
+        get
+        {
+            if (Statistics.Games == 0)
+                return "—";
+            var seconds = (long)Math.Round((double)Statistics.DurationSeconds / Statistics.Games);
+            return $"{seconds / 60}m {seconds % 60:00}s";
+        }
+    }
+
+    private static string Count(int count, string noun) =>
+        $"{count:N0} {noun}{(count == 1 ? "" : noun == "loss" ? "es" : "s")}";
+
+    private RenderFragment Contact(string title, YearReviewContact? player, string empty,
+        Func<YearReviewContact, string> record) => @<div class="contact">
+        <h3>@title</h3>
+        @if (player is null)
+        {
+            <span class="empty">@empty</span>
+        }
+        else
+        {
+            <button type="button" aria-haspopup="dialog" @onclick="() => OnShowProfile.InvokeAsync(player.ToonId)">
+                <span class="portrait preload-@player.Commander.ToString().ToLowerInvariant()" role="img"
+                      title="@($"Most played in these games · {player.Commander}")" aria-label="@player.Commander.ToString()"></span>
+                <span>
+                    <bdi>@player.Name</bdi>
+                    <small>@record(player)</small>
+                </span>
+                <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            </button>
+        }
+    </div>;
+}

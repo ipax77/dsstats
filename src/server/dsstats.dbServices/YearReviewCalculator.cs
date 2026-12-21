@@ -3,12 +3,46 @@ using dsstats.shared;
 namespace dsstats.dbServices;
 
 internal sealed record ReviewMatch(int ReplayId, string Hash, DateTime Time, int Duration, int Winner, int[] Middle);
-internal sealed record ReviewPlayer(int ReplayId, RatingType Type, int PlayerId, int Team, int Duration, double? Rating);
+internal sealed record ReviewPlayer(int ReplayId, RatingType Type, int PlayerId, int Team, int Duration, double? Rating,
+    double? RatingDelta = null, Commander Commander = Commander.None);
+
+internal sealed class ReviewRelationship(int playerId)
+{
+    private readonly Dictionary<Commander, int> commanders = [];
+    public int PlayerId { get; } = playerId;
+    public int Games { get; private set; }
+    public int Wins { get; private set; }
+    public int Losses => Games - Wins;
+    public Commander MostPlayed => commanders.Count == 0 ? Commander.None :
+        commanders.MaxBy(pair => (pair.Value, -(int)pair.Key)).Key;
+
+    public void Add(bool won, Commander commander)
+    {
+        Games++;
+        if (won)
+            Wins++;
+        if (commander != Commander.None)
+            commanders[commander] = commanders.GetValueOrDefault(commander) + 1;
+    }
+}
 
 internal sealed class YearReviewCalculator(int? playerId)
 {
     private readonly Dictionary<int, (bool Won, int Count, DateTime Start)> streaks = [];
+    private readonly Dictionary<int, ReviewRelationship> teammates = [];
+    private readonly Dictionary<int, ReviewRelationship> opponents = [];
+    private int games, wins;
+    private long durationSeconds;
+    private double? peakRating;
+
     public Dictionary<YearHighlight, ReplayHighlight> Highlights { get; } = [];
+    public YearReviewStatistics Statistics => playerId.HasValue
+        ? new(games, durationSeconds, Wins: wins, PeakRating: peakRating)
+        : new(games, durationSeconds, UniquePlayers: streaks.Count);
+
+    public ReviewRelationship? Partner => teammates.Values.MaxBy(p => (p.Games, -p.PlayerId));
+    public ReviewRelationship? Nemesis => opponents.Values.Where(p => p.Losses > 0).MaxBy(p => (p.Losses, -p.PlayerId));
+    public ReviewRelationship? FavoriteVictim => opponents.Values.Where(p => p.Wins > 0).MaxBy(p => (p.Wins, -p.PlayerId));
 
     public void Consider(ReviewMatch match, IReadOnlyList<ReviewPlayer> players)
     {
@@ -21,12 +55,32 @@ internal sealed class YearReviewCalculator(int? playerId)
         if (playerId.HasValue && participant is null)
             return;
 
+        games++;
+        durationSeconds += match.Duration;
         bool won = participant is null || participant.Team == match.Winner;
         if (participant is not null)
+        {
             TrackStreak(match, participant);
+            if (won)
+                wins++;
+            if (participant.Rating + participant.RatingDelta is double after && (peakRating is null || after > peakRating))
+                peakRating = after;
+
+            foreach (var other in players)
+            {
+                if (other.PlayerId == participant.PlayerId)
+                    continue;
+                var group = other.Team == participant.Team ? teammates : opponents;
+                if (!group.TryGetValue(other.PlayerId, out var relationship))
+                    group[other.PlayerId] = relationship = new(other.PlayerId);
+                relationship.Add(won, other.Commander);
+            }
+        }
         else
+        {
             foreach (var player in players)
                 TrackStreak(match, player);
+        }
 
         Record(YearHighlight.Longest, match.Duration);
         if (HasValidMiddle(match))

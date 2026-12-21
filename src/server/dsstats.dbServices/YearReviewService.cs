@@ -51,8 +51,36 @@ public sealed class YearReviewService(
         if (profile is null)
             return null;
 
-        var results = await CalculateAsync(db, profile.PlayerId, type, token);
-        return new(type, results[type].Highlights, profile.Name);
+        var result = (await CalculateAsync(db, profile.PlayerId, type, token))[type];
+        var connections = await LoadConnectionsAsync(db, result, token);
+        return new(type, result.Highlights, profile.Name, Statistics: result.Statistics, Connections: connections);
+    }
+
+    private static async Task<YearReviewConnections?> LoadConnectionsAsync(
+        DsstatsContext db, YearReviewCalculator result, CancellationToken token)
+    {
+        var partner = result.Partner;
+        var nemesis = result.Nemesis;
+        var victim = result.FavoriteVictim;
+        var ids = new[] { partner, nemesis, victim }.OfType<ReviewRelationship>()
+            .Select(p => p.PlayerId).Distinct().ToArray();
+        if (ids.Length == 0)
+            return null;
+
+        // Resolve current names and profile links only for the selected players.
+        var profiles = await db.Players.Where(p => ids.Contains(p.PlayerId))
+            .Select(p => new
+            {
+                p.PlayerId, p.Name,
+                ToonId = new ToonIdDto { Region = p.ToonId.Region, Realm = p.ToonId.Realm, Id = p.ToonId.Id }
+            }).ToDictionaryAsync(p => p.PlayerId, token);
+
+        YearReviewContact? Contact(ReviewRelationship? stats) =>
+            stats is not null && profiles.TryGetValue(stats.PlayerId, out var profile)
+                ? new(profile.Name, profile.ToonId, stats.MostPlayed, stats.Wins, stats.Losses)
+                : null;
+
+        return new(Contact(partner), Contact(nemesis), Contact(victim));
     }
 
     public async Task RefreshAsync(DateTime utcNow, CancellationToken token)
@@ -67,7 +95,7 @@ public sealed class YearReviewService(
         await using var db = await factory.CreateDbContextAsync(token);
         var results = await CalculateAsync(db, null, null, token);
         var snapshot = results.Select(pair => new YearReview(pair.Key, pair.Value.Highlights,
-            RefreshedUtc: utcNow, IsFinal: final)).ToArray();
+            RefreshedUtc: utcNow, IsFinal: final, Statistics: pair.Value.Statistics)).ToArray();
 
         // Publish all tabs together. A failed or cancelled write leaves the old snapshot intact.
         Directory.CreateDirectory(options.Value.Directory);
@@ -139,7 +167,8 @@ public sealed class YearReviewService(
                     equals new { pr.ReplayRatingId, pr.ReplayPlayerId, pr.RatingType } into individual
                 from pr in individual.DefaultIfEmpty()
                 select new ReviewPlayer(rr.ReplayId, rr.RatingType, p.PlayerId, p.TeamId,
-                    p.Duration, (double?)pr.RatingBefore)).ToListAsync(token);
+                    p.Duration, (double?)pr.RatingBefore, playerId.HasValue ? (double?)pr.RatingDelta : null,
+                    playerId.HasValue ? p.Race : Commander.None)).ToListAsync(token);
             // Streaks follow game time, even when replays were uploaded out of order.
             var byReplay = players.ToLookup(p => p.ReplayId);
             foreach (var match in matches)

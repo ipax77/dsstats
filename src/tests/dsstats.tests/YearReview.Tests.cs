@@ -37,8 +37,11 @@ public sealed class YearReviewTests
 
         var service = new Mock<IYearReviewService>();
         var award = new ReplayHighlight("match", Start, 1845.25m);
+        var stats = new YearReviewStatistics(1, 850, Wins: 1, PeakRating: 1800.5);
+        var contacts = new YearReviewConnections(new("Ally", toon with { Id = 20 }, Commander.Nova, 1, 0), null, null);
         service.Setup(s => s.GetPlayerAsync(toon, type, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new YearReview(type, new() { [StrongestWin] = award }, "Player"));
+            .ReturnsAsync(new YearReview(type, new() { [StrongestWin] = award }, "Player",
+                Statistics: stats, Connections: contacts));
         var controller = new YearReviewController(service.Object);
         Assert.IsInstanceOfType<BadRequestResult>((await controller.Global((RatingType)42, default)).Result);
         using var client = new HttpClient(new ReviewHandler(controller)) { BaseAddress = new("http://localhost/") };
@@ -48,6 +51,8 @@ public sealed class YearReviewTests
         Assert.IsNull(await proxy.GetGlobalAsync(type));
         var review = await proxy.GetPlayerAsync(toon, type);
         Assert.AreEqual(award, review!.Highlights[StrongestWin]);
+        Assert.AreEqual(stats, review.Statistics);
+        Assert.AreEqual(contacts, review.Connections);
     }
 
     private sealed class ReviewHandler(YearReviewController controller) : HttpMessageHandler
@@ -126,6 +131,48 @@ public sealed class YearReviewTests
     }
 
     [TestMethod]
+    public void StatisticsAndContactsFollowQualifyingGamesAndSeparateTeammatesFromOpponents()
+    {
+        var personal = new YearReviewCalculator(1);
+        var global = new YearReviewCalculator(null);
+        void Play(int day, bool win, int teammate, int opponent, Commander commander, double? rating, double delta)
+        {
+            var match = new ReviewMatch(day, $"match{day}", Start.AddDays(day), 600, win ? 1 : 2, []);
+            var roster = Roster(1700, 1800);
+            roster[0] = roster[0] with { Rating = rating, RatingDelta = delta };
+            roster[1] = roster[1] with { PlayerId = teammate, Commander = commander };
+            roster[2] = roster[2] with { PlayerId = 10 + day };
+            roster[3] = roster[3] with { PlayerId = opponent, Commander = commander };
+            roster[4] = roster[4] with { PlayerId = 20 + day };
+            roster[5] = roster[5] with { PlayerId = 30 + day };
+            personal.Consider(match, roster);
+            global.Consider(match, roster);
+        }
+
+        Play(1, true, 2, 4, Commander.Nova, null, 6);
+        Assert.IsNull(personal.Statistics.PeakRating);
+        Assert.IsNull(personal.Nemesis);
+        Play(2, true, 2, 4, Commander.Alarak, 1780, 20.25);
+        Play(3, false, 2, 5, Commander.Nova, 1810, -15);
+        Play(4, false, 4, 5, Commander.Raynor, 1780, -10);
+
+        Assert.AreEqual(new YearReviewStatistics(4, 2400, Wins: 2, PeakRating: 1800.25), personal.Statistics);
+        Assert.AreEqual(2, personal.Partner!.PlayerId);
+        Assert.AreEqual(3, personal.Partner.Games);
+        Assert.AreEqual(2, personal.Partner.Wins);
+        Assert.AreEqual(Commander.Nova, personal.Partner.MostPlayed);
+        Assert.AreEqual(5, personal.Nemesis!.PlayerId);
+        Assert.AreEqual(2, personal.Nemesis.Losses);
+        Assert.AreEqual(4, personal.FavoriteVictim!.PlayerId);
+        Assert.AreEqual(2, personal.FavoriteVictim.Wins);
+        Assert.AreEqual(0, personal.FavoriteVictim.Losses);
+        Assert.AreEqual(new YearReviewStatistics(4, 2400, UniquePlayers: 16), global.Statistics);
+        Assert.IsNull(global.Partner);
+        Assert.IsNull(global.FavoriteVictim);
+        Assert.IsNull(global.Nemesis);
+    }
+
+    [TestMethod]
     public void StreaksFollowPlayersAcrossTeamChangesAndKeepFirstTies()
     {
         var global = new YearReviewCalculator(null);
@@ -178,6 +225,7 @@ public sealed class YearReviewTests
         roster[2] = roster[2] with { Team = 1, Duration = 509 };
         calc.Consider(match, roster);
         Assert.AreEqual(0, calc.Highlights.Count);
+        Assert.AreEqual(new YearReviewStatistics(0, 0, UniquePlayers: 0), calc.Statistics);
         roster[2] = roster[2] with { Duration = 510 };
         calc.Consider(match, roster);
         Assert.AreEqual(400m, calc.Highlights[GreatestUnderdogWin].Value);
@@ -224,7 +272,8 @@ public sealed class YearReviewTests
                     rr.ReplayPlayerRatings.Add(new ReplayPlayerRating
                     {
                         RatingType = type, Player = p.Player, ReplayPlayer = p,
-                        RatingBefore = p.TeamId == 1 ? 1300 : type == RatingType.All ? 1520 : 1600
+                        RatingBefore = p.TeamId == 1 ? 1300 : type == RatingType.All ? 1520 : 1600,
+                        RatingDelta = hash == "january" ? 22.75 : 0
                     });
                 }
                 game.Ratings.Add(rr);
@@ -253,6 +302,8 @@ public sealed class YearReviewTests
             await service.RefreshAsync(jan, default);
             var first = await Service().GetGlobalAsync(RatingType.Standard);
             Assert.AreEqual("first", first!.Highlights[Longest].ReplayHash);
+            Assert.AreEqual(new YearReviewStatistics(3, 1810, UniquePlayers: 6), first.Statistics);
+            Assert.IsNull(first.Connections);
             var teams = first.Highlights[Longest].Teams!;
             Assert.AreEqual(2, teams.Length);
             Assert.IsTrue(teams[0].Won);
@@ -270,6 +321,9 @@ public sealed class YearReviewTests
             Assert.AreEqual(300m, first.Highlights[GreatestUnderdogWin].Value);
             Assert.AreEqual(220m, (await service.GetGlobalAsync(RatingType.All))!.Highlights[GreatestUnderdogWin].Value);
             Assert.AreEqual(0, (await service.GetGlobalAsync(RatingType.CommandersTE))!.Highlights.Count);
+            var empty = await service.GetPlayerAsync(toon, RatingType.CommandersTE);
+            Assert.AreEqual(new YearReviewStatistics(0, 0, Wins: 0), empty!.Statistics);
+            Assert.IsNull(empty.Connections);
             Assert.IsNull(await service.GetPlayerAsync(toon with { Realm = 2 }, RatingType.Standard));
 
             var late = Add("january", Start.AddYears(1).AddSeconds(-1), 800);
@@ -281,6 +335,12 @@ public sealed class YearReviewTests
             Assert.AreEqual("first", (await service.GetGlobalAsync(RatingType.Standard))!.Highlights[Longest].ReplayHash);
             var live = await service.GetPlayerAsync(toon, RatingType.Standard);
             Assert.AreEqual("Player1", live!.PlayerName);
+            Assert.AreEqual(new YearReviewStatistics(4, 2610, Wins: 3, PeakRating: 1322.75), live.Statistics);
+            Assert.AreEqual(new YearReviewContact("Player2", toon with { Id = 2 }, Commander.Zerg, 3, 1),
+                live.Connections!.Partner);
+            Assert.AreEqual(new YearReviewContact("Player4", toon with { Id = 4 }, Commander.Zerg, 3, 1),
+                live.Connections.Nemesis);
+            Assert.AreEqual(live.Connections.Nemesis, live.Connections.FavoriteVictim);
             Assert.AreEqual("january", live.Highlights[Longest].ReplayHash);
             var highlighted = live.Highlights[Longest].Teams!.SelectMany(t => t.Players).Single(p => p.IsProfilePlayer);
             Assert.AreEqual(new HighlightPlayer("ReplayName0", Commander.Terran, true, players[0].PlayerId), highlighted);
@@ -289,6 +349,8 @@ public sealed class YearReviewTests
             Assert.AreEqual("loss", live.Highlights[LongestLossStreak].ReplayHash);
             var all = await service.GetPlayerAsync(toon, RatingType.All);
             Assert.AreEqual(3m, all!.Highlights[LongestWinStreak].Value);
+            Assert.AreEqual(3, all.Statistics!.Games);
+            Assert.IsNull(all.Connections!.Nemesis);
             Assert.IsFalse(all.Highlights.ContainsKey(LongestLossStreak));
 
             var february = Start.AddMonths(13);
