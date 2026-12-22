@@ -2,7 +2,7 @@
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
-<div class="col-12 col-sm-auto d-flex flex-wrap gap-1 gap-sm-2 @(ShowOpenOnline ? "ms-auto" : null)" role="group" aria-label="Replay link">
+<div class="col-12 col-sm-auto d-flex flex-wrap gap-1 gap-sm-2 @(ShowOpenOnline ? "ms-auto" : null)" role="group" aria-label="@LinkLabel">
     @if (ShowOpenOnline)
     {
         <a class="ds-detail-button" href="@Url" target="_blank" rel="noopener noreferrer">
@@ -13,20 +13,25 @@
         <i class="bi @(result == "copied" ? "bi-check-lg" : "bi-copy")" aria-hidden="true"></i>
         @(result == "copied" ? "Copied!" : "Copy link")
     </button>
-    <button type="button" class="ds-detail-button" @onclick="() => Act(false)">
-        <i class="bi bi-share" aria-hidden="true"></i> Share
-    </button>
+    @if (ShowShare)
+    {
+        <button type="button" class="ds-detail-button" @onclick="() => Act(false)">
+            <i class="bi bi-share" aria-hidden="true"></i> Share
+        </button>
+    }
 </div>
 @if (result == "manual")
 {
     <div class="col-12 order-last">
-        <small role="status">Select and copy the replay link below.</small>
-        <input class="form-control form-control-sm" readonly aria-label="Replay link" value="@Url" />
+        <small role="status">Select and copy the link below.</small>
+        <input class="form-control form-control-sm" readonly aria-label="@LinkLabel" value="@Url" />
     </div>
 }
 
 @code {
     [Parameter, EditorRequired] public string Url { get; set; } = "";
+    [Parameter] public string LinkLabel { get; set; } = "Replay link";
+    [Parameter] public bool ShowShare { get; set; } = true;
     [Parameter] public bool ShowOpenOnline { get; set; }
     [Parameter] public Func<string, bool, Task<string>>? NativeShare { get; set; }
     private IJSObjectReference? module;

@@ -1,0 +1,6 @@
+@media (min-width: 992px) and (max-width: 1450px) {
+    .navbar-nav {
+        --bs-nav-link-font-size: .9rem;
+        --bs-navbar-nav-link-padding-x: .35rem;
+    }
+}

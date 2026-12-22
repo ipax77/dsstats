@@ -31,6 +31,7 @@ public sealed class YearReviewTests
         var toon = new ToonIdDto { Region = 2, Realm = 1, Id = 42 };
         const RatingType type = RatingType.CommandersTE;
         const string url = "/year-in-review/2026/2/1/42?Rt=4";
+        Assert.AreEqual(url, YearReviewLinks.PlayerPath(toon, type));
         Assert.AreEqual(url, YearReviewLinks.Summary(new(), toon, type));
         var host = new HostOptions { Kind = HostAppKind.MauiBlazor, WebOrigin = "https://example.org/" };
         Assert.AreEqual("https://example.org" + url, YearReviewLinks.Summary(host, toon, type));
@@ -330,7 +331,7 @@ public sealed class YearReviewTests
             Assert.IsFalse(teams[1].Won);
             CollectionAssert.AreEqual(new[] { "ReplayName2", "ReplayName1", "ReplayName0" },
                 teams[0].Players.Select(p => p.Name).ToArray());
-            Assert.AreEqual(new HighlightPlayer("ReplayName0", Commander.Terran, false, players[0].PlayerId), teams[0].Players[2]);
+            Assert.AreEqual(new HighlightPlayer("ReplayName0", Commander.Terran, false, players[0].PlayerId, toon), teams[0].Players[2]);
             var streak = first.Highlights[LongestWinStreak];
             Assert.AreEqual(2m, streak.Value);
             Assert.AreEqual("earlier", streak.ReplayHash);
@@ -363,7 +364,7 @@ public sealed class YearReviewTests
             Assert.AreEqual(live.Connections.Nemesis, live.Connections.FavoriteVictim);
             Assert.AreEqual("january", live.Highlights[Longest].ReplayHash);
             var highlighted = live.Highlights[Longest].Teams!.SelectMany(t => t.Players).Single(p => p.IsProfilePlayer);
-            Assert.AreEqual(new HighlightPlayer("ReplayName0", Commander.Terran, true, players[0].PlayerId), highlighted);
+            Assert.AreEqual(new HighlightPlayer("ReplayName0", Commander.Terran, true, players[0].PlayerId, toon), highlighted);
             Assert.AreEqual("first", live.Highlights[StrongestWin].ReplayHash);
             Assert.AreEqual(2m, live.Highlights[LongestWinStreak].Value);
             Assert.AreEqual("loss", live.Highlights[LongestLossStreak].ReplayHash);
@@ -386,11 +387,15 @@ public sealed class YearReviewTests
 
             // A finalized snapshot from an older version won't be regenerated.
             final.Highlights[LongestLossStreak] = live.Highlights[LongestLossStreak];
+            var oldTeam = final.Highlights[Longest].Teams![0];
+            oldTeam.Players[2] = oldTeam.Players[2] with { ToonId = null };
+            final.Highlights[LongestWinStreak] = final.Highlights[LongestWinStreak] with { Teams = null };
             await File.WriteAllTextAsync(Path.Combine(directory.FullName, "2026.json"),
                 System.Text.Json.JsonSerializer.Serialize(new[] { final }));
             var legacy = await service.GetGlobalAsync(RatingType.Standard);
             Assert.IsFalse(legacy!.Highlights.ContainsKey(LongestLossStreak));
-            Assert.IsTrue(legacy.Highlights.ContainsKey(LongestWinStreak));
+            Assert.AreEqual(toon, legacy.Highlights[Longest].Teams![0].Players[2].ToonId);
+            Assert.AreEqual(toon, legacy.Highlights[LongestWinStreak].Teams![0].Players[2].ToonId);
         }
         finally
         {

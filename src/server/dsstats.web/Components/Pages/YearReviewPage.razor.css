@@ -12,6 +12,19 @@
 }
 header, nav, footer { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem }
 header, footer { justify-content: space-between }
+.review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; min-width: 0 }
+.review-actions ::deep .ds-detail-button {
+    --detail-muted: #87dccc;
+    --detail-accent: var(--gold);
+    background: #19293c;
+    color: #eef4fc;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: .55rem .85rem;
+    font-size: .9rem;
+    flex-direction: row;
+}
+.review-actions ::deep .ds-detail-button:hover { border-color: var(--gold) }
 .scope, .streak bdi { color: var(--gold); font-weight: 700; overflow-wrap: anywhere }
 .scope i, h2 i { margin-right: .55rem; color: var(--gold) }
 h1 { margin: .35rem 0; font-size: clamp(1.65rem, 4vw, 2.65rem); font-weight: 700; letter-spacing: -.035em }
@@ -19,7 +32,7 @@ p, .stamp, footer { color: var(--muted); font-size: .9rem; margin: 0 }
 nav { margin: 1.6rem 0 1.25rem }
 a, footer button { color: #87dccc; font-weight: 600; text-decoration: none }
 a:hover, footer button:hover { color: white; text-decoration: underline }
-a:focus-visible, footer button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px }
+a:focus-visible, footer button:focus-visible, .review-actions ::deep button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px }
 nav a {
     padding: .65rem .9rem;
     font-size: .9rem;
@@ -72,5 +85,7 @@ footer { border-top: 1px solid var(--line); margin-top: auto; padding-top: .9rem
 article > p + footer { margin-top: 1rem }
 footer button { border: 0; padding: 0; background: none }
 footer button::after { content: ""; position: absolute; inset: 0 }
+/* Keep player links above the replay button's card-wide hit area. */
+.recap-link { position: relative; z-index: 1; text-decoration: underline; text-underline-offset: .15em }
 article [role="alert"] { margin-top: .75rem; color: #ffb5a7 }
 .note { margin-top: 1.25rem; font-size: .82rem }
