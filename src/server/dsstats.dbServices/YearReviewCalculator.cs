@@ -86,7 +86,7 @@ internal sealed class YearReviewCalculator(int? playerId)
         if (ReplayRules.GetMiddleChangeCount(match.Middle, match.Duration) is int changes)
         {
             Record(YearHighlight.MostCompetitive, changes);
-            if (won)
+            if (won && match.Duration >= YearReview.MinimumComebackMinutes * 60)
             {
                 var (one, two) = ReplayDtoExtensions.GetMiddleControlSeconds(match.Middle, match.Duration);
                 Record(YearHighlight.GreatestComeback, 100m * (match.Winner == 1 ? one : two) / match.Duration);

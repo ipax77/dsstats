@@ -37,4 +37,7 @@ public sealed record YearReview(
     DateTime? RefreshedUtc = null,
     bool IsFinal = false,
     YearReviewStatistics? Statistics = null,
-    YearReviewConnections? Connections = null);
+    YearReviewConnections? Connections = null)
+{
+    public const int MinimumComebackMinutes = 15;
+}

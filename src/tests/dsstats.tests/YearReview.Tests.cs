@@ -84,10 +84,10 @@ public sealed class YearReviewTests
             personal.Consider(match, Roster(first, second));
         }
 
-        Add("upset", 600, 1, [2, 60, 540], 1200, 1700);
+        Add("upset", 900, 1, [2, 60, 810], 1200, 1700);
         Add("strong", 600, 1, [1, 10], 2000, 2100);
-        Add("loss", 720, 2, [1, 1], 2300, 1100);
-        Add("long", 900, 2, [2, 30, 200, 300, 450], 2100, 2200);
+        Add("loss", 900, 2, [1, 1], 2300, 1100);
+        Add("long", 1000, 2, [2, 30, 200, 300, 450], 2100, 2200);
 
         var p = personal.Highlights;
         Assert.AreEqual(8, p.Count);
@@ -109,10 +109,29 @@ public sealed class YearReviewTests
     }
 
     [TestMethod]
+    public void OnlyGreatestComebackRequiresAtLeastFifteenMinutes()
+    {
+        var roster = Roster(1400, 1500);
+        var shortGame = new ReviewMatch(1, "short", Start, 899, 1, [2, 10, 850, 851]);
+        var fullGame = new ReviewMatch(2, "full", Start.AddDays(1), 900, 1, [2, 10, 810]);
+        foreach (var review in new[] { new YearReviewCalculator(null), new YearReviewCalculator(1) })
+        {
+            review.Consider(shortGame, roster);
+            Assert.IsFalse(review.Highlights.ContainsKey(GreatestComeback));
+
+            review.Consider(fullGame, roster);
+            Assert.AreEqual("full", review.Highlights[GreatestComeback].ReplayHash);
+            Assert.AreEqual(10m, review.Highlights[GreatestComeback].Value);
+            Assert.AreEqual("short", review.Highlights[MostCompetitive].ReplayHash);
+            Assert.AreEqual(2, review.Statistics.Games);
+        }
+    }
+
+    [TestMethod]
     public void MissingDataOnlyExcludesDependentAwardsAndTiesAreStable()
     {
         var calc = new YearReviewCalculator(null);
-        var match = new ReviewMatch(1, "z", Start, 600, 1, []);
+        var match = new ReviewMatch(1, "z", Start, 900, 1, []);
         var roster = Roster(1700, 1600);
         calc.Consider(match, roster);
         calc.Consider(match with { Hash = "b", Middle = [2, 1, 500, 300] }, roster);
@@ -122,7 +141,7 @@ public sealed class YearReviewTests
         Assert.IsFalse(calc.Highlights.ContainsKey(GreatestUnderdogWin));
 
         roster[4] = roster[4] with { Rating = null };
-        calc.Consider(match with { Hash = "partial", Middle = [1, 90, 150] }, roster);
+        calc.Consider(match with { Hash = "partial", Middle = [1, 90, 180] }, roster);
         Assert.AreEqual(4m, calc.Highlights[LongestWinStreak].Value);
         Assert.AreEqual(10m, calc.Highlights[GreatestComeback].Value);
         Assert.AreEqual(1m, calc.Highlights[MostCompetitive].Value);
