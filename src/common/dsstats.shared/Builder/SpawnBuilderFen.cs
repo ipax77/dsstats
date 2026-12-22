@@ -54,6 +54,20 @@ public static class SpawnBuilderFen
             }
         }
 
+        // DSF1 originally stored Colossi on the ground layer. Keep existing
+        // exports readable by older clients whenever that slot is available.
+        // A ground unit sharing the coordinate needs both slots to survive.
+        if (commander == Commander.Protoss
+            && BuilderUnitCatalog.TryGetUnit(commander, "Colossus", out var colossus))
+        {
+            for (int i = 0; i < air.Length; i++)
+            {
+                if (air[i] != colossus.Symbol || ground[i] != '\0') continue;
+                ground[i] = air[i];
+                air[i] = '\0';
+            }
+        }
+
         StringBuilder output = new(160);
         output.Append(Prefix).Append(' ')
             .Append((int)commander).Append(' ')
@@ -280,10 +294,13 @@ public static class SpawnBuilderFen
                 continue;
             }
 
-            if (x >= Width || !BuilderUnitCatalog.TryGetUnit(commander, value, out var definition)
-                || definition.IsAir != isAir)
+            if (x >= Width || !BuilderUnitCatalog.TryGetUnit(commander, value, out var definition))
             {
                 throw new FormatException("Invalid unit symbol in builder FEN.");
+            }
+            if (definition.IsAir != isAir && definition.Name != "Colossus")
+            {
+                throw new FormatException("Invalid unit layer in builder FEN.");
             }
 
             var normalized = new GridPoint(x++, Height - 1 - encodedRow);

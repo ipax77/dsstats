@@ -20,8 +20,9 @@ public static class ReplayRules
         // The first team and initial capture time precede the actual changes of ownership.
         if (changes is not [1 or 2, >= 0, ..] || changes[1] >= duration)
             return null;
+        // Distinct captures can share a timestamp because the parser stores whole seconds.
         for (int i = 2; i < changes.Count; i++)
-            if (changes[i] <= changes[i - 1] || changes[i] > duration)
+            if (changes[i] < changes[i - 1] || changes[i] > duration)
                 return null;
         return changes.Count - 2;
     }

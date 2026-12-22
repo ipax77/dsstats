@@ -98,7 +98,8 @@ public static class BuilderUnitCatalog
             new("Archon", 'k', 'f', 2, RequiresToggle: true, IsDefaultToggleState: false),
             new("Immortal", 'l', 'g', 2),
             new("Void Ray", 'm', 'z', 2, IsAir: true),
-            new("Colossus", 'n', 'x', 2),
+            // ColossusPlace uses 2x2PlaceAir in the staging area.
+            new("Colossus", 'n', 'x', 2, IsAir: true),
             new("Tempest", 'o', 'c', 3, IsAir: true),
             new("Carrier", 'p', 'v', 3, IsAir: true),
             new("Mothership", 'q', 't', 3, IsAir: true, IsAbility: true));

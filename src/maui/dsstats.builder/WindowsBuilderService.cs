@@ -41,8 +41,7 @@ public sealed class WindowsBuilderService : IBuilderService
             List<BuilderAction> actions = [];
             foreach (var request in requests)
             {
-                var effectiveRequest = request.Mirror ? SpawnBuilderFen.Mirror(request) : request;
-                actions.AddRange(BuildPlanner.CreateActions(effectiveRequest, width, height));
+                actions.AddRange(BuildPlanner.CreateActions(request, width, height));
             }
             BuildPlanner.AddChatCommand(actions, "Clear Battle");
             await InputPlayer.PlayAsync(actions, cancellationToken).ConfigureAwait(false);
@@ -58,11 +57,15 @@ internal static class BuildPlanner
 
     public static List<BuilderAction> CreateActions(BuilderRequest request, int screenWidth, int screenHeight)
     {
+        var placedUnits = PlacementPlanner.Place(request).Units;
+        if (request.Mirror)
+        {
+            request = request with { Team = 3 - request.Team, Mirror = false };
+        }
         var screen = new ScreenTransform(request.Team, screenWidth, screenHeight);
         List<BuilderAction> actions = new(Math.Max(64, request.Spawn.Units.Sum(unit => unit.Count) * 3));
         AddSetup(actions, request, screen);
 
-        var placedUnits = PlacementPlanner.Place(request);
         placedUnits.Sort((left, right) =>
         {
             var leftScreen = screen.Map(left.Position, left.Definition.Footprint);
@@ -312,185 +315,6 @@ internal static class BuildPlanner
     }
 }
 
-internal static class PlacementPlanner
-{
-    private const int MinX = -11;
-    private const int MaxX = 17;
-    private const int MinY = -28;
-    private const int MaxY = 0;
-    private const int Side = 29;
-    private static readonly GridPoint[] Directions =
-        [new(1, 1), new(1, -1), new(-1, 1), new(-1, -1), new(1, 0), new(-1, 0), new(0, 1), new(0, -1)];
-
-    public static List<PlacedUnit> Place(BuilderRequest request)
-    {
-        var top = request.Team == 1 ? new GridPoint(165, 174) : new GridPoint(84, 93);
-        List<PlacedUnit> source = new(request.Spawn.Units.Sum(unit => unit.Count));
-        foreach (var unit in request.Spawn.Units)
-        {
-            if (!BuilderUnitCatalog.TryGetUnit(request.Commander, unit.Name, out var definition)
-                || unit.Positions is not { Count: >= 2 } positions)
-            {
-                continue;
-            }
-            for (var index = 0; index + 1 < positions.Count; index += 2)
-            {
-                var point = NormalizeAnchor(
-                    new(positions[index] - top.X, positions[index + 1] - top.Y),
-                    definition.Footprint);
-                if (IsInside(point))
-                {
-                    source.Add(new(definition, point));
-                }
-            }
-        }
-
-        source.Sort(static (left, right) =>
-        {
-            var footprint = left.Definition.Footprint.CompareTo(right.Definition.Footprint);
-            if (footprint != 0) return footprint;
-            var x = left.Position.X.CompareTo(right.Position.X);
-            return x != 0 ? x : left.Position.Y.CompareTo(right.Position.Y);
-        });
-
-        var ground = new bool[Side * Side];
-        var air = new bool[Side * Side];
-        var visited = new int[Side * Side];
-        var queue = new GridPoint[Side * Side];
-        var generation = 0;
-        List<PlacedUnit> result = new(source.Count);
-        foreach (var unit in source)
-        {
-            var occupancy = unit.Definition.IsAir ? air : ground;
-            if (TryPlace(unit.Position, unit.Definition.Footprint, occupancy, visited, queue, ++generation, out var position))
-            {
-                result.Add(unit with { Position = position });
-            }
-        }
-        return result;
-    }
-
-    private static bool TryPlace(
-        GridPoint start,
-        int footprint,
-        bool[] occupancy,
-        int[] visited,
-        GridPoint[] queue,
-        int generation,
-        out GridPoint result)
-    {
-        var head = 0;
-        var tail = 0;
-        queue[tail++] = start;
-        visited[ToIndex(start)] = generation;
-        while (head < tail)
-        {
-            var current = queue[head++];
-            if (CanOccupy(current, footprint, occupancy))
-            {
-                Occupy(current, footprint, occupancy);
-                result = current;
-                return true;
-            }
-
-            foreach (var direction in Directions)
-            {
-                var next = new GridPoint(current.X + direction.X, current.Y + direction.Y);
-                if (!IsInside(next)) continue;
-                var index = ToIndex(next);
-                if (visited[index] == generation) continue;
-                visited[index] = generation;
-                queue[tail++] = next;
-            }
-        }
-
-        result = default;
-        return false;
-    }
-
-    private static bool CanOccupy(GridPoint center, int size, bool[] occupancy)
-    {
-        GetFootprintBounds(size, out var minX, out var maxX, out var minY, out var maxY);
-        for (var y = minY; y <= maxY; y++)
-        {
-            for (var x = minX; x <= maxX; x++)
-            {
-                var point = new GridPoint(center.X + x, center.Y + y);
-                if (!IsInside(point) || occupancy[ToIndex(point)]) return false;
-            }
-        }
-        return true;
-    }
-
-    private static void Occupy(GridPoint center, int size, bool[] occupancy)
-    {
-        GetFootprintBounds(size, out var minX, out var maxX, out var minY, out var maxY);
-        for (var y = minY; y <= maxY; y++)
-        {
-            for (var x = minX; x <= maxX; x++)
-            {
-                occupancy[ToIndex(new(center.X + x, center.Y + y))] = true;
-            }
-        }
-    }
-
-    private static GridPoint NormalizeAnchor(GridPoint point, int size)
-    {
-        if ((size & 1) != 0)
-        {
-            return point;
-        }
-
-        // Replay data can identify any occupied cell of an even-sized unit.
-        // Snap all cells in the same globally aligned size×size block to its
-        // bottom-right anchor, giving 2×2 and 4×4 units one stable identity.
-        var blockX = Math.DivRem(point.X - MinX, size, out var remainderX);
-        var blockY = Math.DivRem(point.Y - MinY, size, out var remainderY);
-        if (remainderX < 0) blockX--;
-        if (remainderY < 0) blockY--;
-        return new(MinX + blockX * size + size - 1, MinY + blockY * size);
-    }
-
-    private static void GetFootprintBounds(
-        int size,
-        out int minX,
-        out int maxX,
-        out int minY,
-        out int maxY)
-    {
-        if ((size & 1) == 0)
-        {
-            minX = 1 - size;
-            maxX = 0;
-            minY = 0;
-            maxY = size - 1;
-            return;
-        }
-
-        var radius = size / 2;
-        minX = minY = -radius;
-        maxX = maxY = radius;
-    }
-
-    private static bool IsInside(GridPoint point)
-    {
-        if (point.X is < MinX or > MaxX || point.Y is < MinY or > MaxY) return false;
-        // Diamond vertices: top, right, bottom, left.
-        ReadOnlySpan<GridPoint> vertices = [new(-11, -11), new(0, 0), new(17, -17), new(6, -28)];
-        for (var index = 0; index < vertices.Length; index++)
-        {
-            var first = vertices[index];
-            var second = vertices[(index + 1) % vertices.Length];
-            var cross = (point.X - first.X) * (second.Y - first.Y)
-                - (point.Y - first.Y) * (second.X - first.X);
-            if (cross < 0) return false;
-        }
-        return true;
-    }
-
-    private static int ToIndex(GridPoint point) => (point.Y - MinY) * Side + point.X - MinX;
-}
-
 internal sealed class ScreenTransform
 {
     private readonly double scaleX;
@@ -714,9 +538,7 @@ internal static class NativeMethods
         mouse_event(MouseMove, unchecked((uint)x), unchecked((uint)y), 0, UIntPtr.Zero);
 }
 
-internal readonly record struct GridPoint(int X, int Y);
 internal readonly record struct PixelPoint(int X, int Y);
-internal readonly record struct PlacedUnit(BuilderUnitDefinition Definition, GridPoint Position);
 internal enum BuilderActionKind : byte { Key, Move, Click, RightClick, RelativeMove }
 internal readonly record struct BuilderAction(BuilderActionKind Kind, int X, int Y, int KeyCode, int DelayMs, bool Shift, bool Control, bool Middle)
 {
