@@ -1,0 +1,42 @@
+.finder {
+    margin-top: 1.4rem;
+    padding: 1rem;
+    background: #19293c;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    container-type: inline-size;
+}
+form, .pages { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem }
+label { font-weight: 600; margin-right: .4rem }
+input, select, button {
+    background: #101b2a;
+    color: inherit;
+    border: 1px solid #536a84;
+    border-radius: 8px;
+    font-size: .9rem;
+    padding: .6rem .8rem;
+    min-height: 44px;
+}
+input { flex: 1 1 12rem; min-width: 0 }
+input::placeholder, small, p { color: var(--muted) }
+button { font-weight: 600 }
+button[type=submit] { background: var(--gold); color: #172131; border-color: transparent }
+button i { margin-right: .25rem }
+button:disabled { opacity: .7 }
+button:enabled:hover { filter: brightness(1.12); border-color: var(--gold) }
+:is(input, select, button, a):focus-visible { outline: 2px solid var(--gold); outline-offset: 3px }
+p, .pages { font-size: .9rem; margin: .8rem 0 0 }
+.pages { justify-content: center }
+ul { list-style: none; padding: 0; margin: .5rem 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem }
+a { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .7rem; border-radius: 8px; background: #101b2a; color: #87dccc; text-decoration: none }
+a:hover { background: #22364c; color: white }
+bdi { font-weight: 600; overflow-wrap: anywhere }
+a i { margin-left: auto }
+@container (max-width: 740px) {
+    label { width: 100% }
+    ul { grid-template-columns: 1fr }
+}
+@container (max-width: 490px) {
+    input { flex-basis: 100% }
+    select, form button { flex: 1 1 auto }
+}

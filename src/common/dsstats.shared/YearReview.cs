@@ -13,7 +13,8 @@ public enum YearHighlight
     LongestLossStreak
 }
 
-public sealed record HighlightPlayer(string Name, Commander Commander, bool IsProfilePlayer, int PlayerId = 0);
+public sealed record HighlightPlayer(string Name, Commander Commander, bool IsProfilePlayer, int PlayerId = 0,
+    ToonIdDto? ToonId = null);
 
 public sealed record HighlightTeam(int TeamId, bool Won, HighlightPlayer[] Players);
 

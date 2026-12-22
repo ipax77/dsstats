@@ -1,0 +1,115 @@
+@using dsstats.shared
+@using dsstats.shared.Interfaces
+@using dsstats.weblib
+@inject IPlayerService Players
+@implements IDisposable
+
+<div class="finder">
+    <form role="search" @onsubmit="() => SearchAsync(0)" @onsubmit:preventDefault>
+        <label for="recap-player">Find your 2026 recap</label>
+        <input id="recap-player" type="search" placeholder="Player name" required
+               @bind="name" @bind:event="oninput" @bind:after="Reset" />
+        <select aria-label="Region" @bind="region" @bind:after="Reset">
+            <option value="0">All regions</option>
+            @foreach (var entry in Regions)
+            {
+                <option value="@entry.Key">@entry.Value</option>
+            }
+        </select>
+        <button type="submit" disabled="@(pending is not null || string.IsNullOrWhiteSpace(name))">
+            <i class="bi bi-search" aria-hidden="true"></i> Find my recap
+        </button>
+    </form>
+    <div role="status">
+        @if (pending is not null)
+        {
+            <p>Searching…</p>
+        }
+        else if (results is { Count: 0 })
+        {
+            <p>No matching players in this rating category. Try another name, region or category.</p>
+        }
+        else if (results is not null)
+        {
+            <p>Choose a player to open their recap.</p>
+        }
+    </div>
+    @if (results is { Count: > 0 })
+    {
+        <ul>
+            @foreach (var player in results.Take(PageSize))
+            {
+                @if (Data.GetToonId(player.ToonIdString) is { } toon)
+                {
+                    <li>
+                        <a href="@YearReviewLinks.PlayerPath(toon, RatingType)">
+                            <bdi>@player.Name</bdi>
+                            <small>@Regions.GetValueOrDefault(toon.Region, $"Region {toon.Region}") · #@toon.Id · @player.Rating.ToString("N0") rating</small>
+                            <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                        </a>
+                    </li>
+                }
+            }
+        </ul>
+        @if (offset > 0 || results.Count > PageSize)
+        {
+            <div class="pages">
+                <button disabled="@(offset == 0)" @onclick="() => SearchAsync(offset - PageSize)">Previous</button>
+                Page @(offset / PageSize + 1)
+                <button disabled="@(results.Count <= PageSize)" @onclick="() => SearchAsync(offset + PageSize)">Next</button>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public RatingType RatingType { get; set; }
+
+    private const int PageSize = 6;
+    private string name = "";
+    private int region, offset;
+    private List<PlayerRatingListItem>? results;
+    private CancellationTokenSource? pending;
+
+    private static readonly Dictionary<int, string> Regions = new()
+    {
+        [1] = "NA", [2] = "EU", [3] = "KR", [4] = "TW", [5] = "CN"
+    };
+
+    private async Task SearchAsync(int skip)
+    {
+        if (pending is not null || string.IsNullOrWhiteSpace(name))
+            return;
+
+        using var request = new CancellationTokenSource();
+        pending = request;
+        try
+        {
+            var matches = await Players.GetRatings(new()
+            {
+                Name = name.Trim(), RegionId = region, RatingType = RatingType,
+                Skip = skip, Take = PageSize + 1
+            }, request.Token);
+            if (!request.IsCancellationRequested)
+            {
+                results = matches;
+                offset = skip;
+            }
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        finally
+        {
+            if (pending == request)
+                pending = null;
+        }
+    }
+
+    private void Reset()
+    {
+        pending?.Cancel();
+        pending = null;
+        results = null;
+    }
+
+    public void Dispose() => Reset();
+}

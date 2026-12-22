@@ -13,6 +13,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 .quiet-button:hover { background:#223752 }
 .primary-button { border:1px solid #e8ba6b; color:#151d29; background:#e8ba6b; font-weight:650; border-radius:9px; padding:12px 20px; white-space:nowrap }
 .primary-button:hover { background:#f2ca85 }
+.primary-button.recap { width:auto; padding:11px 14px; text-align:center }
 a { color:#a9d1ff; font-size:.83rem; text-decoration:none } a:hover { text-decoration:underline }
 .summary-grid { display:grid; grid-template-columns:1.6fr repeat(4,minmax(0,1fr)); gap:16px; align-items:stretch }
 .rating-hero { border-left:3px solid #e8ba6b; padding-left:20px }
@@ -112,7 +113,9 @@ dt { font-weight:400; font-size:.72rem } dd { margin:4px 0 0; color:#edf2f9; fon
     .profile-replays-scroll { margin:0 -16px -8px; padding-left:16px; padding-right:16px }
     .details-invitation { flex-direction:column; align-items:flex-start; padding:20px } .primary-button { width:100% }
     .section-tabs { gap:20px } .section-tabs button { font-size:.85rem } .breakdown-grid { grid-template-columns:1fr } .performance-chart { height:320px }
-    .header-actions label { flex-wrap:wrap }
+    .header-actions { gap:10px; flex-wrap:wrap }
+    .header-actions label { flex-wrap:wrap; gap:4px }
+    .header-actions select { min-width:0; width:100% }
     .close-button { top:max(14px, env(safe-area-inset-top)) }
 }
 @media (prefers-reduced-motion:reduce) { .skeleton { animation:none } button { transition:none } }

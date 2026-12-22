@@ -35,8 +35,8 @@ public sealed class YearReviewService(
         var review = (await ReadSnapshotAsync(token))?.FirstOrDefault(r => r.RatingType == type);
         // Previously published snapshots can still contain the loss streak.
         review?.Highlights.Remove(YearHighlight.LongestLossStreak);
-        // Older snapshots only stored the record value and replay hash.
-        if (review is not null && review.Highlights.Values.Any(h => h.Teams is null))
+        // Older snapshots may lack teams or the identifiers needed for player links.
+        if (review is not null && review.Highlights.Values.Any(NeedsTeams))
         {
             await using var db = await factory.CreateDbContextAsync(token);
             await LoadTeamsAsync(db, [review.Highlights], null, token);
@@ -188,11 +188,14 @@ public sealed class YearReviewService(
         return results;
     }
 
+    private static bool NeedsTeams(ReplayHighlight highlight) =>
+        highlight.Teams is null || highlight.Teams.Any(team => team.Players.Any(p => p.ToonId is null));
+
     private static async Task LoadTeamsAsync(DsstatsContext db,
         IEnumerable<Dictionary<YearHighlight, ReplayHighlight>> highlights, int? playerId, CancellationToken token)
     {
         // Fetch just the distinct record holders, once across all categories and rating types.
-        var cards = highlights.SelectMany(records => records.Where(pair => pair.Value.Teams is null)
+        var cards = highlights.SelectMany(records => records.Where(pair => NeedsTeams(pair.Value))
             .Select(pair => (Records: records, pair.Key, Highlight: pair.Value))).ToArray();
         if (cards.Length == 0)
             return;
@@ -204,11 +207,16 @@ public sealed class YearReviewService(
             .Select(p => new
             {
                 p.Replay!.ReplayHash, p.Replay.WinnerTeam, p.TeamId, p.PlayerId,
-                p.Name, p.Race
+                p.Name, p.Race,
+                ToonId = new ToonIdDto
+                {
+                    Region = p.Player!.ToonId.Region, Realm = p.Player.ToonId.Realm, Id = p.Player.ToonId.Id
+                }
             }).ToListAsync(token);
         var rosters = players.GroupBy(p => p.ReplayHash).ToDictionary(g => g.Key, g =>
             g.GroupBy(p => p.TeamId).Select(team => new HighlightTeam(team.Key, team.Key == g.First().WinnerTeam,
-                team.Select(p => new HighlightPlayer(p.Name, p.Race, p.PlayerId == playerId, p.PlayerId)).ToArray())).ToArray());
+                team.Select(p => new HighlightPlayer(p.Name, p.Race, p.PlayerId == playerId, p.PlayerId, p.ToonId))
+                    .ToArray())).ToArray());
         foreach (var (records, category, highlight) in cards)
         {
             if (rosters.TryGetValue(highlight.ReplayHash, out var teams))

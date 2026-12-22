@@ -21,6 +21,12 @@
                     <h2 id="@titleId">@(Overview?.Name ?? "Player overview")</h2></div>
             </div>
             <div class="header-actions">
+                @if (Overview is { } profile)
+                {
+                    <a class="primary-button recap" href="@YearReviewLinks.Summary(Host.Value, profile.ToonId, profile.RatingType)">
+                        <i class="bi bi-trophy-fill" aria-hidden="true"></i> 2026 Recap
+                    </a>
+                }
                 <label>Rating category
                     <select value="@State?.Request.RatingType" @onchange="ChangeRating">
                         @foreach (var type in Enum.GetValues<RatingType>()) { <option value="@type">@Category(type)</option> }
@@ -77,9 +83,6 @@
                                     @onclick="() => SelectRating(other.RatingType)">@Category(other.RatingType)<strong>@other.Rating.ToString("N0")</strong></button>
                         }
                     </nav>
-                    <a class="quiet-button" href="@YearReviewLinks.Summary(Host.Value, overview.ToonId, overview.RatingType)">
-                        <i class="bi bi-trophy text-warning" aria-hidden="true"></i> 2026 highlights →
-                    </a>
                     <ProfileReplayCounts Counts="overview.ReplayCounts" />
                 </div>
                 <div class="progress-grid">

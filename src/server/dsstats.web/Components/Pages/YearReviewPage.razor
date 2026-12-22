@@ -2,6 +2,7 @@
 @page "/year-in-review/2026/{Region:int}/{Realm:int}/{Toon:int}"
 @using dsstats.shared
 @using dsstats.shared.Interfaces
+@using dsstats.weblib
 @using dsstats.weblib.Replays
 @using dsstats.weblib.Players.Profile
 @using static dsstats.shared.YearHighlight
@@ -23,15 +24,23 @@
             <h1>2026 Year in Review</h1>
             <p>Rated 3v3 replays without leavers · January – December 2026</p>
         </div>
-        @if (Personal)
-        {
-            <a href="@($"/year-in-review/2026?Rt={(int)selected}")">Global highlights →</a>
-        }
-        else if (review?.RefreshedUtc is DateTime refreshed)
-        {
-            <span class="stamp">@(review.IsFinal ? "Final" : "Updated") · @refreshed.ToString("dd MMM yyyy, HH:mm") UTC</span>
-        }
+        <div class="review-actions">
+            @if (Personal)
+            {
+                <a href="@($"{YearReviewLinks.GlobalPath}?Rt={(int)selected}")">Global highlights →</a>
+            }
+            else if (review?.RefreshedUtc is DateTime refreshed)
+            {
+                <span class="stamp">@(review.IsFinal ? "Final" : "Updated") · @refreshed.ToString("dd MMM yyyy, HH:mm") UTC</span>
+            }
+            <ReplayLinkActions @key="Navigation.Uri" Url="@Navigation.Uri" LinkLabel="2026 review link" ShowShare="false" />
+        </div>
     </header>
+
+    @if (!Personal)
+    {
+        <YearReviewPlayerSearch @key="selected" RatingType="selected" />
+    }
 
     <nav aria-label="Rating type">
         @foreach (var type in Enum.GetValues<RatingType>())
@@ -75,7 +84,14 @@
                                 var holder = record.Teams?.SelectMany(t => t.Players).FirstOrDefault(p => p.PlayerId == streak.PlayerId);
                                 <p class="streak">
                                     @card.Description @(Personal ? "· Last game as" : "by")
-                                    <bdi>@(holder?.Name ?? review.PlayerName ?? "Unknown player")</bdi>
+                                    @if (holder is not null)
+                                    {
+                                        @PlayerName(holder)
+                                    }
+                                    else
+                                    {
+                                        <bdi>@(review.PlayerName ?? "Unknown player")</bdi>
+                                    }
                                 </p>
                             }
                             else
@@ -100,7 +116,7 @@
                                                     <li class="@(player.IsProfilePlayer || player.PlayerId == record.Streak?.PlayerId ? "profile-player" : null)">
                                                         <span class="portrait preload-@player.Commander.ToString().ToLowerInvariant()" aria-hidden="true"></span>
                                                         <div>
-                                                            <bdi>@player.Name</bdi>
+                                                            @PlayerName(player)
                                                             <small>@(player.Commander == Commander.None ? "Unknown" : player.Commander.ToString())</small>
                                                         </div>
                                                     </li>
@@ -175,6 +191,18 @@
     private string? openingHash, failedHash;
     private bool loading, failed;
     private bool Personal => Toon.HasValue;
+    private RenderFragment PlayerName(HighlightPlayer player) => @<text>
+        @if (!Personal && player.ToonId is { } toon)
+        {
+            <a class="recap-link" href="@YearReviewLinks.PlayerPath(toon, selected)"
+               aria-label="@($"2026 recap for {player.Name}")"><bdi>@player.Name</bdi></a>
+        }
+        else
+        {
+            <bdi>@player.Name</bdi>
+        }
+    </text>;
+
     private RatingType selected => Rt is int rt && Enum.IsDefined((RatingType)rt) ? (RatingType)rt : RatingType.All;
     private IEnumerable<(YearHighlight Category, string Title, string Icon, string Description)> VisibleCards =>
         Cards.Where(card => card.Category switch

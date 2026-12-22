@@ -150,8 +150,11 @@ renames the table back and discards the four new fields.
 
 ## 2026 Year in Review
 
-The dashboard links to `/year-in-review/2026`. Each player profile links to a
-live summary for its selected rating type. Both views use the game's UTC date
+The dashboard links to `/year-in-review/2026`. The website navigation also
+links there through January 2027 UTC. The global page searches the ratings
+leaderboard by name and region. Search results, lineup names and profile
+headers link to live player recaps for the selected rating type. **Copy link**
+shares the current review URL. Both views use the game's UTC date
 and require a regular rating for an uploaded 3v3 replay without leavers.
 
 The global banner counts replays, distinct players, total replay time (each

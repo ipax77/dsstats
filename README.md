@@ -41,8 +41,8 @@ We really like people helping us with the project. Nevertheless, take your time 
 
 <details open="open"><summary>v3.4.0</summary>
 
->- **2026 Year in Review** is available from the dashboard. Explore global records for rated 3v3 games without leavers and open the replays behind the biggest comebacks and underdog wins.
->- Select **2026 highlights** on a player’s profile to see their peak rating, most frequent teammate, and longest winning and losing streaks. Each streak links to its final game.
+>- Open **2026 Review** in the website menu or **2026 Year in Review** on the dashboard to explore global records for rated 3v3 games without leavers. Search by player name and region or select a name in a lineup to open a personal recap.
+>- Select **2026 Recap** in a player’s profile header to see their peak rating, most frequent teammate, and longest winning and losing streaks. Use **Copy link** on either review to share the selected rating category.
 >- **Brawl Commanders** replays now show match modifiers and each player’s Aura picks and bonuses. In MAUI and mydsstats, use **Backfill Brawl data** to recover missing details from your original replay files without uploading them.
 >- **Middle control** now shows how many times the middle changed hands. Expand the chart to see when each team held it.
 >- MAUI and the Windows service can now find SC2 profiles without shortcuts. In MAUI, use **Settings → SC2 Profiles → Select SC2 folder** to add a custom location.
