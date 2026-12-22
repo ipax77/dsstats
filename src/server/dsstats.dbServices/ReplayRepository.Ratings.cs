@@ -7,10 +7,15 @@ namespace dsstats.dbServices;
 public partial class ReplayRepository
 {
     internal static IQueryable<ReplayRatingDto> QueryRatings(DsstatsContext context, string replayHash) =>
-        ProjectRatings(context.ByReplayHash(replayHash).SelectMany(r => r.Ratings));
+        ProjectRatings(context, context.ByReplayHash(replayHash).SelectMany(r => r.Ratings));
 
-    private static IQueryable<ReplayRatingDto> ProjectRatings(IQueryable<ReplayRating> ratings) =>
-        ratings
+    private static IQueryable<ReplayRatingDto> ProjectRatings(DsstatsContext context, IQueryable<ReplayRating> ratings)
+    {
+        // SQLite materializes the entire ReplayPlayerRatings/Players join before filtering the replay.
+        if (context.Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
+            ratings = ratings.AsSplitQuery();
+
+        return ratings
             .Select(s => new ReplayRatingDto()
             {
                 RatingType = s.RatingType,
@@ -32,6 +37,7 @@ public partial class ReplayRepository
                     }
                 }).ToList(),
             });
+    }
 
     public async Task<ReplayRatingDto?> GetReplayRating(string replayHash)
     {

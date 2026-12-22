@@ -73,6 +73,7 @@
 			<div class="replay-panel">
 				<div class="home-replay ds-detail-view">
 					<ReplayComponent @ref="replayComponent" ReplayDetails="replayDetails"
+									 LoadRatings="(replay, token) => DecoderRatings.LoadAsync(replay, token: token)"
 									 ModalPresentation="true"
 									 IsScrollable="true"
 									 IsCloseable="false"
@@ -186,9 +187,7 @@
 			{
 				return;
 			}
-			await DecoderRatings.LoadAsync(replayDetails, token: cts.Token);
 			latestReplayHash = replayDetails.ReplayHash;
-			replayComponent?.Update(replayDetails);
 		}
 		finally
 		{
@@ -207,9 +206,7 @@
 			{
 				return;
 			}
-			await DecoderRatings.LoadAsync(newDetails, token: cts.Token);
 			replayDetails = newDetails;
-			replayComponent?.Update(replayDetails);
 			await InvokeAsync(StateHasChanged);
 		}
 		finally
@@ -232,9 +229,7 @@
 			{
 				return;
 			}
-			await DecoderRatings.LoadAsync(nextDetails, token: cts.Token);
 			replayDetails = nextDetails;
-			replayComponent?.Update(replayDetails);
 			await InvokeAsync(StateHasChanged);
 		}
 		finally
