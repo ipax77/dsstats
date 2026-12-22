@@ -50,6 +50,8 @@ public partial class BuildsService
         await gate.WaitAsync(token);
         try
         {
+            // A release can win the race with cancellation of a queued waiter.
+            token.ThrowIfCancellationRequested();
             var current = MonthStart(now);
             var all = builds.TimePeriod == TimePeriod.AllTime;
             // A publication between the coverage and score queries must not cause
