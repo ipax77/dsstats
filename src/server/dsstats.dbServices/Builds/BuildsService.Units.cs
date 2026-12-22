@@ -99,6 +99,27 @@ public partial class BuildsService
         return unit ?? new();
     }
 
+    // Keep the cache in raw counts. Merge only aliases of the same form before
+    // dividing by the full commander sample (including builds without this unit).
+    private static List<BuildUnit> ComposeUnits(List<BuildUnit> raw, Commander commander, int samples)
+    {
+        var groups = raw.GroupBy(row =>
+        {
+            var unit = UnitCatalog.Resolve(row.RawName, commander);
+            return (unit.GroupId, unit.Key.FormId, Ambiguous: unit.Ambiguous ? row.RawName : null);
+        });
+        return groups.Select(group =>
+        {
+            var first = group.First();
+            return new BuildUnit
+            {
+                RawName = first.RawName,
+                Name = first.RawName,
+                Count = Math.Round(group.Sum(row => row.Count) / Math.Max(1, samples), 2)
+            };
+        }).OrderByDescending(unit => unit.Count).ToList();
+    }
+
     public async Task SetBuildResponseLifeAndCost(
         BuildsResponse buildResponse,
         Commander cmdr,
@@ -108,13 +129,18 @@ public partial class BuildsService
 
         foreach (var buildUnit in buildResponse.Units)
         {
-            var unitName = UnitMapNg.Resolve(buildUnit.Name, cmdr).CanonicalName;
-            if (!unitLifeCosts.TryGetValue(unitName, out var unitLifeCost))
+            var raw = buildUnit.RawName.Length > 0 ? buildUnit.RawName : buildUnit.Name;
+            var unit = UnitCatalog.Resolve(raw, cmdr);
+            buildUnit.Form = unit.Form;
+            buildUnit.Name = unit.Ambiguous ? raw : unit.DisplayName;
+            if (!unitLifeCosts.TryGetValue(unit.ProfileName, out var unitLifeCost))
             {
+                buildUnit.HasProfile = false;
+                buildUnit.Life = buildUnit.Cost = 0;
                 continue;
             }
 
-            buildUnit.Name = unitName;
+            buildUnit.HasProfile = true;
             buildUnit.Life = Math.Round(unitLifeCost.Life * buildUnit.Count, 2);
             buildUnit.Cost = Math.Round(unitLifeCost.Cost * buildUnit.Count, 2);
         }

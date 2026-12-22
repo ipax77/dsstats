@@ -1,3 +1,4 @@
+﻿@using dsstats.shared.Builder
 ﻿@using Microsoft.Extensions.Logging
 @using Microsoft.JSInterop
 @using System.Text.Json
@@ -43,19 +44,21 @@
     {
         Dictionary<string, UnitDatasetBuilder> builders = new(StringComparer.Ordinal);
 
-        foreach (var unit in spawn.Units)
+        var formation = new BuildFormation(spawn, Cmdr, team, UnitDisplayInfo);
+        foreach (var group in formation.Units)
         {
-            if (unit.Positions is { Count: > 0 } positions)
+            var unit = group.Unit;
+            string id = $"{unit.GroupId}/{unit.Key.FormId}";
+            foreach (var observation in group.Positions)
             {
-                var builder = GetOrAddDatasetBuilder(builders, unit.Name, positions.Count / 2);
-                builder.EnsureAdditionalCapacity(positions.Count / 2);
-
-                for (int i = 0; i + 1 < positions.Count; i += 2)
+                if (observation.Cell is not { } cell) continue;
+                if (!builders.TryGetValue(id, out var builder))
                 {
-                    Point point = new(positions[i], positions[i + 1]);
-                    (var x, var y) = GetRotatedPoint(point, team);
-                    builder.AddPoint(x, y);
+                    builder = new(id, unit.FormLabel, unit.Radius, unit.Color, group.Positions.Count);
+                    builders.Add(id, builder);
                 }
+                var (x, y) = BuildGrid.Project(cell);
+                builder.AddPoint(x, y);
             }
         }
 
@@ -66,50 +69,6 @@
         }
 
         return datasets;
-    }
-
-    private UnitDatasetBuilder GetOrAddDatasetBuilder(
-        Dictionary<string, UnitDatasetBuilder> builders,
-        string dbName,
-        int initialCapacity)
-    {
-        if (builders.TryGetValue(dbName, out var builder))
-        {
-            return builder;
-        }
-
-        var representation = UnitDisplayInfo is not null && UnitDisplayInfo.TryGetValue(dbName, out var resolved)
-            ? resolved
-            : UnitMapNg.Resolve(dbName, Cmdr);
-
-        builder = new(
-            dbName,
-            representation.DisplayName,
-            representation.Radius,
-            representation.Color,
-            initialCapacity);
-        builders.Add(dbName, builder);
-        return builder;
-    }
-
-    private (double x, double y) GetRotatedPoint(Point point, int team)
-    {
-        (var x, var y) = RotatePoint(point);
-        x = team == 2 ? (x - 62.23907) / 2.0 : (x - 176.79037) / 2.0;
-        y = y - 107.97919;
-        return new(Math.Round((-x + 8 - 0.1), 2), Math.Round(y + 0.5, 2));
-    }
-
-    public static (double, double) RotatePoint(Point pointToRotate)
-    {
-        double centerX = 128.0;
-        double centerY = 120.0;
-        double angleInRadians = -45 * (Math.PI / 180);
-        double cosTheta = Math.Cos(angleInRadians);
-        double sinTheta = Math.Sin(angleInRadians);
-        var x = (cosTheta * (pointToRotate.X - centerX) - sinTheta * (pointToRotate.Y - centerY) + centerX);
-        var y = (sinTheta * (pointToRotate.X - centerX) + cosTheta * (pointToRotate.Y - centerY) + centerY);
-        return (x, y);
     }
 
     public async Task Update(
@@ -360,15 +319,6 @@
         public string Color { get; }
         public List<CmdrBubbleDataPoint> Data { get; }
 
-        public void EnsureAdditionalCapacity(int additionalCapacity)
-        {
-            var neededCapacity = Data.Count + additionalCapacity;
-            if (Data.Capacity < neededCapacity)
-            {
-                Data.Capacity = neededCapacity;
-            }
-        }
-
         public void AddPoint(double x, double y)
         {
             Data.Add(new CmdrBubbleDataPoint()
@@ -425,9 +375,4 @@
             return string.CompareOrdinal(left.Label, right.Label);
         }
     }
-
-    public record Point(int X, int Y)
-    {
-        public static readonly Point Zero = new(0, 0);
-    };
 }

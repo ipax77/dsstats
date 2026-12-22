@@ -108,7 +108,7 @@ namespace dsstats.maui
             builder.Services.AddScoped<IPlayerService, apiServices.PlayerService>();
             builder.Services.AddScoped<IPlayerProfileService, apiServices.PlayerProfileService>();
             builder.Services.AddScoped<IStatsService, apiServices.StatsService>();
-            builder.Services.AddScoped<IUnitLifeCostService, NoOpUnitLifeCostService>();
+            builder.Services.AddScoped<IUnitLifeCostService, CatalogUnitLifeCostService>();
 
             builder.Services.AddScoped<IReplayRepository, ReplayRepository>();
             builder.Services.AddKeyedScoped<IReplayRepository, apiServices.ReplayRepository>("api");

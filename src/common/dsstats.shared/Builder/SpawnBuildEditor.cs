@@ -2,11 +2,6 @@ namespace dsstats.shared.Builder;
 
 public enum BuildLayer : byte { Ground, Air, Colossus }
 
-public readonly record struct BuildCell(int X, int Y)
-{
-    public bool IsOnBoard => (uint)X < SpawnBuilderFen.Width && (uint)Y < SpawnBuilderFen.Height;
-}
-
 public sealed record PlacedBuildUnit(int Id, BuilderUnitDefinition Definition, BuildCell Cell)
 {
     public BuildLayer Layer => Definition.Layer;
@@ -75,9 +70,10 @@ public sealed class SpawnBuildEditor
     {
         var editor = new SpawnBuildEditor(fen.Commander, fen.Team, rules);
         BuilderValidation.ValidateSpawn(fen.Commander, fen.Team, fen.Spawn);
+        var formation = BuildFormation.FromBuilder(fen.Spawn, fen.Commander, fen.Team);
         if (BuilderUnitCatalog.IsCommander(fen.Commander))
         {
-            var plan = PlacementPlanner.Place(new(fen.Commander, fen.Team, fen.Spawn));
+            var plan = PlacementPlanner.Resolve(formation.ForPlacement());
             if (plan.UnplacedCount > 0)
                 throw new BuilderValidationException($"Cannot import {plan.UnplacedCount} units. The original FEN was preserved.");
             foreach (var unit in plan.Units)
@@ -88,13 +84,10 @@ public sealed class SpawnBuildEditor
             }
             return editor;
         }
-        foreach (var group in fen.Spawn.Units)
+        foreach (var (definition, cell) in formation.ForPlacement())
         {
-            if (!BuilderUnitCatalog.TryGetUnit(fen.Commander, group.Name, out var definition) || group.Positions is null) continue;
-            for (var i = 0; i + 1 < group.Positions.Count; i += 2)
-                if (SpawnBuilderFen.TryGetCell(fen.Team, group.Positions[i], group.Positions[i + 1], out var cell))
-                    if (!editor.TryAdd(definition, new(cell.X, cell.Y), out _, out var error))
-                        throw new BuilderValidationException($"Cannot import {definition.Name} at ({cell.X}, {cell.Y}). {error} The original FEN was preserved.");
+            if (!editor.TryAdd(definition, new(cell.X, cell.Y), out _, out var error))
+                throw new BuilderValidationException($"Cannot import {definition.Name} at ({cell.X}, {cell.Y}). {error} The original FEN was preserved.");
         }
         return editor;
     }

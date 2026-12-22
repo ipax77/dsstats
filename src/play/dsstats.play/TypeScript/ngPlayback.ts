@@ -154,7 +154,7 @@ export function getUnitAliveHighlightKey(replay: NormalizedReplay, unitIndex: nu
     return createAliveUnitHighlightKey(
         getUnitTeamId(replay, unitIndex),
         getUnitCommander(replay, unitIndex),
-        getUnitName(replay, unitIndex));
+        getUnitKind(replay, unitIndex)?.groupId || getUnitName(replay, unitIndex));
 }
 
 export function resolveUnitPosition(replay: NormalizedReplay, unitIndex: number, currentGameloop: number): Point {
@@ -217,6 +217,9 @@ function normalizeUnitKind(value: unknown): NormalizedUnitKind {
     const unitKind = asObject(value);
     return {
         name: readString(unitKind, "name", "Name"),
+        groupId: readString(unitKind, "groupId", "GroupId"),
+        formId: readString(unitKind, "formId", "FormId"),
+        iconName: readString(unitKind, "iconName", "IconName"),
         commander: readString(unitKind, "commander", "Commander"),
         radius: readNumber(unitKind, "radius", "Radius", 8),
         color: readString(unitKind, "color", "Color", "#EC7063"),

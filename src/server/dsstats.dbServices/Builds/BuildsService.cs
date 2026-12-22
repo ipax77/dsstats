@@ -45,7 +45,7 @@ public partial class BuildsService(
                 Stats = raw.Stats,
                 Replays = raw.Replays,
                 SampleReplay = raw.SampleReplay,
-                Units = raw.Units.Select(u => new BuildUnit { Name = u.RawName, RawName = u.RawName, Count = u.Count }).ToList()
+                Units = ComposeUnits(raw.Units, request.Interest, raw.Stats.CmdrCount)
             };
             await SetBuildResponseLifeAndCost(result, request.Interest, token);
             return result;
@@ -133,6 +133,7 @@ public partial class BuildsService(
                          };
         var result = await unitsquery
             .OrderByDescending(o => o.UnitCount)
+            .ThenBy(o => o.Name)
             .ToListAsync(token);
 
         var buildStats = await CreateBuildStats(request, timeInfo, context, token);
@@ -144,7 +145,7 @@ public partial class BuildsService(
             {
                 RawName = s.Name,
                 Name = s.Name,
-                Count = buildStats.CmdrCount == 0 ? s.UnitCount : Math.Round(s.UnitCount / (double)buildStats.CmdrCount, 2)
+                Count = s.UnitCount
             }).ToList()
         };
         return response;

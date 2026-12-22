@@ -1,0 +1,5 @@
+{
+  "Horner/assault-galleon": {"reason": "Use the same reviewed hull cost for both forms until Drone Hangar accounting is reviewed", "source": "DsUnits 2026-12-22"},
+  "Nova/railgun-turret": {"reason": "RailgunTurret and the two identical Railgun Turret profile projections refer to the same turret", "source": "DsUnits 2026-12-22"},
+  "Tychus/nikara": {"profile": "Lt. Layna Nikara", "reason": "Match the server spelling while preserving the original builder name", "source": "DsUnits 2026-12-22"}
+}

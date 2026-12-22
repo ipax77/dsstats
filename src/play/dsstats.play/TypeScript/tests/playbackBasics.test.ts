@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { clipSumLine, clamp, withAlpha } from "../canvasUtils";
-import { getReplayUnitCount, getUnitSpawnGameloop, resolveUnitPosition, normalizeReplayNg } from "../ngPlayback";
+import { getUnitAliveHighlightKey, getUnitKind, getReplayUnitCount, getUnitSpawnGameloop, resolveUnitPosition, normalizeReplayNg } from "../ngPlayback";
 import { createAliveUnitHighlightKey, normalizeMiddleControl, normalizeReplay, normalizeSummary } from "../normalization";
 import { createObjectiveDeathAnnouncements, createSpawnWaveTable, fitText, getActiveSpawnWaveEvents, getSpawnWaveEventAlpha, isEndSummaryVisible } from "../rendering";
 import { resolveAliveUnitHighlightToggle, syncAliveUnitHighlightSelection } from "../state";
@@ -9,6 +9,21 @@ import type { LandmarkGeometry } from "../types";
 import { hydrateUnitIcons, unitIconCatalog } from "../unitIcons";
 
 describe("spawn playback basics", () => {
+    it("keeps the catalog form while highlighting both modes together", () => {
+        const metadata = createNgReplayMetadata();
+        metadata.UnitKinds = ["fighter", "assault"].map(form => ({
+            Name: "Viking", Commander: "Terran", FormId: form, GroupId: "viking", IconName: "Viking"
+        }));
+        const replay = normalizeReplayNg(metadata, createInt32Bytes([
+            1, 0, 0, 1, 0, 200, 0, 0, 0, -1, 0,
+            2, 0, 1, 1, 0, 200, 0, 0, 0, -1, 0
+        ]), new Uint8Array(), new Uint8Array(), new Uint8Array());
+        expect(getUnitKind(replay, 0)?.formId).toBe("fighter");
+        expect(getUnitKind(replay, 1)?.formId).toBe("assault");
+        expect(getUnitAliveHighlightKey(replay, 0)).toBe("1|6:Terran|6:viking");
+        expect(getUnitAliveHighlightKey(replay, 1)).toBe(getUnitAliveHighlightKey(replay, 0));
+    });
+
     it("normalizes PascalCase replay DTOs and sorts units by spawn time", () => {
         const replay = normalizeReplay({
             DurationGameloop: 500,

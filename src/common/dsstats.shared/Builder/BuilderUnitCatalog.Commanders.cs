@@ -239,7 +239,7 @@ public static partial class BuilderUnitCatalog
             new("Reaper", 'a', 'q', 1),
             new("Hellion", 'b', 'w', 2),
             new("Hellbat", 'c', 'e', 2),
-            new("Assault Galleon", 'd', 'a', 4, IsAir: true),
+            new("Assault Galleon", 'd', 'a', 4, IsAir: true, ReplayName: "HornerAssaultGalleon"),
             // The live Tutorial binds Drone Hangar to D despite the card's column 1.
             // Select the hull above the footprint at the 2560×1440 reference zoom.
             new("Assault Galleon (Drone Hangar)", 'e', 'a', 4, IsAir: true, ReplayName: "HornerAssaultGalleonUpgraded",

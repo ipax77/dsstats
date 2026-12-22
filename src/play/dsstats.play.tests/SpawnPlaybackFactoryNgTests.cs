@@ -96,6 +96,40 @@ public sealed class SpawnPlaybackFactoryNgTests
         Assert.AreEqual(probeLifetimeGameloops, points[^1].GameloopOffset);
     }
 
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void FormsRenderSeparatelyButShareHighlightsAndKills(bool fighterFirst)
+    {
+        var replay = new ReplayDto
+        {
+            Duration = 120,
+            Players = [new() { TeamId = 1, GamePos = 1, Race = Commander.Horner }]
+        };
+        SpawnPlaybackUnitSidecarDto Make(int index, string name, int kill) =>
+            new(index, name, 1, 0, 60, 60, 200, 80, 80, [kill]);
+        var fighter = Make(1, "HornerDeimosVikingFighter", 30);
+        var assault = Make(2, "HornerDeimosVikingAssault", 60);
+        var sidecar = new SpawnPlaybackSidecarDto(400, 112, [new(1,
+            [fighterFirst ? fighter : assault, fighterFirst ? assault : fighter,
+             Make(3, "FutureUnit", 110)])], []);
+        var playback = SpawnPlaybackFactoryNg.Create(replay, sidecar);
+
+        Assert.AreEqual(12, playback.UnitKinds.Single(k => k.FormId == "fighter").Radius);
+        Assert.AreEqual(10, playback.UnitKinds.Single(k => k.FormId == "assault").Radius);
+        Assert.AreEqual("#EC7063", playback.UnitKinds.Single(k => k.Name == "FutureUnit").Color);
+        Assert.AreEqual(2, playback.Summary.TopUnits.Single(u => u.UnitName == "Deimos Viking").Kills);
+        List<AliveUnitRow> rows = [];
+        foreach (var time in new[] { 70, 40, 70 })
+        {
+            SpawnPlaybackAliveUnits.UpdateRows(playback, time, true, rows, [], []);
+            var row = rows.Single(r => r.UnitName == "Deimos Viking");
+            Assert.AreEqual("1|6:Horner|13:deimos-viking", row.HighlightKey);
+            Assert.AreEqual(2, row.AliveCount);
+            Assert.AreEqual(time >= 60 ? 2 : 1, row.CurrentKills);
+        }
+    }
+
     private static SpawnPlaybackBinaryPayloadNg GetBinaryPayload(SpawnPlaybackReplayNg playback, string datasetId)
     {
         var payload = playback.BinaryPayloads.FirstOrDefault(payload => payload.DatasetId == datasetId);

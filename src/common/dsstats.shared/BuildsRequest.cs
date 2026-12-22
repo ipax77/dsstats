@@ -45,14 +45,12 @@ public class BuildStats
 public class BuildUnit
 {
     public string RawName { get; set; } = string.Empty;
-    public string Form => RawName switch
-    {
-        "HornerDeimosVikingFighter" => "Fighter",
-        "HornerDeimosVikingAssault" => "Assault",
-        "HornerAssaultGalleonUpgraded" => "Upgraded",
-        "HornerAssaultGalleon" => "Base",
-        _ => ""
-    };
+    public string Form { get; set; } = string.Empty;
+    public bool HasProfile { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Label => Form.Length == 0 ? Name : $"{Name} {Form}";
+
     public string Name { get; set; } = string.Empty;
     public double Count { get; set; }
     public double Cost { get; set; }

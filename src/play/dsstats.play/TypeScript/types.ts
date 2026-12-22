@@ -92,6 +92,9 @@ export interface UnitRender {
 }
 
 export interface NormalizedUnitKind {
+    groupId?: string;
+    formId?: string;
+    iconName?: string;
     name: string;
     commander: string;
     radius: number;

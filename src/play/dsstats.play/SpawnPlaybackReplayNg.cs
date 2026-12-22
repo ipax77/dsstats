@@ -26,7 +26,14 @@ public sealed record SpawnPlaybackUnitKindNg(
     string Name,
     string Commander,
     double Radius,
-    string Color);
+    string Color)
+{
+    public string GroupId { get; init; } = Name;
+    public string FormId { get; init; } = "";
+    public string IconName { get; init; } = Name;
+    public string ProfileName { get; init; } = Name;
+    public string GroupColor { get; init; } = Color;
+}
 
 public sealed record SpawnPlaybackBinaryPayloadNg(
     string DatasetId,

@@ -40,7 +40,9 @@ public static partial class SpawnPlaybackFactoryNg
             byte[] killGameloopBytes = AllocateBytes(counts.KillCount, sizeof(int));
             List<SpawnPlaybackPlayerNg> players = new(sidecarPlayers.Length);
             List<SpawnPlaybackUnitKindNg> unitKinds = [];
+            Dictionary<(Commander, string), int> rawIndexes = [];
             Dictionary<UnitKindKey, int> unitKindIndexes = [];
+            Dictionary<(Commander, string), int> summaryIndexes = [];
             Dictionary<PathKey, int> pathIndexes = [];
             List<PathKey> paths = [];
             Dictionary<PlayerUnitSummaryKey, int> killsByPlayerUnit = [];
@@ -105,7 +107,14 @@ public static partial class SpawnPlaybackFactoryNg
                         boundsTargetY = MapHeight - sidecarUnit.SpawnY;
                     }
 
-                    int unitKindIndex = GetUnitKindIndex(unitKinds, unitKindIndexes, commander, sidecarUnit.Name);
+                    var rawKey = (commander, sidecarUnit.Name);
+                    if (!rawIndexes.TryGetValue(rawKey, out int unitKindIndex))
+                    {
+                        var unit = UnitCatalog.Resolve(sidecarUnit.Name, commander);
+                        unitKindIndex = GetUnitKindIndex(unitKinds, unitKindIndexes, unit);
+                        rawIndexes.Add(rawKey, unitKindIndex);
+                        summaryIndexes.TryAdd((commander, unit.GroupId), unitKindIndex);
+                    }
                     PathKey path = CreatePath(
                         sidecarUnit.SpawnX,
                         sidecarUnit.SpawnY,
@@ -120,7 +129,9 @@ public static partial class SpawnPlaybackFactoryNg
                     WriteKillGameloops(killGameloopBytes, sidecarUnit.KillGameloops, ref killIndex);
                     if (unitKillCount > 0)
                     {
-                        var summaryKey = new PlayerUnitSummaryKey(playerIndex, unitKindIndex);
+                        // Render each form separately but count kills once per player and unit family.
+                        int summaryIndex = summaryIndexes[(commander, unitKinds[unitKindIndex].GroupId)];
+                        var summaryKey = new PlayerUnitSummaryKey(playerIndex, summaryIndex);
                         killsByPlayerUnit.TryGetValue(summaryKey, out int existingKills);
                         killsByPlayerUnit[summaryKey] = existingKills + unitKillCount;
                     }
@@ -279,23 +290,23 @@ public static partial class SpawnPlaybackFactoryNg
     private static int GetUnitKindIndex(
         List<SpawnPlaybackUnitKindNg> unitKinds,
         Dictionary<UnitKindKey, int> unitKindIndexes,
-        Commander commander,
-        string unitName)
+        ResolvedUnitRepresentation unit)
     {
-        var representation = UnitMapNg.Resolve(unitName, commander);
-        var key = new UnitKindKey(commander, representation.DisplayName);
+        var key = new UnitKindKey(unit.Key.Commander, unit.GroupId, unit.Key.FormId);
         if (unitKindIndexes.TryGetValue(key, out int index))
-        {
             return index;
-        }
 
         index = unitKinds.Count;
         unitKindIndexes.Add(key, index);
-        unitKinds.Add(new(
-            representation.DisplayName,
-            commander.ToString(),
-            representation.Radius,
-            representation.Color));
+        unitKinds.Add(new(unit.DisplayName, key.Commander.ToString(), unit.Radius, unit.Color)
+        {
+            GroupId = unit.GroupId,
+            FormId = unit.Key.FormId,
+            ProfileName = unit.ProfileName,
+            IconName = unit.CanonicalName,
+            GroupColor = UnitCatalog.TryGet(unit.Key with { FormId = "" }, out var parent)
+                ? parent.Color : unit.Color
+        });
         return index;
     }
 

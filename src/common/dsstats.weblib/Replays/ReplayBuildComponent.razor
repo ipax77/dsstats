@@ -187,11 +187,11 @@
                     @foreach (var unit in DisplayedSpawn.Units.OrderByDescending(o => o.Count))
                         {
                             var representation = GetUnitRepresentation(unit.Name);
-                            <tr @onmouseover="e => HighlightUnits(representation.DisplayName)">
+                            <tr @onmouseover="e => HighlightUnits(representation.FormLabel)">
                                 <td>
                                     <span class="unit-color-indicator" style="background-color: @($"{representation.Color}CC")"></span>
                                 </td>
-                                <td>@representation.DisplayName</td>
+                                <td>@representation.FormLabel</td>
                                 <td class="text-start">
                                     @unit.Count
                                     @if (unit.Special > 0)
@@ -383,8 +383,8 @@
                 continue;
             }
 
-            var representation = UnitMapNg.Resolve(unit.Name, Player.Race);
-            if (unitLifeCosts.TryGetValue(representation.CanonicalName, out var lifeCost))
+            var representation = UnitCatalog.Resolve(unit.Name, Player.Race);
+            if (unitLifeCosts.TryGetValue(representation.ProfileName, out var lifeCost))
             {
                 representation = representation with
                 {
@@ -481,8 +481,8 @@
             return representation;
         }
 
-        representation = UnitMapNg.Resolve(unitName, Player.Race);
-        return unitLifeCosts.TryGetValue(representation.CanonicalName, out var lifeCost)
+        representation = UnitCatalog.Resolve(unitName, Player.Race);
+        return unitLifeCosts.TryGetValue(representation.ProfileName, out var lifeCost)
             ? representation with { Cost = lifeCost.Cost, Life = lifeCost.Life }
             : representation;
     }

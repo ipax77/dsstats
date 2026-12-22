@@ -31,13 +31,13 @@ internal sealed record AliveUnitRow(
     int AliveCount,
     int CurrentKills);
 
-internal readonly record struct AliveUnitKey(int TeamId, string Commander, string UnitName);
+internal readonly record struct AliveUnitKey(int TeamId, string Commander, string GroupId);
 
-internal readonly record struct AliveUnitAccumulator(int AliveCount, int CurrentKills, string? UnitColor)
+internal readonly record struct AliveUnitAccumulator(int AliveCount, int CurrentKills, string? UnitColor, string UnitName = "")
 {
-    public AliveUnitAccumulator Add(string unitColor, int kills)
+    public AliveUnitAccumulator Add(SpawnPlaybackUnitKindNg kind, int kills)
     {
-        return new(AliveCount + 1, CurrentKills + kills, UnitColor ?? unitColor);
+        return new(AliveCount + 1, CurrentKills + kills, kind.GroupColor, kind.Name);
     }
 }
 

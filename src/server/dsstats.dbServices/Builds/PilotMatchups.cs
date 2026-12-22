@@ -9,16 +9,16 @@ internal static class PilotMatchups
 
     // Keep an explicit allowlist. Most database weapons have no record of
     // activation, minimum damage, armor bypass or how tagged scaling works.
-    private static Mode[] Modes(PilotUnit unit, string raw) => (unit.Commander, unit.Name, raw) switch
+    private static Mode[] Modes(PilotUnit unit, string raw) => (unit.Commander, unit.Name, UnitCatalog.Resolve(raw, unit.Commander).Key.FormId) switch
     {
         (Commander.Horner, "Sovereign Battlecruiser", _) =>
         [
             new("Mini Yamato Gun", "Reactor enabled", Prerequisite: "Overcharged Reactor"),
             new("ATX Laser Battery", "Reactor disabled")
         ],
-        (Commander.Horner, "Deimos Viking", "HornerDeimosVikingAssault") =>
+        (Commander.Horner, "Deimos Viking", "assault") =>
             [new("Gatling Cannon", "Assault · ground", "Game data indicates one direct hit. The unit table lists two. Piercing excluded.")],
-        (Commander.Horner, "Deimos Viking", "HornerDeimosVikingFighter") =>
+        (Commander.Horner, "Deimos Viking", "fighter") =>
             [new("Lanzer Torpedos", "Fighter · air")],
         (Commander.Horner, "Strike Fighter", _) =>
             [new("Precision Strike", "One direct strike", "Game data suggests armor bypass and no weapon scaling, unlike the stored profile. No Napalm Payload.")],
@@ -54,7 +54,7 @@ internal static class PilotMatchups
         var profiles = data.Units.GroupBy(u => (u.Commander, u.Name))
             .Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single());
         PilotUnit? Resolve(Commander commander, string raw) =>
-            profiles.GetValueOrDefault((commander, UnitMap.GetNormalizedUnitName(raw, commander)));
+            profiles.GetValueOrDefault((commander, UnitCatalog.Resolve(raw, commander).ProfileName));
         var ownCosts = sample.Own.ToDictionary(p => p.Key, p => p.Value * (double)(Resolve(builds.Interest, p.Key)?.Cost ?? 0));
         var enemyCosts = sample.Enemy.ToDictionary(p => p.Key, p => p.Value * (double)(Resolve(builds.Versus, p.Key)?.Cost ?? 0));
         var total = ownCosts.Values.Sum() + enemyCosts.Values.Sum();

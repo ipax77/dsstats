@@ -12,16 +12,11 @@ public sealed record SpawnBuilderFenResult(
 public static class SpawnBuilderFen
 {
     public const ushort FormatVersion = 1;
-    public const int Width = 29;
-    public const int Height = 29;
+    public const int Width = BuildGrid.Width;
+    public const int Height = BuildGrid.Height;
 
     public readonly record struct Cell(int X, int Y);
     private const string Prefix = "DSF1";
-
-    private static readonly BuildGrid Team1Grid = BuildGrid.Create(
-        new(165, 174), new(182, 157), new(171, 146), new(154, 163));
-    private static readonly BuildGrid Team2Grid = BuildGrid.Create(
-        new(84, 93), new(101, 76), new(90, 65), new(73, 82));
 
     public static string Encode(
         Commander commander,
@@ -34,7 +29,6 @@ public static class SpawnBuilderFen
         if (BuilderUnitCatalog.IsCommander(commander))
             BuilderValidation.ValidateSpawn(commander, team, spawn);
 
-        var grid = GetGrid(team);
         char[] ground = new char[Width * Height];
         char[] air = new char[Width * Height];
         char[]? colossusLayer = null;
@@ -55,7 +49,7 @@ public static class SpawnBuilderFen
             };
             for (var index = 0; index + 1 < positions.Count; index += 2)
             {
-                if (grid.TryNormalize(new(positions[index], positions[index + 1]), out var normalized))
+                if (BuildGrid.TryGetCell(team, new(positions[index], positions[index + 1]), out var normalized))
                 {
                     int slot = normalized.Y * Width + normalized.X;
                     if (board[slot] != '\0')
@@ -171,10 +165,9 @@ public static class SpawnBuilderFen
             ? ReadOnlySpan<char>.Empty
             : parts[(layerSeparator + upgradeSeparator + 2)..];
 
-        var grid = GetGrid(team);
         Dictionary<char, List<int>> positionsBySymbol = [];
-        DecodeBoard(parts[..layerSeparator], commander, false, grid, positionsBySymbol);
-        DecodeBoard(airLayer, commander, true, grid, positionsBySymbol);
+        DecodeBoard(parts[..layerSeparator], commander, false, team, positionsBySymbol);
+        DecodeBoard(airLayer, commander, true, team, positionsBySymbol);
 
         List<UnitDto> units = new(positionsBySymbol.Count);
         foreach (var definition in BuilderUnitCatalog.GetUnits(commander))
@@ -209,8 +202,6 @@ public static class SpawnBuilderFen
     {
         var decoded = Decode(fen);
         var targetTeam = decoded.Team == 1 ? 2 : 1;
-        var sourceTop = decoded.Team == 1 ? new GridPoint(165, 174) : new GridPoint(84, 93);
-        var targetTop = targetTeam == 1 ? new GridPoint(165, 174) : new GridPoint(84, 93);
         foreach (var unit in decoded.Spawn.Units)
         {
             var positions = unit.Positions;
@@ -221,17 +212,11 @@ public static class SpawnBuilderFen
 
             for (var index = 0; index + 1 < positions.Count; index += 2)
             {
-                var x = positions[index] - sourceTop.X;
-                var y = positions[index + 1] - sourceTop.Y;
-                // Reflect around the build area's top-left to bottom-right center line.
-                const double lineX = -5.5;
-                const double lineY = -5.5;
-                const double directionX = 17;
-                const double directionY = -17;
-                var projection = 2 * ((x - lineX) * directionX + (y - lineY) * directionY)
-                    / (directionX * directionX + directionY * directionY);
-                positions[index] = targetTop.X + (int)Math.Round(lineX + projection * directionX - (x - lineX));
-                positions[index + 1] = targetTop.Y + (int)Math.Round(lineY + projection * directionY - (y - lineY));
+                if (!BuildGrid.TryGetCell(decoded.Team, new(positions[index], positions[index + 1]), out var cell)
+                    || !BuildGrid.TryGetMapPosition(targetTeam, BuildGrid.Mirror(cell), out var target))
+                    throw new FormatException("Unit is outside the Direct Strike build area.");
+                positions[index] = target.X;
+                positions[index + 1] = target.Y;
             }
         }
 
@@ -292,7 +277,7 @@ public static class SpawnBuilderFen
         ReadOnlySpan<char> encoded,
         Commander commander,
         bool isAir,
-        BuildGrid grid,
+        int team,
         Dictionary<char, List<int>> positionsBySymbol)
     {
         var x = 0;
@@ -332,8 +317,8 @@ public static class SpawnBuilderFen
                 throw new FormatException("Invalid unit layer in builder FEN.");
             }
 
-            var normalized = new GridPoint(x++, Height - 1 - encodedRow);
-            if (!grid.TryDenormalize(normalized, out var mapPoint))
+            var normalized = new BuildCell(x++, Height - 1 - encodedRow);
+            if (!BuildGrid.TryGetMapPosition(team, normalized, out var mapPoint))
             {
                 throw new FormatException("Unit is outside the Direct Strike build area.");
             }
@@ -375,103 +360,21 @@ public static class SpawnBuilderFen
         }
     }
 
-    private static BuildGrid GetGrid(int team) => team == 1 ? Team1Grid : Team2Grid;
-
     public static bool TryGetCell(int team, int mapX, int mapY, out Cell cell)
     {
-        if (team is not (1 or 2)
-            || !GetGrid(team).TryNormalize(new(mapX, mapY), out var normalized))
-        {
-            cell = default;
-            return false;
-        }
+        bool valid = BuildGrid.TryGetCell(team, new(mapX, mapY), out var normalized);
         cell = new(normalized.X, normalized.Y);
-        return true;
+        return valid;
     }
 
     public static bool TryGetMapPosition(int team, Cell cell, out int mapX, out int mapY)
     {
-        if (team is not (1 or 2)
-            || !GetGrid(team).TryDenormalize(new(cell.X, cell.Y), out var position))
-        {
-            mapX = mapY = 0;
-            return false;
-        }
-        mapX = position.X;
-        mapY = position.Y;
-        return true;
+        bool valid = BuildGrid.TryGetMapPosition(team, new(cell.X, cell.Y), out var point);
+        mapX = point.X;
+        mapY = point.Y;
+        return valid;
     }
 
     public static bool IsValidCell(int team, Cell cell) =>
-        team is 1 or 2 && GetGrid(team).TryDenormalize(new(cell.X, cell.Y), out _);
-
-    private readonly record struct GridPoint(int X, int Y);
-
-    private sealed class BuildGrid
-    {
-        private readonly GridPoint origin;
-        private readonly GridPoint[] vertices;
-
-        private BuildGrid(GridPoint origin, GridPoint[] vertices)
-        {
-            this.origin = origin;
-            this.vertices = vertices;
-        }
-
-        public static BuildGrid Create(GridPoint top, GridPoint right, GridPoint bottom, GridPoint left)
-        {
-            GridPoint[] vertices = [left, top, right, bottom];
-            var minX = vertices.Min(point => point.X);
-            var maxX = vertices.Max(point => point.X);
-            var minY = vertices.Min(point => point.Y);
-            var maxY = vertices.Max(point => point.Y);
-            if (maxX - minX + 1 != Width || maxY - minY + 1 != Height)
-            {
-                throw new InvalidOperationException("Builder grid dimensions do not match its map bounds.");
-            }
-            return new(new(minX, minY), vertices);
-        }
-
-        public bool TryNormalize(GridPoint point, out GridPoint normalized)
-        {
-            if (IsInside(point, vertices))
-            {
-                normalized = new(point.X - origin.X, point.Y - origin.Y);
-                return true;
-            }
-            normalized = default;
-            return false;
-        }
-
-        public bool TryDenormalize(GridPoint point, out GridPoint mapPoint)
-        {
-            if ((uint)point.X < Width && (uint)point.Y < Height)
-            {
-                var candidate = new GridPoint(origin.X + point.X, origin.Y + point.Y);
-                if (IsInside(candidate, vertices))
-                {
-                    mapPoint = candidate;
-                    return true;
-                }
-            }
-            mapPoint = default;
-            return false;
-        }
-
-        private static bool IsInside(GridPoint point, ReadOnlySpan<GridPoint> vertices)
-        {
-            for (var index = 0; index < vertices.Length; index++)
-            {
-                var first = vertices[index];
-                var second = vertices[(index + 1) % vertices.Length];
-                var cross = (point.X - first.X) * (second.Y - first.Y)
-                    - (point.Y - first.Y) * (second.X - first.X);
-                if (cross < 0)
-                {
-                    return false;
-                }
-            }
-            return true;
-        }
-    }
+        team is 1 or 2 && BuildGrid.IsValid(new(cell.X, cell.Y));
 }

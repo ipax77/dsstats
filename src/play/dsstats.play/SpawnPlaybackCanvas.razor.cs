@@ -472,7 +472,7 @@ public partial class SpawnPlaybackCanvas
 
             var player = replay.Players[playerIndex];
             var unitKind = replay.UnitKinds[unitKindIndex];
-            var aliveUnitKey = new AliveUnitKey(player.TeamId, player.Commander, unitKind.Name);
+            var aliveUnitKey = new AliveUnitKey(player.TeamId, player.Commander, unitKind.GroupId);
             if (!seenUnits.Add(aliveUnitKey))
             {
                 continue;
@@ -494,13 +494,12 @@ public partial class SpawnPlaybackCanvas
                 continue;
             }
 
-            var representation = UnitMapNg.Resolve(unitKind.Name, commander);
-            if (!lifeCosts.TryGetValue(representation.CanonicalName, out var unitLifeCost))
+            if (!lifeCosts.TryGetValue(unitKind.ProfileName, out var unitLifeCost))
             {
                 continue;
             }
 
-            var key = SpawnPlaybackAliveUnits.CreateHighlightKey(player.TeamId, player.Commander, unitKind.Name);
+            var key = SpawnPlaybackAliveUnits.CreateHighlightKey(player.TeamId, player.Commander, unitKind.GroupId);
             entries.TryAdd(key, new(key, unitLifeCost.Cost, unitLifeCost.Life));
         }
 

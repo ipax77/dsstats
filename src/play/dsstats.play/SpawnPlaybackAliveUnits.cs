@@ -74,9 +74,9 @@ internal static class SpawnPlaybackAliveUnits
 
             int killOffset = SpawnPlaybackBinaryPayloads.ReadUnitRowInt(unitBytes, rowIndex, SpawnPlaybackBinaryPayloads.UnitRowKillOffsetOffset);
             int killCount = SpawnPlaybackBinaryPayloads.ReadUnitRowInt(unitBytes, rowIndex, SpawnPlaybackBinaryPayloads.UnitRowKillCountOffset);
-            var key = new AliveUnitKey(player.TeamId, player.Commander, unitKind.Name);
+            var key = new AliveUnitKey(player.TeamId, player.Commander, unitKind.GroupId);
             aliveUnitAccumulators.TryGetValue(key, out var row);
-            aliveUnitAccumulators[key] = row.Add(unitKind.Color, GetCurrentKills(killBytes, killOffset, killCount, renderGameloop));
+            aliveUnitAccumulators[key] = row.Add(unitKind, GetCurrentKills(killBytes, killOffset, killCount, renderGameloop));
         }
 
         if (showAliveUnits)
@@ -113,8 +113,8 @@ internal static class SpawnPlaybackAliveUnits
             var row = new AliveUnitRow(
                 pair.Key.TeamId,
                 pair.Key.Commander,
-                pair.Key.UnitName,
-                CreateHighlightKey(pair.Key.TeamId, pair.Key.Commander, pair.Key.UnitName),
+                pair.Value.UnitName,
+                CreateHighlightKey(pair.Key.TeamId, pair.Key.Commander, pair.Key.GroupId),
                 GetTeamColor(pair.Key.TeamId),
                 pair.Value.UnitColor,
                 pair.Value.AliveCount,

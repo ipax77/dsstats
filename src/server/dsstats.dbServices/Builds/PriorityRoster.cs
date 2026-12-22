@@ -59,14 +59,14 @@ internal sealed class PriorityRoster
 
     public ArmyUnit? Resolve(string raw)
     {
-        var mapped = UnitMapNg.Resolve(raw, Commander);
+        var mapped = UnitCatalog.Resolve(raw, Commander);
         if (!names.TryGetValue(mapped.CanonicalName, out int index) &&
-            !names.TryGetValue(mapped.DisplayName, out index) && !names.TryGetValue(raw, out index)) return null;
-        return new(index, raw switch
+            !names.TryGetValue(mapped.ProfileName, out index) && !names.TryGetValue(raw, out index)) return null;
+        return new(index, mapped.Key.FormId switch
         {
-            "HornerDeimosVikingAssault" or "VikingAssault" or "VikingMengskAssault" => "Assault mode",
-            "HornerDeimosVikingFighter" or "VikingFighter" or "VikingMengskFighter" => "Fighter mode",
-            "SiegeTankSieged" or "HeavySiegeTankSieged" => "Siege mode",
+            "assault" => "Assault mode",
+            "fighter" => "Fighter mode",
+            _ when raw is "SiegeTankSieged" or "HeavySiegeTankSieged" => "Siege mode",
             _ => ""
         });
     }

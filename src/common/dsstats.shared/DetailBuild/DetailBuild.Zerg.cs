@@ -17,7 +17,7 @@ public static partial class DetailBuilds
                 continue;
             }
 
-            var name = UnitMap.GetNormalizedUnitName(unit.Name, Commander.Zerg);
+            var name = UnitCatalog.Resolve(unit.Name, Commander.Zerg).CanonicalName;
             if (TryGetZergProfile(name, out var profile))
             {
                 composition.Add(profile, unit.Count);

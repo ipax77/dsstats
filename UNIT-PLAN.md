@@ -1,6 +1,12 @@
 # Shared Direct Strike unit catalog and build formations
 
-**Option D · Proposed · No implementation yet**
+**Option D · Implemented locally · Catalog 2026.12.22.1**
+
+See the [pilot review and verification results](docs/unit-catalog-pilot.md)
+and [regeneration guide](src/tools/dsstats.unitgen/README.md).
+The shared runtime consists of [UnitCatalog](src/common/dsstats.shared/Units/UnitCatalog.cs),
+[BuildGrid](src/common/dsstats.shared/Builder/BuildGrid.cs) and
+[BuildFormation](src/common/dsstats.shared/Builder/BuildFormation.cs).
 
 Give the server, MAUI and mydsstats one way to resolve a replay unit. Ship a
 versioned catalog in `dsstats.shared` so clients can show names, chart symbols,
@@ -12,14 +18,13 @@ MAUI builder. Replay playback shares the unit catalog and keeps its own
 battlefield coordinates and timeline. Keep the existing Chart.js bubble
 chart and playback canvas for this release.
 
-The first deliverable is a **read-only comparison report** for Nova, Kerrigan,
-Horner and Tychus. Use the results to settle data ownership and coverage before
-changing any runtime lookup.
+The read-only comparison covered Nova, Kerrigan, Horner and Tychus first.
+The reviewed snapshot covers all commanders and standard races.
 
 ## Why change the mapping?
 
-[UnitMap](src/common/dsstats.shared/Units/UnitMap.cs) normalizes names by
-commander. [UnitMapNg](src/common/dsstats.shared/Units/UnitMapNg.cs) assigns
+[UnitMap](src/common/dsstats.shared/Units/UnitMap.cs) previously normalized names by
+commander. [UnitMapNg](src/common/dsstats.shared/Units/UnitMapNg.cs) assigned
 visuals to individual raw names. That allowed `Nova` and `HeroNovaWaveUnit`
 to render at different sizes even though they describe the same hero.
 
@@ -30,9 +35,9 @@ differences individually. A Viking changing from air to ground is meaningful.
 
 The server stores combat profiles in [DsUnits](src/server/dsstats.db/UnitModels/DsUnit.cs).
 [MAUI](src/maui/dsstats.maui/MauiProgram.cs) and
-[mydsstats](src/mydsstats/dsstats.pwa/Program.cs) currently register
-[NoOpUnitLifeCostService](src/common/dsstats.shared/NoOpUnitLifeCostService.cs),
-so the same replay can lack life and cost on either client.
+[mydsstats](src/mydsstats/dsstats.pwa/Program.cs) now register
+[CatalogUnitLifeCostService](src/common/dsstats.shared/CatalogUnitLifeCostService.cs)
+to show life and cost offline. The server continues to use live profiles.
 
 ## What belongs in the catalog?
 
@@ -105,12 +110,10 @@ never silently select a build action.
 
 ### Level 1 — BuildGrid
 
-[BuildChart](src/common/dsstats.weblib/Replays/BuildChart.razor) currently
-rotates map coordinates by −45° and applies hand-tuned offsets for each team.
+[BuildChart](src/common/dsstats.weblib/Replays/BuildChart.razor) previously
+rotated map coordinates by −45° and applied hand-tuned offsets for each team.
 [SpawnBuilderFen](src/common/dsstats.shared/Builder/SpawnBuilderFen.cs)
-already maps both teams' build areas onto the same 29×29 grid. Extract that
-geometry into `BuildGrid` in `dsstats.shared` so both paths use one definition
-of the board.
+and the chart now share the same 29×29 grid through `BuildGrid` in `dsstats.shared`.
 
 - Own team origins, diamond boundaries, cell validation and the reversible
   conversion between replay coordinates and team-local cells.
@@ -145,10 +148,9 @@ placements.
 ## Replay playback
 
 [SpawnPlaybackFactoryNg](src/play/dsstats.play/SpawnPlaybackFactoryNg.cs)
-currently resolves raw sidecar names through `UnitMapNg` and groups unit kinds
-by commander and display name. This can merge both Deimos Viking forms before
-rendering. [SpawnPlaybackCanvas](src/play/dsstats.play/SpawnPlaybackCanvas.razor.cs)
-then resolves the display name again to look up life and cost.
+previously grouped unit kinds by commander and display name, merging both
+Deimos Viking forms before rendering. [SpawnPlaybackCanvas](src/play/dsstats.play/SpawnPlaybackCanvas.razor.cs)
+now uses the resolved profile to look up life and cost.
 
 - Resolve each distinct commander and raw sidecar name once when preparing
   playback. Key renderable unit kinds by commander, catalog unit ID and form.
@@ -172,10 +174,10 @@ then resolves the display name again to look up life and cost.
 
 [BuildsService](src/server/dsstats.dbServices/Builds/BuildsService.cs) groups
 observations by raw database unit ID and name at the selected breakpoint.
-[BuildUnit.Form](src/common/dsstats.shared/BuildsRequest.cs) hardcodes four
-Horner labels. The [Builds page](src/common/dsstats.weblib/Builds/BuildsComponent.razor)
-shows them in Build Composition but omits them in Cost Distribution and Life
-Pool Distribution.
+[BuildUnit.Form](src/common/dsstats.shared/BuildsRequest.cs) now comes from the catalog.
+The [Builds page](src/common/dsstats.weblib/Builds/BuildsComponent.razor)
+uses the same label in Build Composition, Cost Distribution and Life Pool
+Distribution.
 
 - Keep the raw observations and `RawName` available. Resolve by commander
   and raw name before grouping for display. Combine aliases only when the
@@ -202,19 +204,19 @@ Pool Distribution.
 
 ### 1. Inventory and compare
 
-- [ ] Create a development-only `src/tools/dsstats.unitgen` CLI. Accept an
+- [x] Create a development-only `src/tools/dsstats.unitgen` CLI. Accept an
   explicit replay or mod archive, a read-only `DsUnits` export and observed
   names grouped by commander. Keep local cache paths and raw archives out of Git.
-- [ ] Select the mod through the replay's cache handles and record the archive
+- [x] Select the mod through the replay's cache handles and record the archive
   hash. Start with [the Nova versus Kerrigan replay](https://dsstats.pax77.org/replays?Replay=9EACFF8F4A795EDABF0A0F82B2259FD831961E8F250E51D3CBF92F38CAF8E41E)
   and its Direct Strike archive beginning `2cf9848cb9d2`.
-- [ ] Read `UnitData.xml`, `AbilData.xml` and localized `GameStrings.txt`.
+- [x] Read `UnitData.xml`, `AbilData.xml` and localized `GameStrings.txt`.
   Follow parent definitions and referenced dependencies. Flag missing sources
   and unresolved fields. Compare against the [builder findings](docs/commanderbuilds.md).
-- [ ] Compare current mappings, builder entries, server profiles and replay
+- [x] Compare current mappings, builder entries, server profiles and replay
   observations. List unmatched names, duplicate profiles, ambiguous forms,
   conflicting stats and intentional visual differences per commander.
-- [ ] Classify each pilot entry as resolved, explicitly overridden or unknown.
+- [x] Classify each pilot entry as resolved, explicitly overridden or unknown.
   Review all differences before enabling the new resolver.
 
 The pilot archive contains 1,175 distinct unit IDs. Of the 390 existing visual
@@ -225,77 +227,80 @@ Nova and Kerrigan inherit `DefaultSettingsHero`. Holo Decoy also carries the
 
 ### 2. Generate and ship the shared catalog
 
-- [ ] Keep reviewed identities, forms, visuals, legacy aliases and overrides
+- [x] Keep reviewed identities, forms, visuals, legacy aliases and overrides
   in separate JSON files under `src/common/dsstats.shared/Units/Data/`.
   Include schema version, catalog version, source hashes and export revision
   in a manifest.
-- [ ] Generate deterministic C# lookup tables for `dsstats.shared`. Commit
+- [x] Generate deterministic C# lookup tables for `dsstats.shared`. Commit
   the generated result so normal builds and tests require neither SC2 nor a
   database. Check that regeneration produces a clean diff.
-- [ ] Introduce one resolver and a chart-specific size classification.
+- [x] Introduce one resolver and a chart-specific size classification.
   Keep the existing mapping APIs as adapters while migrating callers.
-- [ ] Expand from the four pilots to all commanders and standard races.
+- [x] Expand from the four pilots to all commanders and standard races.
   Audit distinct historical database names before removing any legacy alias.
 
 ### 3. Share the grid and formation model
 
-- [ ] Capture the existing chart projection for both teams before extracting
+- [x] Capture the existing chart projection for both teams before extracting
   `BuildGrid`. Route the DSF1 helpers and chart projection through the shared
   geometry, keeping existing callers compatible.
-- [ ] Introduce `BuildFormation` and verify it preserves observations before
+- [x] Introduce `BuildFormation` and verify it preserves observations before
   using it in the chart, builder and editor. Keep the model independent of
   Chart.js, Windows input and database access.
-- [ ] Compare the chart and planner independently with their previous outputs.
+- [x] Compare the chart and planner independently with their previous outputs.
   Keep the existing placement algorithm and mirroring rules.
 
 ### 4. Migrate consumers incrementally
 
-- [ ] Implement the existing [IUnitLifeCostService](src/common/dsstats.shared/Interfaces/IUnitLifeCostService.cs)
+- [x] Implement the existing [IUnitLifeCostService](src/common/dsstats.shared/Interfaces/IUnitLifeCostService.cs)
   over the bundled data for MAUI and mydsstats. Preserve the server's EF and
   HTTP implementations. Map existing server names to stable keys explicitly.
-- [ ] Move build charts to shared visuals. Preserve form identity until
+- [x] Move build charts to shared visuals. Preserve form identity until
   grouping for the legend.
-- [ ] Migrate playback unit kinds, icons, stats, summaries and highlights
+- [x] Migrate playback unit kinds, icons, stats, summaries and highlights
   together. Keep C# and TypeScript highlight keys consistent. Preserve the
   stored sidecar format and binary unit-row layout.
-- [ ] Migrate build detection, statistics, upgrade calculations and builder
+- [x] Migrate build detection, statistics, upgrade calculations and builder
   lookups. Compare each consumer with the previous output and document any
   expected differences.
-- [ ] Retire duplicated maps and the no-op service once all callers and
+- [x] Retire duplicated maps and the no-op service once all callers and
   compatibility tests pass. Leave database schema changes out of this phase.
 
 ### 5. Validate and maintain
 
-- [ ] Test current and legacy aliases, commander isolation, unknown names,
+- [x] Test current and legacy aliases, commander isolation, unknown names,
   ambiguous forms, inheritance, missing dependencies and conflicting overrides.
-- [ ] Round-trip current, legacy and unknown names through import and replay
+- [x] Round-trip current, legacy and unknown names through import and replay
   retrieval. Verify raw-name filters still work and catalog updates leave
   existing `Units` rows and `SpawnUnits.UnitId` references intact.
-- [ ] Verify Nova and Kerrigan retain a 20-pixel radius at every available
+- [x] Verify Nova and Kerrigan retain a 20-pixel radius at every available
   breakpoint. Cover Zagara, Tychus outlaws, Holo Decoy and both Viking forms.
-- [ ] Extend the [Horner composition tests](src/tests/dsstats.tests/BuildsService.Breakpoints.Tests.cs)
+- [x] Extend the [Horner composition tests](src/tests/dsstats.tests/BuildsService.Breakpoints.Tests.cs)
   to cover both Galleons, mixed aliases, missing stats and balance edits
   with a warm cache. Verify separate Galleon labels with the existing shared
   price, totals, cost shares and Viking weapon selection against a fixed sample.
-- [ ] Round-trip all 403 valid cells per team through map coordinates and
+- [x] Round-trip all 403 valid cells per team through map coordinates and
   compare projected points with the original chart to two decimal places.
   Cover diamond edges, invalid teams and out-of-bounds positions.
-- [ ] Check the pilot replay's 423 reported positions across all breakpoints.
+- [x] Check the pilot replay's 423 reported positions across all breakpoints.
   Include Nova at team 1 map (175, 160), cell (21, 14), and Kerrigan at
   team 2 map (90, 84), cell (17, 19).
-- [ ] Test overlapping layers, ambiguous even-sized footprints, missing
+- [x] Test overlapping layers, ambiguous even-sized footprints, missing
   positions and unknown units. Verify that planner fallbacks, mirroring and
   editor changes leave the original formation intact.
-- [ ] Play an existing sidecar without reprocessing. Verify hero and legacy
+- [x] Play an existing sidecar without reprocessing. Verify hero and legacy
   visuals, unknown-unit fallbacks, offline stats and both Viking forms in
   either input order. Check that grouped highlights select the right units,
   alive counts and kill totals agree, and paths and event times survive seeking.
-- [ ] Compare replay hashes, spawn positions, playback, DSF1 round trips and
+- [x] Compare replay hashes, spawn positions, playback, DSF1 round trips and
   aggregate counts against existing fixtures. Use small reviewed fixtures for
   CI so personal replay files and Battle.net caches are optional.
-- [ ] Verify MAUI and mydsstats offline against the same snapshot used for
+- [x] Verify MAUI and mydsstats offline against the same snapshot used for
   server comparison. Check life, shields, costs, missing values and bundle size.
-- [ ] For each mod update, regenerate a diff of added, removed and changed
+
+### Recurring maintenance
+
+- For each mod update, regenerate a diff of added, removed and changed
   units. Review balance changes and stale overrides, run the server build
   and test suite, then publish the catalog with the applications. Retain the
   previous version for rollback.

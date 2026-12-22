@@ -56,8 +56,8 @@ public static partial class BuilderUnitCatalog
                 return true;
             }
 
-            var normalized = UnitMap.GetNormalizedUnitName(name, commander);
-            if (catalog.ByName.TryGetValue(normalized, out definition!))
+            var unit = UnitCatalog.Resolve(name, commander);
+            if (unit.IsKnown && !unit.Ambiguous && catalog.ByKey.TryGetValue(unit.Key, out definition!))
             {
                 return true;
             }
@@ -133,7 +133,7 @@ public static partial class BuilderUnitCatalog
             new("Hellbat", 'f', 't', 2, RequiresToggle: true, IsDefaultToggleState: false),
             new("Medivac", 'g', 'a', 2, IsAir: true),
             new("Banshee", 'h', 's', 2, IsAir: true),
-            new("Viking", 'i', 'd', 2, IsAir: true, RequiresToggle: true),
+            new("Viking", 'i', 'd', 2, IsAir: true, RequiresToggle: true, ReplayName: "VikingFighter"),
             new("Raven", 'j', 'f', 2, IsAir: true),
             new("Siege Tank", 'k', 'g', 2),
             new("Cyclone", 'l', 'z', 2, RequiresToggle: true),
@@ -248,6 +248,8 @@ public static partial class BuilderUnitCatalog
             new("ZergFlyerArmorsLevel3", 'B', 'g', false));
 
         AddCommanders(catalogs);
+        foreach (var (commander, catalog) in catalogs)
+            catalog.IndexUnits(commander);
         return catalogs.ToFrozenDictionary();
     }
 
@@ -265,6 +267,21 @@ public static partial class BuilderUnitCatalog
             BySymbol = units.ToFrozenDictionary(unit => unit.Symbol);
             UpgradesByName = FrozenDictionary<string, BuilderUpgradeDefinition>.Empty;
             UpgradesBySymbol = FrozenDictionary<char, BuilderUpgradeDefinition>.Empty;
+        }
+
+        public FrozenDictionary<CatalogKey, BuilderUnitDefinition> ByKey { get; private set; } =
+            FrozenDictionary<CatalogKey, BuilderUnitDefinition>.Empty;
+
+        public void IndexUnits(Commander commander)
+        {
+            ByKey = Units.ToFrozenDictionary(definition =>
+            {
+                var raw = definition.ReplayName ?? definition.Name;
+                var unit = UnitCatalog.Resolve(raw, commander);
+                if (!unit.IsKnown || unit.Ambiguous)
+                    throw new InvalidOperationException($"Missing catalog identity for {commander}/{raw}.");
+                return unit.Key;
+            });
         }
 
         public IReadOnlyList<BuilderUnitDefinition> Units { get; }

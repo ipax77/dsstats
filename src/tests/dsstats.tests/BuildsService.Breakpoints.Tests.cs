@@ -158,6 +158,39 @@ public sealed partial class BuildsServiceTests
     }
 
     [TestMethod]
+    public async Task CompositionPreservesGalleonFormsAndCombinesAliasesBeforeRounding()
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+        await fixture.AddDsUnitAsync("Assault Galleon", Commander.Horner, 440, 500);
+        await fixture.AddDsUnitAsync("Reaper", Commander.Horner, 55, 60);
+        for (int i = 1; i <= 3; i++)
+            await fixture.SeedReplayPlayerAsync(i, i, Commander.Horner, Commander.Nova,
+                gametime: DateTime.UtcNow, allUnits: i switch
+                {
+                    1 => [("HornerReaper", 1), ("HornerAssaultGalleon", 3)],
+                    2 => [("Reaper", 1), ("HornerAssaultGalleonUpgraded", 3)],
+                    _ => [("FutureUnit", 1)]
+                });
+        var request = PilotRequest();
+        var result = await fixture.Service.GetBuildResponse(request);
+        var reaper = result.Units.Single(u => u.Name == "Reaper");
+        Assert.AreEqual(.67, reaper.Count);
+        Assert.IsFalse(result.Units.Single(u => u.Name == "FutureUnit").HasProfile);
+        var hulls = result.Units.Where(u => u.Name == "Assault Galleon").ToList();
+        CollectionAssert.AreEquivalent(new[] { "Assault Galleon Base", "Assault Galleon Upgraded" },
+            hulls.Select(u => u.Label).ToArray());
+        Assert.IsTrue(hulls.All(u => u.Cost == 440 && u.Life == 500));
+        double total = result.Units.Sum(u => u.Cost);
+        Assert.AreEqual(916.85, total, .001);
+        Assert.AreEqual(47, (int)(hulls[0].Cost * 100 / total));
+
+        fixture.Context.DsUnits.Single(u => u.Name == "Assault Galleon").Cost++;
+        await fixture.Context.SaveChangesAsync();
+        var updated = await fixture.Service.GetBuildResponse(request);
+        Assert.AreEqual(918.85, updated.Units.Sum(u => u.Cost), .001);
+    }
+
+    [TestMethod]
     public async Task RawVariants_DoNotMergeAfterCompositionLookup()
     {
         await using var fixture = await TestFixture.CreateAsync();

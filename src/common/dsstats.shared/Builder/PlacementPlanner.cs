@@ -22,23 +22,8 @@ public static class PlacementPlanner
 
     public static PlacementPlan Place(BuilderRequest request)
     {
-        List<Observation> source = [];
-        foreach (var unit in request.Spawn.Units)
-        {
-            if (!BuilderUnitCatalog.TryGetUnit(request.Commander, unit.Name, out var definition)
-                || unit.Positions is not { Count: >= 2 } positions)
-            {
-                continue;
-            }
-
-            for (var i = 0; i + 1 < positions.Count; i += 2)
-            {
-                if (SpawnBuilderFen.TryGetCell(request.Team, positions[i], positions[i + 1], out var cell))
-                    source.Add(new(definition, cell));
-            }
-        }
-
-        return Resolve(source, request.Mirror);
+        var formation = BuildFormation.FromBuilder(request.Spawn, request.Commander, request.Team);
+        return Resolve(formation.ForPlacement(), request.Mirror);
     }
 
     public static PlacementPlan Resolve(IEnumerable<Observation> source, bool mirror = false)
