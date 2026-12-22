@@ -33,6 +33,8 @@ public sealed class YearReviewService(
     public async Task<YearReview?> GetGlobalAsync(RatingType type, CancellationToken token = default)
     {
         var review = (await ReadSnapshotAsync(token))?.FirstOrDefault(r => r.RatingType == type);
+        // Previously published snapshots can still contain the loss streak.
+        review?.Highlights.Remove(YearHighlight.LongestLossStreak);
         // Older snapshots only stored the record value and replay hash.
         if (review is not null && review.Highlights.Values.Any(h => h.Teams is null))
         {

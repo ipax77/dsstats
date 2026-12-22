@@ -137,6 +137,10 @@ internal sealed class YearReviewCalculator(int? playerId)
         run.Count++;
         streaks[player.PlayerId] = run;
 
+        // A global loss breaks the player's win streak but isn't a highlight.
+        if (!won && !playerId.HasValue)
+            return;
+
         // Keep the first run to reach this length. Break ties within one team by player ID.
         var category = won ? YearHighlight.LongestWinStreak : YearHighlight.LongestLossStreak;
         if (Highlights.TryGetValue(category, out var best) &&

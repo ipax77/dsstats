@@ -60,7 +60,7 @@
             <YearReviewOverview Statistics="stats" Connections="review.Connections"
                                 OnShowProfile="toon => profileModal!.Show(new() { ToonId = toon, RatingType = selected })" />
         }
-        @foreach (var group in VisibleCards.GroupBy(card => card.Category is LongestWinStreak or LongestLossStreak))
+        @foreach (var group in VisibleCards.GroupBy(card => Personal && card.Category is LongestWinStreak or LongestLossStreak))
         {
             <section aria-label="@($"{Label(selected)} {(group.Key ? "streaks" : "highlights")}")">
                 @foreach (var card in group)
@@ -179,7 +179,7 @@
         Cards.Where(card => card.Category switch
         {
             StrongestReplay => !Personal,
-            StrongestWin or HardestLoss => Personal,
+            StrongestWin or HardestLoss or LongestLossStreak => Personal,
             _ => true
         });
 

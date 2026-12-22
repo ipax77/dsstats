@@ -102,7 +102,7 @@ public sealed class YearReviewTests
         Assert.AreEqual(2100m, p[StrongestWin].Value);
         Assert.AreEqual(1100m, p[HardestLoss].Value);
         var g = global.Highlights;
-        Assert.AreEqual(7, g.Count);
+        Assert.AreEqual(6, g.Count);
         Assert.AreEqual(0m, g[GreatestComeback].Value);
         Assert.AreEqual(1200m, g[GreatestUnderdogWin].Value);
         Assert.AreEqual(2150m, g[StrongestReplay].Value);
@@ -117,7 +117,7 @@ public sealed class YearReviewTests
         calc.Consider(match, roster);
         calc.Consider(match with { Hash = "b", Middle = [2, 1, 500, 300] }, roster);
         calc.Consider(match with { Hash = "a", Time = Start.AddDays(1) }, roster);
-        Assert.AreEqual(4, calc.Highlights.Count);
+        Assert.AreEqual(3, calc.Highlights.Count);
         Assert.AreEqual("b", calc.Highlights[Longest].ReplayHash);
         Assert.IsFalse(calc.Highlights.ContainsKey(GreatestUnderdogWin));
 
@@ -202,10 +202,11 @@ public sealed class YearReviewTests
         Assert.AreEqual(new HighlightStreak(Start.AddDays(1), 1), win.Streak);
         Assert.AreEqual("day4", win.ReplayHash);
         Assert.AreEqual(3m, win.Value);
-        var loss = global.Highlights[LongestLossStreak];
+        Assert.IsFalse(global.Highlights.ContainsKey(LongestLossStreak));
+        var loss = personal.Highlights[LongestLossStreak];
         Assert.AreEqual(new HighlightStreak(Start.AddDays(1), 4), loss.Streak);
         Assert.AreEqual(3m, loss.Value);
-        Assert.AreEqual(loss, personal.Highlights[LongestLossStreak]);
+        Assert.AreEqual("day4", loss.ReplayHash);
         Assert.AreEqual(2m, personal.Highlights[LongestWinStreak].Value);
         Assert.AreEqual("day6", personal.Highlights[LongestWinStreak].ReplayHash);
         Play(8, 2);
@@ -363,6 +364,14 @@ public sealed class YearReviewTests
             Assert.AreEqual(february, final.RefreshedUtc);
             Assert.AreEqual("january", final.Highlights[Longest].ReplayHash);
             Assert.AreEqual("february", (await service.GetPlayerAsync(toon, RatingType.Standard))!.Highlights[Longest].ReplayHash);
+
+            // A finalized snapshot from an older version won't be regenerated.
+            final.Highlights[LongestLossStreak] = live.Highlights[LongestLossStreak];
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "2026.json"),
+                System.Text.Json.JsonSerializer.Serialize(new[] { final }));
+            var legacy = await service.GetGlobalAsync(RatingType.Standard);
+            Assert.IsFalse(legacy!.Highlights.ContainsKey(LongestLossStreak));
+            Assert.IsTrue(legacy.Highlights.ContainsKey(LongestWinStreak));
         }
         finally
         {

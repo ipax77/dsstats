@@ -165,8 +165,9 @@ the lowest player ID to break ties. One opponent can lead both categories.
 Portraits show each player's most-used commander in that role. Selecting a
 player opens their profile in the same rating category.
 
-Win and loss streaks count consecutive qualifying games per player and rating
-type in 2026. Other games are ignored. Games are ordered by UTC game time,
+The global summary shows the longest win streak. Personal summaries show
+both win and loss streaks. Streaks count consecutive qualifying games per
+player and rating type in 2026. Games are ordered by UTC game time,
 then replay ID. Ties go to the first player to reach that length, with the
 lowest player ID breaking ties in the same game. Each card shows the lineup
 and opens the replay from the last game of the streak.
