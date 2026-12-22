@@ -330,7 +330,7 @@ public static partial class UnitMapNg
         ("KaraxObserver",                        Commander.Karax,    UnitSize.Small,     UnitColor.Color9,  WeaponTarget.Air),
 
         // ── Kerrigan ──────────────────────────────────────────────────────────────
-        ("HeroKerriganWaveUnit",                 Commander.Kerrigan, UnitSize.VerySmall, UnitColor.Color1,  WeaponTarget.Ground),
+        ("HeroKerriganWaveUnit",                 Commander.Kerrigan, UnitSize.Hero,      UnitColor.Color1,  WeaponTarget.Ground),
         ("HydraliskKerrigan",                    Commander.Kerrigan, UnitSize.Small,     UnitColor.Color2,  WeaponTarget.Ground),
         ("RaptorlingLightweight",                Commander.Kerrigan, UnitSize.VerySmall, UnitColor.Color3,  WeaponTarget.Ground),
         ("BroodMutalisk",                        Commander.Kerrigan, UnitSize.Small,     UnitColor.Color4,  WeaponTarget.Air),
@@ -389,7 +389,7 @@ public static partial class UnitMapNg
         ("Nova",                                 Commander.Nova,     UnitSize.Hero,      UnitColor.Color6,  WeaponTarget.Ground),
         ("HellbatRanger",                        Commander.Nova,     UnitSize.Normal,    UnitColor.Color7,  WeaponTarget.Ground),
         ("RaidLiberator",                        Commander.Nova,     UnitSize.Normal,    UnitColor.Color8,  WeaponTarget.Air),
-        ("HeroNovaWaveUnit",                     Commander.Nova,     UnitSize.VerySmall, UnitColor.Color9,  WeaponTarget.Ground),
+        ("HeroNovaWaveUnit",                     Commander.Nova,     UnitSize.Hero,      UnitColor.Color9,  WeaponTarget.Ground),
         ("HeavySiegeTank",                       Commander.Nova,     UnitSize.Normal,    UnitColor.Color10, WeaponTarget.Ground),
         ("CovertBanshee",                        Commander.Nova,     UnitSize.Normal,    UnitColor.Color11, WeaponTarget.Air),
         ("HoloDecoy",                            Commander.Nova,     UnitSize.Normal,    UnitColor.Color12, WeaponTarget.Ground),
@@ -527,7 +527,7 @@ public static partial class UnitMapNg
         ("StrikeWeaponryLevel1Dummy",            Commander.Vorazun,  UnitSize.VerySmall, UnitColor.Color14, WeaponTarget.Ground),
 
         // ── Zagara ────────────────────────────────────────────────────────────────
-        ("HeroZagaraWaveUnit",                   Commander.Zagara,   UnitSize.VerySmall, UnitColor.Color1,  WeaponTarget.Ground),
+        ("HeroZagaraWaveUnit",                   Commander.Zagara,   UnitSize.Hero,      UnitColor.Color1,  WeaponTarget.Ground),
         ("ZagaraQueen",                          Commander.Zagara,   UnitSize.Normal,    UnitColor.Color2,  WeaponTarget.Ground),
         ("Splitterling",                         Commander.Zagara,   UnitSize.VerySmall, UnitColor.Color3,  WeaponTarget.Ground),
         ("SwarmlingLightweight",                 Commander.Zagara,   UnitSize.VerySmall, UnitColor.Color4,  WeaponTarget.Ground),
