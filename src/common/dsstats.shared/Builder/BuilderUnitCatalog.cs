@@ -3,6 +3,8 @@ using dsstats.shared.Units;
 
 namespace dsstats.shared.Builder;
 
+public enum BuilderCard { Main, Units, Research, Special, Gear }
+
 public sealed record BuilderUnitDefinition(
     string Name,
     char Symbol,
@@ -11,15 +13,33 @@ public sealed record BuilderUnitDefinition(
     bool IsAir = false,
     bool RequiresToggle = false,
     bool IsDefaultToggleState = true,
-    bool IsAbility = false);
+    BuilderCard Card = BuilderCard.Units,
+    string? ReplayName = null,
+    bool Unique = false,
+    char? MorphKey = null,
+    int SelectionOffsetY = 0,
+    bool TargetMorph = false,
+    bool IsColossusLayer = false)
+{
+    public BuildLayer Layer => IsColossusLayer ? BuildLayer.Colossus : IsAir ? BuildLayer.Air : BuildLayer.Ground;
+}
 
-public sealed record BuilderUpgradeDefinition(string Name, char Symbol, char BuildKey, bool IsAbility);
+public sealed record BuilderUpgradeDefinition(
+    string Name, char Symbol, char BuildKey, BuilderCard Card, string? AlsoGrants = null,
+    BuilderUnitDefinition? GearOwner = null, string? DisplayName = null)
+{
+    public BuilderUpgradeDefinition(string name, char symbol, char buildKey, bool isAbility)
+        : this(name, symbol, buildKey, isAbility ? BuilderCard.Research : BuilderCard.Main) { }
+}
 
-public static class BuilderUnitCatalog
+public static partial class BuilderUnitCatalog
 {
     private static readonly FrozenDictionary<Commander, CommanderCatalog> Catalogs = CreateCatalogs();
 
     public static bool IsSupported(Commander commander) => Catalogs.ContainsKey(commander);
+
+    public static bool IsCommander(Commander commander) =>
+        commander is not (Commander.Protoss or Commander.Terran or Commander.Zerg) && IsSupported(commander);
 
     public static IReadOnlyList<BuilderUnitDefinition> GetUnits(Commander commander) =>
         Catalogs.TryGetValue(commander, out var catalog) ? catalog.Units : [];
@@ -102,7 +122,7 @@ public static class BuilderUnitCatalog
             new("Colossus", 'n', 'x', 2, IsAir: true),
             new("Tempest", 'o', 'c', 3, IsAir: true),
             new("Carrier", 'p', 'v', 3, IsAir: true),
-            new("Mothership", 'q', 't', 3, IsAir: true, IsAbility: true));
+            new("Mothership", 'q', 't', 3, IsAir: true, Card: BuilderCard.Research));
 
         catalogs[Commander.Terran] = Create(
             new("Marine", 'a', 'q', 1),
@@ -227,6 +247,7 @@ public static class BuilderUnitCatalog
             new("ZergFlyerArmorsLevel2", 'A', 'g', false),
             new("ZergFlyerArmorsLevel3", 'B', 'g', false));
 
+        AddCommanders(catalogs);
         return catalogs.ToFrozenDictionary();
     }
 
@@ -237,7 +258,10 @@ public static class BuilderUnitCatalog
         public CommanderCatalog(BuilderUnitDefinition[] units)
         {
             Units = units;
-            ByName = units.ToFrozenDictionary(unit => unit.Name, StringComparer.OrdinalIgnoreCase);
+            var names = units.ToDictionary(unit => unit.Name, StringComparer.OrdinalIgnoreCase);
+            foreach (var unit in units)
+                if (unit.ReplayName is not null) names.Add(unit.ReplayName, unit);
+            ByName = names.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
             BySymbol = units.ToFrozenDictionary(unit => unit.Symbol);
             UpgradesByName = FrozenDictionary<string, BuilderUpgradeDefinition>.Empty;
             UpgradesBySymbol = FrozenDictionary<char, BuilderUpgradeDefinition>.Empty;
@@ -252,7 +276,10 @@ public static class BuilderUnitCatalog
         public void SetUpgrades(params BuilderUpgradeDefinition[] upgrades)
         {
             Upgrades = upgrades;
-            UpgradesByName = upgrades.ToFrozenDictionary(upgrade => upgrade.Name, StringComparer.OrdinalIgnoreCase);
+            var names = upgrades.ToDictionary(upgrade => upgrade.Name, StringComparer.OrdinalIgnoreCase);
+            foreach (var upgrade in upgrades)
+                if (upgrade.AlsoGrants is not null) names.Add(upgrade.AlsoGrants, upgrade);
+            UpgradesByName = names.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
             UpgradesBySymbol = upgrades.ToFrozenDictionary(upgrade => upgrade.Symbol);
         }
 

@@ -24,7 +24,6 @@
     <Compile Include="..\..\maui\dsstats.maui\Services\MauiReplayDiscovery.cs" Link="Maui\MauiReplayDiscovery.cs" />
     <Compile Include="..\..\maui\dsstats.maui\Services\WatchService.cs" Link="Maui\WatchService.cs" />
     <Compile Include="..\..\maui\dsstats.maui\Services\MauiDatabase.cs" Link="Maui\MauiDatabase.cs" />
-    <Compile Include="..\..\maui\dsstats.builder\PlacementPlanner.cs" Link="Maui\PlacementPlanner.cs" />
     <Compile Include="..\..\maui\dsstats.builder\WindowsBuilderService.cs" Link="Maui\WindowsBuilderService.cs" />
   </ItemGroup>
 

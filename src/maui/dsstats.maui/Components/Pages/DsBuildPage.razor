@@ -20,11 +20,21 @@
             <li>Launch the <strong>Direct Strike Tutorial</strong> map in StarCraft II.</li>
             <li>Keep the position 1 and position 4 workers centered in their build areas.</li>
             <li>Bind the position 1 worker to hotkey <strong>1</strong> and the position 4 worker to hotkey <strong>2</strong>.</li>
+            <li>Use Grid hotkeys. Commander builds are experimental. Check the selected commander, unit forms and research in SC2.</li>
             <li>Paste a DS-FEN below and choose the side where it should be built.</li>
             <li>Press <strong>Start build</strong>, switch to StarCraft II during the countdown, and do not use the mouse or keyboard until completion.</li>
         </ol>
     </div>
 
+    @if (OpponentIssue is not null && string.IsNullOrEmpty(opponentFen))
+    {
+        <div class="alert alert-warning">Opponent omitted. @OpponentIssue</div>
+    }
+    @foreach (var note in new[] { decodedFen, decodedOpponentFen }.OfType<SpawnBuilderFenResult>()
+        .Select(build => BuilderValidation.CoverageNote(build.Commander)).Where(note => note.Length > 0).Distinct())
+    {
+        <div class="alert alert-warning">@note</div>
+    }
     <div class="card bgchart text-light mb-3">
         <div class="card-body">
             <div class="d-flex justify-content-between align-items-center">
@@ -234,6 +244,9 @@
     [Parameter, SupplyParameterFromQuery(Name = "opponentFen")]
     public string? OpponentFenQuery { get; set; }
 
+    [Parameter, SupplyParameterFromQuery(Name = "opponentIssue")]
+    public string? OpponentIssue { get; set; }
+
     private string fen = string.Empty;
     private string opponentFen = string.Empty;
     private int targetTeam = 1;
@@ -395,6 +408,24 @@
             EnableVision: enableVision);
         requests[0] = requests[0] with { Preparation = preparation };
 
+        try
+        {
+            if (requests.Count > 1 && targetTeam == opponentTargetTeam)
+                throw new BuilderValidationException("Select different target sides for the two builds.");
+            foreach (var request in requests)
+            {
+                BuilderValidation.ValidateSpawn(request.Commander, request.Team, request.Spawn);
+                BuilderValidation.ValidateResearch(request.Commander, request.Spawn,
+                    BuilderValidation.ResolveUpgrades(request.Commander, request.Upgrades));
+            }
+        }
+        catch (BuilderValidationException ex)
+        {
+            failed = true;
+            status = ex.Message;
+            return;
+        }
+
         builderCts?.Cancel();
         builderCts?.Dispose();
         builderCts = new();
@@ -423,6 +454,12 @@
         {
             buildStage = BuildStage.Cancelled;
             status = "Build cancelled.";
+        }
+        catch (BuilderValidationException ex)
+        {
+            buildStage = BuildStage.Failed;
+            failed = true;
+            status = ex.Message;
         }
         catch (Exception)
         {

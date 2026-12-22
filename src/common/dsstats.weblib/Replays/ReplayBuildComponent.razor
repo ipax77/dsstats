@@ -264,6 +264,12 @@
                     <textarea class="form-control form-control-sm mt-2 bg-dark text-light"
                               rows="4" readonly aria-label="Direct Strike builder FEN">@builderFen</textarea>
                 }
+                @if (BuilderUnitCatalog.IsCommander(Player.Race))
+                {
+                    <div class="small text-warning mt-2">
+                        Experimental commander build. Use Grid hotkeys. @BuilderValidation.CoverageNote(Player.Race)
+                    </div>
+                }
                 @if (BuilderService.IsAvailable)
                 {
                     <div class="small text-warning mt-2">
@@ -662,7 +668,7 @@
             builderStatus = spawn is null ? "No positioned units are available for this spawn." : string.Empty;
             builderFailed = spawn is null;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             if (version != builderFenRefreshVersion || !showBuilderFen)
             {
@@ -671,7 +677,7 @@
 
             builderFen = string.Empty;
             builderFailed = true;
-            builderStatus = "Could not update the builder FEN for this spawn.";
+            builderStatus = ex is BuilderValidationException ? ex.Message : "Could not update the builder FEN for this spawn.";
         }
         finally
         {
@@ -706,8 +712,21 @@
             }
 
             var upgrades = GetBuilderUpgrades();
-            builderFen = SpawnBuilderFen.Encode(Player.Race, Player.TeamId, spawn, upgrades);
-            showBuilderFen = true;
+            BuilderValidation.ValidateSpawn(Player.Race, Player.TeamId, spawn);
+            BuilderValidation.ValidateResearch(Player.Race, spawn, BuilderValidation.ResolveUpgrades(Player.Race, upgrades));
+            // A direct build can retain multiple observations in one DSF1 cell.
+            string? exportWarning = null;
+            try
+            {
+                builderFen = SpawnBuilderFen.Encode(Player.Race, Player.TeamId, spawn, upgrades);
+                showBuilderFen = true;
+            }
+            catch (BuilderValidationException ex)
+            {
+                exportWarning = ex.Message;
+                builderFen = string.Empty;
+                showBuilderFen = false;
+            }
             for (var seconds = 5; seconds > 0; seconds--)
             {
                 builderStatus = $"Switch to StarCraft II — building starts in {seconds}s.";
@@ -720,11 +739,16 @@
             await BuilderService.BuildAsync(
                 new BuilderRequest(Player.Race, Player.TeamId, spawn, upgrades),
                 token);
-            builderStatus = "Build completed.";
+            builderStatus = exportWarning is null ? "Build completed." : $"Build completed. {exportWarning}";
         }
         catch (OperationCanceledException)
         {
             builderStatus = "Build cancelled.";
+        }
+        catch (BuilderValidationException ex)
+        {
+            builderFailed = true;
+            builderStatus = ex.Message;
         }
         catch (Exception)
         {
@@ -766,6 +790,7 @@
                 GetBuilderUpgrades(Player, targetSecond));
 
             string? opponentFen = null;
+            string? opponentIssue = null;
             var opponentGamePos = Player.GamePos <= 3 ? Player.GamePos + 3 : Player.GamePos - 3;
             var opponent = ReplayHelper.ReplayDetails.Replay.Players
                 .FirstOrDefault(candidate => candidate.GamePos == opponentGamePos);
@@ -774,11 +799,18 @@
                 var opponentSpawn = await GetOpponentPositionedSpawn(opponent);
                 if (opponentSpawn is not null)
                 {
-                    opponentFen = SpawnBuilderFen.Encode(
-                        opponent.Race,
-                        opponent.TeamId,
-                        opponentSpawn,
-                        GetBuilderUpgrades(opponent, targetSecond));
+                    try
+                    {
+                        opponentFen = SpawnBuilderFen.Encode(
+                            opponent.Race,
+                            opponent.TeamId,
+                            opponentSpawn,
+                            GetBuilderUpgrades(opponent, targetSecond));
+                    }
+                    catch (BuilderValidationException ex)
+                    {
+                        opponentIssue = ex.Message;
+                    }
                 }
             }
 
@@ -787,8 +819,17 @@
             {
                 destination += $"&opponentFen={Uri.EscapeDataString(opponentFen)}";
             }
+            else if (opponentIssue != null)
+            {
+                destination += $"&opponentIssue={Uri.EscapeDataString(opponentIssue)}";
+            }
             await JSRuntime.InvokeVoidAsync("closeModalByIdAndWait", "replayModal");
             Navigation.NavigateTo(destination);
+        }
+        catch (BuilderValidationException ex)
+        {
+            builderFailed = true;
+            builderStatus = ex.Message;
         }
         catch (Exception)
         {

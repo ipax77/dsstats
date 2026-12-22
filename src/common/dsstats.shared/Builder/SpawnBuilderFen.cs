@@ -31,10 +31,13 @@ public static class SpawnBuilderFen
     {
         ArgumentNullException.ThrowIfNull(spawn);
         ValidateMetadata(commander, team);
+        if (BuilderUnitCatalog.IsCommander(commander))
+            BuilderValidation.ValidateSpawn(commander, team, spawn);
 
         var grid = GetGrid(team);
         char[] ground = new char[Width * Height];
         char[] air = new char[Width * Height];
+        char[]? colossusLayer = null;
 
         foreach (var unit in spawn.Units)
         {
@@ -44,13 +47,39 @@ public static class SpawnBuilderFen
                 continue;
             }
 
-            var board = definition.IsAir ? air : ground;
+            var board = definition.Layer switch
+            {
+                BuildLayer.Colossus => colossusLayer ??= new char[Width * Height],
+                BuildLayer.Air => air,
+                _ => ground
+            };
             for (var index = 0; index + 1 < positions.Count; index += 2)
             {
                 if (grid.TryNormalize(new(positions[index], positions[index + 1]), out var normalized))
                 {
-                    board[normalized.Y * Width + normalized.X] = definition.Symbol;
+                    int slot = normalized.Y * Width + normalized.X;
+                    if (board[slot] != '\0')
+                    {
+                        BuilderUnitCatalog.TryGetUnit(commander, board[slot], out var previous);
+                        throw new BuilderValidationException(
+                            $"DSF1 cannot store both {previous.Name} and {definition.Name} at ({positions[index]}, {positions[index + 1]}) on one layer.");
+                    }
+                    board[slot] = definition.Symbol;
                 }
+            }
+        }
+
+        // Aberrations and Tyrannozors have their own collision plane. Their
+        // symbols identify it even when the DSF1 ground slot is occupied.
+        if (colossusLayer != null)
+        {
+            for (int i = 0; i < colossusLayer.Length; i++)
+            {
+                if (colossusLayer[i] == '\0') continue;
+                if (ground[i] == '\0') ground[i] = colossusLayer[i];
+                else if (air[i] == '\0') air[i] = colossusLayer[i];
+                else throw new BuilderValidationException(
+                    $"DSF1 cannot store all three layers at ({i % Width}, {i / Width}). Use a direct build.");
             }
         }
 
@@ -76,16 +105,8 @@ public static class SpawnBuilderFen
         output.Append('|');
         EncodeBoard(air, output);
         output.Append('|');
-        if (upgrades is not null)
-        {
-            foreach (var upgrade in upgrades)
-            {
-                if (BuilderUnitCatalog.TryGetUpgrade(commander, upgrade.Name, out var definition))
-                {
-                    output.Append(definition.Symbol);
-                }
-            }
-        }
+        foreach (var upgrade in BuilderValidation.ResolveUpgrades(commander, upgrades))
+            output.Append(upgrade.Symbol);
         return output.ToString();
     }
 
@@ -108,6 +129,11 @@ public static class SpawnBuilderFen
             return false;
         }
         catch (ArgumentOutOfRangeException)
+        {
+            result = null!;
+            return false;
+        }
+        catch (OverflowException)
         {
             result = null!;
             return false;
@@ -165,9 +191,11 @@ public static class SpawnBuilderFen
         }
 
         List<UpgradeDto> upgrades = new(upgradeLayer.Length);
+        HashSet<char> seen = [];
         foreach (var symbol in upgradeLayer)
         {
-            if (!BuilderUnitCatalog.TryGetUpgrade(commander, symbol, out var definition))
+            if (!BuilderUnitCatalog.TryGetUpgrade(commander, symbol, out var definition)
+                || (BuilderUnitCatalog.IsCommander(commander) && !seen.Add(symbol)))
             {
                 throw new FormatException("Invalid upgrade symbol in builder FEN.");
             }
@@ -298,7 +326,8 @@ public static class SpawnBuilderFen
             {
                 throw new FormatException("Invalid unit symbol in builder FEN.");
             }
-            if (definition.IsAir != isAir && definition.Name != "Colossus")
+            if (definition.IsAir != isAir && !definition.IsColossusLayer
+                && !(commander == Commander.Protoss && definition.Name == "Colossus"))
             {
                 throw new FormatException("Invalid unit layer in builder FEN.");
             }

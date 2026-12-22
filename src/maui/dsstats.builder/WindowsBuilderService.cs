@@ -38,12 +38,7 @@ public sealed class WindowsBuilderService : IBuilderService
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not determine the primary display size.");
             }
 
-            List<BuilderAction> actions = [];
-            foreach (var request in requests)
-            {
-                actions.AddRange(BuildPlanner.CreateActions(request, width, height));
-            }
-            BuildPlanner.AddChatCommand(actions, "Clear Battle");
+            var actions = BuildPlanner.CreateBatch(requests, width, height);
             await InputPlayer.PlayAsync(actions, cancellationToken).ConfigureAwait(false);
         }, cancellationToken);
     }
@@ -54,10 +49,44 @@ internal static class BuildPlanner
     private const int ShortDelay = 15;
     private const int ZoomStepDelay = 100;
     private const int ZoomSettleDelay = 1000;
+    // TychusPlaceSet hides the outlaw for 1.25 game seconds and then runs
+    // UnitBirthBarFinalize for 1 second. Allow a little extra for input latency.
+    private const int OutlawLandingDelay = 2500;
+    private const int GearDelay = 300;
+
+    // Nothing goes to InputPlayer (including Clear and Reset) until both plans succeed.
+    internal static List<BuilderAction> CreateBatch(IReadOnlyList<BuilderRequest> requests, int width, int height)
+    {
+        List<BuilderAction> actions = [];
+        HashSet<int> teams = [];
+        foreach (var request in requests)
+        {
+            if (!teams.Add(request.Mirror ? 3 - request.Team : request.Team))
+                throw new BuilderValidationException("Select different target sides for the two builds.");
+            actions.AddRange(CreateActions(request, width, height));
+        }
+        AddChatCommand(actions, "Clear Battle");
+        return actions;
+    }
 
     public static List<BuilderAction> CreateActions(BuilderRequest request, int screenWidth, int screenHeight)
     {
-        var placedUnits = PlacementPlanner.Place(request).Units;
+        BuilderValidation.ValidateSpawn(request.Commander, request.Team, request.Spawn);
+        var upgrades = BuilderValidation.ResolveUpgrades(request.Commander, request.Upgrades);
+        BuilderValidation.ValidateResearch(request.Commander, request.Spawn, upgrades);
+        var gear = upgrades.Where(u => u.GearOwner != null).ToLookup(u => u.GearOwner!);
+        var plan = PlacementPlanner.Place(request);
+        var placedUnits = plan.Units;
+        if (plan.UnplacedCount > 0)
+        {
+            var missing = request.Spawn.Units.Where(u => !BuilderValidation.IsAutomatic(request.Commander, u.Name))
+                .GroupBy(u => BuilderUnitCatalog.TryGetUnit(request.Commander, u.Name, out var d) ? d.Name : u.Name)
+                .Select(g => (g.Key, Count: g.Sum(u => u.Count) - placedUnits.Count(p => p.Definition.Name == g.Key)))
+                .Where(g => g.Count > 0).Select(g => $"{g.Count} × {g.Key}");
+            throw new BuilderValidationException($"No room for {string.Join(", ", missing)}.");
+        }
+        if (placedUnits.Count == 0)
+            throw new BuilderValidationException($"{request.Commander} has no placeable units.");
         if (request.Mirror)
         {
             request = request with { Team = 3 - request.Team, Mirror = false };
@@ -68,23 +97,44 @@ internal static class BuildPlanner
 
         placedUnits.Sort((left, right) =>
         {
+            // Probius unlocks after all six champions. Morph units before placing
+            // other units that could obscure the selected spawner on another layer.
+            int priority = PlacementOrder(left.Definition).CompareTo(PlacementOrder(right.Definition));
+            if (priority != 0) return priority;
             var leftScreen = screen.Map(left.Position, left.Definition.Footprint);
             var rightScreen = screen.Map(right.Position, right.Definition.Footprint);
-            var region = GetRegion(leftScreen, screen).CompareTo(GetRegion(rightScreen, screen));
+            var region = GetRegion(leftScreen, screen, left.Definition).CompareTo(GetRegion(rightScreen, screen, right.Definition));
             if (region != 0) return region;
             var y = leftScreen.Y.CompareTo(rightScreen.Y);
             return y != 0 ? y : leftScreen.X.CompareTo(rightScreen.X);
         });
 
         actions.Add(BuilderAction.Key('Q', ShortDelay));
-        Dictionary<char, bool> toggleStates = [];
+        Dictionary<(BuilderCard Card, char Key), bool> toggleStates = [];
+        HashSet<BuildCell> reserved = [];
+        if (gear.Count > 0)
+        {
+            // Staged outlaws stay on the board until the whole group lands.
+            // Protect even the final positions that have not been built yet.
+            foreach (var unit in placedUnits)
+                Reserve(reserved, unit.Origin, unit.Definition.Footprint);
+        }
+        List<(PixelPoint Source, PixelPoint Destination, BuilderUnitDefinition Outlaw)> pendingGear = [];
         var currentRegion = -1;
         foreach (var unit in placedUnits)
         {
             var screenPoint = screen.Map(unit.Position, unit.Definition.Footprint);
-            var region = GetRegion(screenPoint, screen);
+            var region = GetRegion(screenPoint, screen, unit.Definition);
             if (region != currentRegion)
             {
+                EquipOutlaws();
+                if (currentRegion > 0 && region < 2)
+                {
+                    var worker = request.Team == 1 ? '1' : '2';
+                    actions.Add(BuilderAction.Key(worker, ShortDelay));
+                    actions.Add(BuilderAction.Key(worker, ShortDelay));
+                    actions.Add(BuilderAction.Key('Q', ShortDelay));
+                }
                 currentRegion = region;
                 if (region == 1)
                 {
@@ -101,111 +151,189 @@ internal static class BuildPlanner
             }
 
             var definition = unit.Definition;
+            if (definition.Card != BuilderCard.Units)
+                SelectCard(actions, request.Team, definition.Card);
             if (definition.RequiresToggle)
             {
-                var active = toggleStates.TryGetValue(definition.BuildKey, out var state) ? state : true;
+                var slot = (definition.Card, definition.BuildKey);
+                var active = toggleStates.GetValueOrDefault(slot, true);
                 if (active != definition.IsDefaultToggleState)
                 {
                     AddToggle(actions, definition.BuildKey, screen);
-                    toggleStates[definition.BuildKey] = definition.IsDefaultToggleState;
+                    toggleStates[slot] = definition.IsDefaultToggleState;
                 }
             }
 
-            if (region == 2)
+            screenPoint = screen.MapInRegion(unit.Position, definition.Footprint, region);
+            if ((uint)screenPoint.X >= screenWidth || (uint)screenPoint.Y >= screenHeight)
+                throw new BuilderValidationException($"{definition.Name} would be placed outside the screen.");
+            var source = screenPoint;
+            if (definition.TargetMorph && !definition.IsAir)
             {
-                screenPoint = screen.Map(unit.Position, unit.Definition.Footprint, bottomView: true);
+                Reserve(reserved, unit.Origin, definition.Footprint);
+                int size = definition.Name == "Warhound" ? 1 : definition.Footprint;
+                source = FindTemporaryPosition(definition, size, reserved, screen, region, request.Team).Point;
             }
-            screenPoint = region switch
+            if (gear.Contains(definition))
             {
-                1 => screen.OffsetY(screenPoint, 125),
-                2 => screen.OffsetY(screenPoint, request.Team == 2 ? -400 : -300),
-                _ => screenPoint
-            };
-            if (definition.IsAbility)
-            {
-                var worker = request.Team == 1 ? '1' : '2';
-                actions.Add(BuilderAction.Key(worker, ShortDelay));
-                actions.Add(BuilderAction.Key('W', ShortDelay));
-                AddBuildUnit(actions, definition.BuildKey, screenPoint);
-                actions.Add(BuilderAction.Key(worker, ShortDelay));
-                actions.Add(BuilderAction.Key('Q', ShortDelay));
+                if (screen.WorkerObscures(screenPoint, region))
+                {
+                    var stage = FindTemporaryPosition(definition, definition.Footprint, reserved, screen, region, request.Team);
+                    Reserve(reserved, stage.Origin, definition.Footprint);
+                    source = stage.Point;
+                }
+                pendingGear.Add((source, screenPoint, definition));
             }
-            else
+            AddBuildUnit(actions, definition.BuildKey, source);
+            if (definition.MorphKey is char morph)
             {
-                AddBuildUnit(actions, definition.BuildKey, screenPoint);
+                actions.Add(BuilderAction.Key(request.Team == 1 ? '1' : '2', 150));
+                actions.Add(BuilderAction.Click(screen.OffsetY(source, definition.SelectionOffsetY), 80));
+                actions.Add(BuilderAction.Key(morph, 100));
+                if (definition.TargetMorph)
+                {
+                    if (source != screenPoint) actions.Add(BuilderAction.Move(screenPoint, 100));
+                    actions.Add(BuilderAction.Click(screenPoint, 100));
+                }
             }
+            if (definition.Card != BuilderCard.Units || definition.MorphKey.HasValue)
+                SelectCard(actions, request.Team, BuilderCard.Units);
         }
 
+        EquipOutlaws();
         ResetToggleStates(actions, request.Team, screen, toggleStates);
-        AddUpgrades(actions, request);
+        AddUpgrades(actions, request.Team, upgrades);
 
         return actions;
+
+        // Let the entire group land together, then use its screen coordinates
+        // before any scroll or worker recenter changes the camera.
+        void EquipOutlaws()
+        {
+            if (pendingGear.Count == 0) return;
+            actions.Add(BuilderAction.Key(request.Team == 1 ? '1' : '2', 150));
+            int delay = OutlawLandingDelay;
+            foreach (var (source, destination, outlaw) in pendingGear)
+            {
+                actions.Add(BuilderAction.Click(source, delay));
+                delay = GearDelay;
+                foreach (var item in gear[outlaw])
+                {
+                    // Rattlesnake's fourth gear slot and control group button both show F.
+                    if (item.BuildKey == 'f')
+                    {
+                        var button = screen.Scale(WorkerSlot(0, 3));
+                        actions.Add(BuilderAction.Move(button, 100));
+                        actions.Add(BuilderAction.Click(button, GearDelay));
+                    }
+                    else
+                        actions.Add(BuilderAction.Key(item.BuildKey, GearDelay));
+                }
+                if (source != destination)
+                {
+                    // Reposition teleports the equipped outlaw. The worker stays
+                    // at the camera anchor, even when it covers the destination.
+                    actions.Add(BuilderAction.Key('T', GearDelay));
+                    actions.Add(BuilderAction.Move(destination, 100));
+                    actions.Add(BuilderAction.Click(destination, 100));
+                }
+            }
+            pendingGear.Clear();
+            SelectCard(actions, request.Team, BuilderCard.Units);
+        }
+    }
+
+    private static int PlacementOrder(BuilderUnitDefinition definition) => definition.Name switch
+    {
+        _ when definition.TargetMorph => -1,
+        "Probius" => 2,
+        _ => definition.MorphKey.HasValue ? 0 : 1
+    };
+
+    private static void Reserve(HashSet<BuildCell> cells, BuildCell origin, int size)
+    {
+        for (int x = 0; x < size; x++)
+        for (int y = 0; y < size; y++)
+            cells.Add(new(origin.X + x, origin.Y + y));
+    }
+
+    private static (PixelPoint Point, BuildCell Origin) FindTemporaryPosition(
+        BuilderUnitDefinition definition, int size, HashSet<BuildCell> reserved, ScreenTransform screen, int region, int team)
+    {
+        var min = screen.Scale(new(550, 170));
+        var max = screen.Scale(new(2000, 1000));
+        var preferred = screen.Scale(new(900, 600));
+        var clearance = screen.Scale(new(150, 0)).X;
+        (PixelPoint Point, BuildCell Origin)? best = null;
+        int bestDistance = int.MaxValue;
+        for (int y = 0; y <= SpawnBuilderFen.Height - size; y++)
+        for (int x = 0; x <= SpawnBuilderFen.Width - size; x++)
+        {
+            if (!Fits(x, y)) continue;
+            var point = screen.MapInRegion(new(x + size / 2 - 11, y - (SpawnBuilderFen.Height - 1)), size, region);
+            if (point.X < min.X || point.X > max.X || point.Y < min.Y || point.Y > max.Y) continue;
+            // Avoid selecting the worker instead of the source unit.
+            if (Math.Abs(point.X - screen.Center.X) < clearance || screen.WorkerObscures(point, region)) continue;
+            int distance = Math.Abs(point.X - preferred.X) + Math.Abs(point.Y - preferred.Y);
+            if (distance >= bestDistance) continue;
+            best = (point, new(x, y));
+            bestDistance = distance;
+        }
+        return best ?? throw new BuilderValidationException($"No visible free space to prepare {definition.Name}.");
+
+        bool Fits(int x, int y)
+        {
+            for (int i = x; i < x + size; i++)
+            for (int j = y; j < y + size; j++)
+                if (reserved.Contains(new(i, j)) || !SpawnBuilderFen.IsValidCell(team, new(i, j))) return false;
+            return true;
+        }
+    }
+
+    private static void SelectCard(List<BuilderAction> actions, int team, BuilderCard card)
+    {
+        actions.Add(BuilderAction.Key(team == 1 ? '1' : '2', 100));
+        if (card == BuilderCard.Main) return;
+        actions.Add(BuilderAction.Key(card switch
+        {
+            BuilderCard.Units => 'Q',
+            BuilderCard.Research => 'W',
+            BuilderCard.Special => 'X', // Fenix champions or Dehaka skill menu
+            _ => throw new ArgumentOutOfRangeException(nameof(card))
+        }, 100));
     }
 
     private static void ResetToggleStates(
         List<BuilderAction> actions,
         int team,
         ScreenTransform screen,
-        IReadOnlyDictionary<char, bool> toggleStates)
+        IReadOnlyDictionary<(BuilderCard Card, char Key), bool> toggleStates)
     {
-        if (!toggleStates.Any(pair => !pair.Value))
+        foreach (var card in toggleStates.Where(pair => !pair.Value).GroupBy(pair => pair.Key.Card))
         {
-            return;
-        }
-
-        var worker = team == 1 ? '1' : '2';
-        actions.Add(BuilderAction.Key(worker, 100));
-        actions.Add(BuilderAction.Key('Q', 100));
-        foreach (var (key, isDefault) in toggleStates.OrderBy(pair => pair.Key))
-        {
-            if (!isDefault)
-            {
-                AddToggle(actions, key, screen);
-            }
+            SelectCard(actions, team, card.Key);
+            foreach (var slot in card.OrderBy(pair => pair.Key.Key))
+                AddToggle(actions, slot.Key.Key, screen);
         }
     }
 
-    private static void AddUpgrades(List<BuilderAction> actions, BuilderRequest request)
+    private static void AddUpgrades(List<BuilderAction> actions, int team, IReadOnlyList<BuilderUpgradeDefinition> upgrades)
     {
-        if (request.Upgrades is not { Count: > 0 } upgrades)
+        BuilderCard? current = null;
+        foreach (var upgrade in upgrades)
         {
-            return;
-        }
-
-        List<BuilderUpgradeDefinition> abilities = [];
-        List<BuilderUpgradeDefinition> armoryUpgrades = [];
-        foreach (var upgrade in upgrades.OrderBy(upgrade => upgrade.Gameloop))
-        {
-            if (!BuilderUnitCatalog.TryGetUpgrade(request.Commander, upgrade.Name, out var definition))
+            if (upgrade.Card == BuilderCard.Gear) continue;
+            if (current != upgrade.Card)
             {
-                continue;
+                SelectCard(actions, team, upgrade.Card);
+                current = upgrade.Card;
             }
-            (definition.IsAbility ? abilities : armoryUpgrades).Add(definition);
-        }
-
-        var worker = request.Team == 1 ? '1' : '2';
-        if (abilities.Count > 0)
-        {
-            actions.Add(BuilderAction.Key(worker, 100));
-            actions.Add(BuilderAction.Key('W', 100));
-            foreach (var ability in abilities)
-            {
-                actions.Add(BuilderAction.Key(ability.BuildKey, 200));
-            }
-        }
-
-        if (armoryUpgrades.Count > 0)
-        {
-            actions.Add(BuilderAction.Key(worker, 100));
-            foreach (var upgrade in armoryUpgrades)
-            {
-                actions.Add(BuilderAction.Key(upgrade.BuildKey, 200));
-            }
+            actions.Add(BuilderAction.Key(upgrade.BuildKey, 200));
         }
     }
 
-    private static int GetRegion(PixelPoint point, ScreenTransform screen) =>
-        point.Y <= 15 * screen.ScaleY
+    private static int GetRegion(PixelPoint point, ScreenTransform screen, BuilderUnitDefinition definition) =>
+        screen.OffsetY(point, definition.SelectionOffsetY).Y <= 15 * screen.ScaleY
             ? 1
             : point.Y >= screen.BottomRegionStart * screen.ScaleY ? 2 : 0;
 
@@ -260,19 +388,12 @@ internal static class BuildPlanner
         if (request.Team == 1)
         {
             AddChatCommand(actions, "Repick");
-            var column = request.Commander switch
-            {
-                Commander.Protoss => 0,
-                Commander.Terran => 1,
-                Commander.Zerg => 2,
-                _ => throw new NotSupportedException()
-            };
-            var repick = screen.Scale(new(2107 + column * 89, 992));
+            var repick = screen.Scale(RepickPosition(request.Commander));
             actions.Add(BuilderAction.Click(repick, 250));
         }
         else
         {
-            AddChatCommand(actions, $"Enemy {request.Commander}");
+            AddChatCommand(actions, $"enemy {request.Commander.ToString().ToLowerInvariant()}");
         }
 
         var center = screen.Center;
@@ -280,6 +401,34 @@ internal static class BuildPlanner
         actions.Add(BuilderAction.Click(center, 100));
         actions.Add(BuilderAction.Key(worker, 200, control: true));
     }
+
+    // DefaultSettingsWorker (bottom) and CommandCardTopRight use different origins.
+    internal static PixelPoint RepickPosition(Commander commander) => commander switch
+    {
+        Commander.Protoss => new(2107, 992),
+        Commander.Terran => new(2196, 992),
+        Commander.Zerg => new(2285, 992),
+        Commander.Stetmann => new(2107, 1080),
+        Commander.Mengsk => new(2196, 1080),
+        Commander.Artanis => WorkerSlot(0, 0),
+        Commander.Vorazun => WorkerSlot(0, 1),
+        Commander.Karax => WorkerSlot(0, 2),
+        Commander.Alarak => WorkerSlot(0, 3),
+        Commander.Fenix => WorkerSlot(0, 4),
+        Commander.Raynor => WorkerSlot(1, 0),
+        Commander.Swann => WorkerSlot(1, 1),
+        Commander.Nova => WorkerSlot(1, 2),
+        Commander.Horner => WorkerSlot(1, 3),
+        Commander.Tychus => WorkerSlot(1, 4),
+        Commander.Kerrigan => WorkerSlot(2, 0),
+        Commander.Zagara => WorkerSlot(2, 1),
+        Commander.Abathur => WorkerSlot(2, 2),
+        Commander.Stukov => WorkerSlot(2, 3),
+        Commander.Dehaka => WorkerSlot(2, 4),
+        _ => throw new NotSupportedException($"Cannot select {commander}.")
+    };
+
+    private static PixelPoint WorkerSlot(int row, int column) => new(2106 + column * 89, 1179 + row * 88);
 
     internal static void AddChatCommand(List<BuilderAction> actions, string command)
     {
@@ -308,7 +457,7 @@ internal static class BuildPlanner
         }
         var row = index / 5;
         var column = index % 5;
-        var position = screen.Scale(new(2106 + column * 89, 1179 + row * 88));
+        var position = screen.Scale(WorkerSlot(row, column));
         actions.Add(BuilderAction.Move(position, 100));
         actions.Add(BuilderAction.RightClick(position, 30));
         actions.Add(BuilderAction.Move(screen.Center, 100));
@@ -321,6 +470,7 @@ internal sealed class ScreenTransform
     private readonly double scaleY;
     private readonly Homography homography;
     private readonly Homography? bottomHomography;
+    private readonly int bottomOffset;
 
     public ScreenTransform(int team, int width, int height)
     {
@@ -330,6 +480,7 @@ internal sealed class ScreenTransform
         // P4's lower border crosses the interior white line near the old cutoff.
         // Scroll the complete edge segment so adjacent cells share one camera state.
         BottomRegionStart = team == 1 ? 1140 : 1050;
+        bottomOffset = team == 1 ? -300 : -400;
         PixelPoint[] destination = team == 1
             ? [new(1124, -110), new(2100, 765), new(1468, 1423), new(485, 437)]
             // The exact opponent right vertex lies on the map boundary. Keep the
@@ -353,6 +504,26 @@ internal sealed class ScreenTransform
     public double ScaleY => scaleY;
     public PixelPoint Scale(PixelPoint point) => new((int)(point.X * scaleX), (int)(point.Y * scaleY));
     public PixelPoint OffsetY(PixelPoint point, int logicalOffset) => new(point.X, point.Y + (int)(logicalOffset * scaleY));
+
+    public bool WorkerObscures(PixelPoint point, int region)
+    {
+        // The centered worker and its platform cover roughly 200×200 pixels
+        // at 1440p. Allow for small outlaws that have no exposed edge.
+        var worker = Scale(new(1280, 581));
+        return region == 0 && Math.Abs(point.X - worker.X) <= 120 * scaleX
+            && Math.Abs(point.Y - worker.Y) <= 120 * scaleY;
+    }
+
+    public PixelPoint MapInRegion(GridPoint point, int footprint, int region)
+    {
+        var projected = Map(point, footprint, bottomView: region == 2);
+        return region switch
+        {
+            1 => OffsetY(projected, 125),
+            2 => OffsetY(projected, bottomOffset),
+            _ => projected
+        };
+    }
 
     public PixelPoint Map(GridPoint point, int footprint, bool bottomView = false)
     {

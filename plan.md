@@ -113,7 +113,7 @@ dotnet build src/maui/dsstats.builder/dsstats.builder.csproj
 
 ## Implementation results
 
-The [planner](src/maui/dsstats.builder/PlacementPlanner.cs) searches each group of
+The [planner](src/common/dsstats.shared/Builder/PlacementPlanner.cs) searches each group of
 overlapping candidate squares independently, with up to 1,024 search nodes per
 group. It maximizes the number of placements consistent with the observations,
 then minimizes rounding cost. The rounding preferences came from non-TE

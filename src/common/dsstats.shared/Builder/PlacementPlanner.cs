@@ -1,14 +1,18 @@
-using dsstats.shared.Builder;
 using Cell = dsstats.shared.Builder.SpawnBuilderFen.Cell;
 
-namespace dsstats.builder;
+namespace dsstats.shared.Builder;
 
-internal readonly record struct GridPoint(int X, int Y);
-internal readonly record struct PlacedUnit(BuilderUnitDefinition Definition, GridPoint Position);
-internal readonly record struct Observation(BuilderUnitDefinition Definition, Cell Cell);
-internal sealed record PlacementPlan(List<PlacedUnit> Units, int FallbackCount, int UnplacedCount);
+public readonly record struct GridPoint(int X, int Y);
+public readonly record struct PlacedUnit(BuilderUnitDefinition Definition, GridPoint Position, Cell SourceCell)
+{
+    public BuildCell Origin => new(
+        Position.X + 11 - (Definition.Footprint % 2 == 0 ? Definition.Footprint - 1 : Definition.Footprint / 2),
+        Position.Y + SpawnBuilderFen.Height - 1 - (Definition.Footprint % 2 == 0 ? 0 : Definition.Footprint / 2));
+}
+public readonly record struct Observation(BuilderUnitDefinition Definition, Cell Cell);
+public sealed record PlacementPlan(List<PlacedUnit> Units, int FallbackCount, int UnplacedCount);
 
-internal static class PlacementPlanner
+public static class PlacementPlanner
 {
     private const int Side = SpawnBuilderFen.Width;
     private const int Middle = Side / 2;
@@ -37,15 +41,15 @@ internal static class PlacementPlanner
         return Resolve(source, request.Mirror);
     }
 
-    internal static PlacementPlan Resolve(IEnumerable<Observation> source, bool mirror = false)
+    public static PlacementPlan Resolve(IEnumerable<Observation> source, bool mirror = false)
     {
         List<PlacedUnit> placed = [];
         int fallbackCount = 0, unplacedCount = 0;
-        var layers = source.OrderBy(o => o.Definition.IsAir)
+        var layers = source.OrderBy(o => o.Definition.Layer)
             .ThenBy(o => o.Definition.Footprint)
             .ThenBy(o => o.Cell.X).ThenBy(o => o.Cell.Y)
             .ThenBy(o => o.Definition.Symbol)
-            .GroupBy(o => o.Definition.IsAir);
+            .GroupBy(o => o.Definition.Layer);
         foreach (var layer in layers)
         {
             Board board = new();
@@ -101,7 +105,7 @@ internal static class PlacementPlanner
 
                 int x = origin.X + (size % 2 == 0 ? size - 1 : size / 2);
                 int y = origin.Y + (size % 2 == 0 ? 0 : size / 2);
-                placed.Add(new(unit.Definition, new(x - 11, y - (Side - 1))));
+                placed.Add(new(unit.Definition, new(x - 11, y - (Side - 1)), unit.Cell));
             }
         }
 
@@ -109,7 +113,7 @@ internal static class PlacementPlanner
     }
 
     // All four squares contain the observation in their inner 2x2.
-    internal static Cell[] CandidateOrigins(Cell point, int size)
+    public static Cell[] CandidateOrigins(Cell point, int size)
     {
         int x = point.X - size / 2, y = point.Y - size / 2;
         return [new(x, y), new(x, y + 1), new(x + 1, y), new(x + 1, y + 1)];
