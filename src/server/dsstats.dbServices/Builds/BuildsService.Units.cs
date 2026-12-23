@@ -34,9 +34,9 @@ public partial class BuildsService
             .ToListAsync();
     }
 
-    public async Task<DsUnitDto> GetUnit(int dsUnitId)
+    public async Task<DsUnitDto> GetUnit(int dsUnitId, CancellationToken token = default)
     {
-        await using var context = await contextFactory.CreateDbContextAsync();
+        await using var context = await contextFactory.CreateDbContextAsync(token);
         var unit = await context.DsUnits
             .Where(x => x.DsUnitId == dsUnitId)
             .Select(s => new DsUnitDto()
@@ -94,7 +94,7 @@ public partial class BuildsService
                     Description = w.Description,
                 }).ToList()
             })
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(token);
 
         return unit ?? new();
     }

@@ -1,70 +1,201 @@
-﻿@using Microsoft.JSInterop
+@using Microsoft.JSInterop
 @using dsstats.shared
+@using dsstats.shared.Interfaces
+@inject IBuildsService BuildsService
 @inject IJSRuntime JSRuntime
+@implements IAsyncDisposable
 
-<div class="modal" id="@modalId" aria-hidden="true" aria-labelledby="@modalId" tabindex="-1">
-	<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen">
-		<div class="modal-content">
-			<div class="modal-body" style="background: url('/_content/dsstats.weblib/images/bgbing_soft.jpg') repeat center center fixed;">
-				@if (_unit != null)
-				{
-					<div class="row rounded p-2 bgchart">
-						<div class="col-sm-12 col-md-4 col-lg-3">
-							<i class="bi bi-x-lg pointer text-danger" @onclick="Close"></i>
-							<DsUnitHeader Unit="_unit" />
-							<DsUnitStats Unit="_unit" />
-						</div>
-						<div class="col-sm-12 col-md-8 col-lg-9">
-							<div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3">
-								@foreach (var weapon in _unit.Weapons)
-								{
-									<div class="col">
-										<DsUnitWeapon Weapon="weapon" />
-									</div>
-								}
-								@foreach (var ability in _unit.Abilities)
-								{
-									<div class="col">
-										<DsUnitAbility Ability="ability" />
-									</div>
-								}
-								@foreach (var upgrade in _unit.Upgrades)
-								{
-									<div class="col">
-										<DsUnitUpgrade Upgrade="upgrade" />
-									</div>
-								}
-							</div>
-						</div>
-					</div>
-				}
-			</div>
-			<div class="modal-footer bgchart2">
-				<button type="button" class="btn btn-secondary" @onclick="Close">Close</button>
-			</div>
-		</div>
-	</div>
+<div class="modal unit-modal" id="dsUnitModal" @ref="modal" aria-hidden="true"
+     aria-labelledby="dsUnitTitle" tabindex="-1" @onkeydown="HandleKey">
+    <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-md-down">
+        <div class="modal-content">
+            @if (UnitId > 0)
+            {
+                <div class="modal-header">
+                    <DsUnitHeader Unit="unit" Summary="Summary" />
+                    <nav class="unit-nav" aria-label="Browse units">
+                        @* Keep focus on the buttons at either end so the opposite arrow still works. *@
+                        <button type="button" class="btn btn-sm btn-outline-light" aria-disabled="@(CanMove(-1) ? "false" : "true")"
+                                aria-label="Previous unit" aria-keyshortcuts="ArrowLeft" title="Previous unit (←)" @onclick="() => Move(-1)">
+                            <i class="bi bi-chevron-left" aria-hidden="true"></i> Previous
+                        </button>
+                        @if (index >= 0)
+                        {
+                            <span class="position-label">@(index + 1) / @Units.Count</span>
+                        }
+                        <button type="button" class="btn btn-sm btn-outline-light" aria-disabled="@(CanMove(1) ? "false" : "true")"
+                                aria-label="Next unit" aria-keyshortcuts="ArrowRight" title="Next unit (→)" @onclick="() => Move(1)">
+                            Next <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                        </button>
+                    </nav>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" @key="UnitId">
+                    @if (unit is not null || Summary is not null)
+                    {
+                        <DsUnitStats Unit="unit" Summary="Summary" />
+                    }
+                    @if (unit is not null)
+                    {
+                        <div class="unit-sections">
+                            @if (unit.Weapons.Count > 0)
+                            {
+                                <section class="weapons">
+                                    <h3><i class="bi bi-crosshair" aria-hidden="true"></i> Weapons <span>@unit.Weapons.Count</span></h3>
+                                    @foreach (var weapon in unit.Weapons)
+                                    {
+                                        <DsUnitWeapon Weapon="weapon" />
+                                    }
+                                </section>
+                            }
+                            @if (unit.Abilities.Count > 0)
+                            {
+                                <section class="abilities">
+                                    <h3><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i> Abilities <span>@unit.Abilities.Count</span></h3>
+                                    @foreach (var ability in unit.Abilities)
+                                    {
+                                        <DsUnitAbility Ability="ability" />
+                                    }
+                                </section>
+                            }
+                            @if (unit.Upgrades.Count > 0)
+                            {
+                                <section class="upgrades">
+                                    <h3><i class="bi bi-arrow-up-circle-fill" aria-hidden="true"></i> Upgrades <span>@unit.Upgrades.Count</span></h3>
+                                    @foreach (var upgrade in unit.Upgrades)
+                                    {
+                                        <DsUnitUpgrade Upgrade="upgrade" Commander="unit.Commander" />
+                                    }
+                                </section>
+                            }
+                        </div>
+                    }
+                    else if (pending is not null)
+                    {
+                        <div class="unit-message" role="status">
+                            <span class="spinner-border spinner-border-sm text-info" aria-hidden="true"></span> Loading details…
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="unit-message" role="alert">
+                            Unit details are unavailable.
+                            <button type="button" class="btn btn-sm btn-outline-info" @onclick="Retry">Retry</button>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
 </div>
 
 @code {
-	private string modalId = "dsUnitModal";
+    [Parameter] public int UnitId { get; set; }
+    [Parameter, EditorRequired] public List<DsUnitListDto> Units { get; set; } = [];
+    [Parameter] public EventCallback<int> OnUnitChanged { get; set; }
 
-	private DsUnitDto? _unit;
+    private readonly Dictionary<int, DsUnitDto> cache = [];
+    private DsUnitDto? unit;
+    private int index = -1;
+    private DsUnitListDto? Summary => index >= 0 ? Units[index] : null;
+    private int selectedId;
+    private CancellationTokenSource? pending;
+    private ElementReference modal;
+    private IJSObjectReference? module;
+    private DotNetObjectReference<DsUnitModal>? reference;
+    private bool openPending;
+    private bool disposed;
 
-	[Parameter]
-	public EventCallback OnClose { get; set; }
+    protected override Task OnParametersSetAsync()
+    {
+        if (!RendererInfo.IsInteractive) return Task.CompletedTask;
 
-	public void Show(DsUnitDto dsUnit)
-	{
-		_unit = dsUnit;
-		InvokeAsync(StateHasChanged);
-		JSRuntime.InvokeVoidAsync("openModalById", modalId);
-	}
+        // A deep link can load its details before the list arrives.
+        index = UnitId > 0 ? Units.FindIndex(u => u.DsUnitId == UnitId) : -1;
+        if (selectedId == UnitId) return Task.CompletedTask;
 
-	public void Close()
-	{
-		JSRuntime.InvokeVoidAsync("closeModalById", modalId);
-		OnClose.InvokeAsync();
-		_unit = null;
-	}
+        if (selectedId <= 0 || UnitId <= 0) openPending = UnitId > 0;
+        selectedId = UnitId;
+        return LoadDetails();
+    }
+
+    private Task Retry() => Task.WhenAll(modal.FocusAsync(preventScroll: true).AsTask(), LoadDetails());
+
+    private async Task LoadDetails()
+    {
+        pending?.Cancel();
+        var id = UnitId;
+        unit = cache.GetValueOrDefault(id);
+        if (id <= 0 || unit is not null) return;
+
+        using var request = new CancellationTokenSource();
+        pending = request;
+        try
+        {
+            var result = await BuildsService.GetUnit(id, request.Token);
+            if (!request.IsCancellationRequested && !string.IsNullOrWhiteSpace(result.Name))
+            {
+                unit = cache[id] = result;
+            }
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        finally
+        {
+            if (pending == request) pending = null;
+        }
+    }
+
+    private bool CanMove(int offset) =>
+        index >= 0 && index + offset >= 0 && index + offset < Units.Count;
+
+    private Task Move(int offset) => CanMove(offset)
+        ? OnUnitChanged.InvokeAsync(Units[index + offset].DsUnitId)
+        : Task.CompletedTask;
+
+    private Task HandleKey(KeyboardEventArgs e)
+    {
+        if (e.AltKey || e.CtrlKey || e.MetaKey) return Task.CompletedTask;
+        var offset = e.Key switch { "ArrowLeft" => -1, "ArrowRight" => 1, _ => 0 };
+        if (offset == 0 || !CanMove(offset)) return Task.CompletedTask;
+
+        // The focused detail card may disappear when the new unit is rendered.
+        return Task.WhenAll(modal.FocusAsync(preventScroll: true).AsTask(), Move(offset));
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var imported = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./_content/dsstats.weblib/js/replayModal.js");
+            if (disposed) { await imported.DisposeAsync(); return; }
+            module = imported;
+            reference = DotNetObjectReference.Create(this);
+            await module.InvokeVoidAsync("initialize", modal, reference);
+        }
+        if (openPending && module is not null && !disposed)
+        {
+            openPending = false;
+            await module.InvokeVoidAsync("open", modal);
+        }
+    }
+
+    [JSInvokable]
+    public Task Dismissed() => disposed ? Task.CompletedTask : OnUnitChanged.InvokeAsync(0);
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        pending?.Cancel();
+        try
+        {
+            if (module is not null)
+            {
+                await module.InvokeVoidAsync("dispose", modal);
+                await module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException) { }
+        catch (TaskCanceledException) { }
+        finally { reference?.Dispose(); }
+    }
 }

@@ -12,5 +12,5 @@ public interface IBuildsService
     Task<List<BuildUpgradeTimingDto>> GetUpgradeTimings(BuildsRequest request, bool includeAnecdotal = false, CancellationToken token = default);
     Task<List<BuildGasTimingDto>> GetGasTimings(BuildsRequest request, bool includeAnecdotal = false, CancellationToken token = default);
     Task<List<DsUnitListDto>> GetUnits(DsUnitsRequest request);
-    Task<DsUnitDto> GetUnit(int dsUnitId);
+    Task<DsUnitDto> GetUnit(int dsUnitId, CancellationToken token = default);
 }

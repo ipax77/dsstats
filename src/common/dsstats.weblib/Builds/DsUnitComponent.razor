@@ -96,7 +96,7 @@
 				else if (!isLoading)
 				{
 					<Virtualize Items="filteredUnits" Context="unit" ItemSize="42" SpacerElement="tr">
-						<tr @key="unit.DsUnitId" class="pointer" @onclick="() => LoadUnit(unit.DsUnitId)">
+						<tr @key="unit.DsUnitId" class="pointer" @onclick="() => SelectUnit(unit.DsUnitId)">
 							<td>
 								<button type="button" class="text-info fw-bold text-truncate" title="@unit.Name">@unit.Name</button>
 							</td>
@@ -117,7 +117,7 @@
 	</div>
 </div>
 
-<DsUnitModal @ref="dsUnitModal" OnClose="CloseUnit" />
+<DsUnitModal UnitId="Request.UnitId" Units="filteredUnits" OnUnitChanged="SelectUnit" />
 
 @code {
 	[Parameter, EditorRequired]
@@ -135,7 +135,6 @@
 	private List<DsUnitListDto> units = [];
 	private List<DsUnitListDto> filteredUnits = [];
 	private bool isLoading = true;
-	private DsUnitModal dsUnitModal = null!;
 	private ElementReference filters;
 	private ElementReference unitScroll;
 
@@ -147,10 +146,6 @@
 		if (!firstRender) return;
 
 		await JSRuntime.InvokeVoidAsync("setupUnitTableScroll", filters, unitScroll);
-		if (Request.UnitId > 0)
-		{
-			dsUnitModal.Show(await BuildsService.GetUnit(Request.UnitId));
-		}
 	}
 
 	private async Task LoadUnits()
@@ -184,16 +179,9 @@
 		return CommanderChanged();
 	}
 
-	private async Task LoadUnit(int unitId)
+	private Task SelectUnit(int unitId)
 	{
-		dsUnitModal.Show(await BuildsService.GetUnit(unitId));
 		Request.UnitId = unitId;
-		await OnRequestChanged.InvokeAsync(Request);
-	}
-
-	private Task CloseUnit()
-	{
-		Request.UnitId = 0;
 		return OnRequestChanged.InvokeAsync(Request);
 	}
 

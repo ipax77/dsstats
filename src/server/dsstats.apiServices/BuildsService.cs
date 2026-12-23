@@ -90,12 +90,16 @@ public class BuildsService(IHttpClientFactory httpClientFactory) : IBuildsServic
         }
     }
 
-    public async Task<DsUnitDto> GetUnit(int id)
+    public async Task<DsUnitDto> GetUnit(int id, CancellationToken token = default)
     {
         try
         {
-            var response = await _httpClient.GetFromJsonAsync<DsUnitDto>($"api10/Builds/unit/{id}");
+            var response = await _httpClient.GetFromJsonAsync<DsUnitDto>($"api10/Builds/unit/{id}", token);
             return response ?? new();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception)
         {
