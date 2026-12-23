@@ -115,6 +115,30 @@ public class ReplayHelper
             : ts.ToString(@"m\:ss");
     }
 
+    public static (string Title, string Description) FormatSharePreview(ReplayDto? replay)
+    {
+        const string fallback = "Open this replay on dsstats.";
+        if (replay is null) return ("Direct Strike replay | dsstats", fallback);
+
+        var duration = FormatDuration(replay.Duration);
+        var result = replay.WinnerTeam is 1 or 2 ? $"Team {replay.WinnerTeam} wins in {duration}" : duration;
+        var title = $"Direct Strike {replay.GameMode} · {result} | dsstats";
+        var teams = replay.Players
+            .Where(p => p.TeamId is 1 or 2)
+            .OrderBy(p => p.TeamId)
+            .ThenBy(p => p.GamePos)
+            .GroupBy(p => p.TeamId)
+            .Select(team => $"Team {team.Key} — {string.Join(", ", team.Select(FormatPlayer))}");
+        var description = string.Join("\n", teams);
+        return (title, description.Length == 0 ? fallback : description);
+
+        static string FormatPlayer(ReplayPlayerDto player)
+        {
+            var name = string.IsNullOrWhiteSpace(player.Name) ? "Unknown" : player.Name.Trim();
+            return player.Race == Commander.None ? name : $"{name} ({player.Race})";
+        }
+    }
+
     public SpawnDto? GetSpawn(ToonIdDto toonId)
     {
         var player = _replayDetails.Replay.Players.FirstOrDefault(p => p.Player.ToonId == toonId);
