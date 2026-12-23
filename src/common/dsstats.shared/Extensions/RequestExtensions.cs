@@ -44,12 +44,14 @@ public static class RequestExtensions
 
     public static Dictionary<string, object?> BuildQueryParams(
     this PlayerRatingsRequest request,
-    FrozenDictionary<string, string> paramMap)
+    FrozenDictionary<string, string> paramMap,
+    RatingType? profileRatingType = null)
     {
         var queryDic = new Dictionary<string, object?>();
 
+        var type = profileRatingType ?? request.RatingType;
         queryDic[paramMap[nameof(PlayerRatingsRequest.RatingType)]] =
-            request.RatingType != RatingType.All ? (int)request.RatingType : null;
+            type != RatingType.All ? (int)type : null;
 
         queryDic[paramMap[nameof(PlayerRatingsRequest.Name)]] =
             string.IsNullOrWhiteSpace(request.Name) ? null : request.Name;

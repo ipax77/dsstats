@@ -10,6 +10,16 @@ namespace dsstats.api.Controllers;
 [EnableRateLimiting("fixed")]
 public sealed class PlayersV11Controller(IPlayerProfileService profiles) : ControllerBase
 {
+    [HttpPost("preview")]
+    public async Task<IActionResult> Preview(PlayerProfileRequest request, CancellationToken token)
+    {
+        if (request.ToonId is not { Id: > 0, Region: > 0, Realm: > 0 } || !Enum.IsDefined(request.RatingType))
+            return BadRequest();
+
+        var result = await profiles.GetPreview(request, token);
+        return result is null ? NotFound() : Ok(result);
+    }
+
     [HttpPost("overview")]
     public async Task<IActionResult> Overview(PlayerProfileRequest request, CancellationToken token)
     {

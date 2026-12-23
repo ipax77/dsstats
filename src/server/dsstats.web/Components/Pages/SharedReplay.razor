@@ -7,7 +7,10 @@
 @rendermode InteractiveServer
 @implements IDisposable
 
-<PageTitle>@Title</PageTitle>
+@{
+    var preview = ReplayHelper.FormatSharePreview(details?.Replay);
+}
+<PageTitle>@preview.Title</PageTitle>
 <HeadContent>
     @if (MatchHashV1.IsValid(Digest))
     {
@@ -15,8 +18,8 @@
         <meta property="og:url" content="@Address" />
     }
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="@Title" />
-    <meta property="og:description" content="@Description" />
+    <meta property="og:title" content="@preview.Title" />
+    <meta property="og:description" content="@preview.Description" />
 </HeadContent>
 
 @if (details != null)
@@ -48,9 +51,6 @@ else
     private bool waiting;
     private CancellationTokenSource? lookup;
     private string Address => MatchHashV1.Url(Configuration["ReplaySharing:WebOrigin"] ?? "https://dsstats.pax77.org", Digest);
-    private string Title => details == null ? "Direct Strike replay | dsstats" : $"Direct Strike {details.Replay.GameMode} | dsstats";
-    private string Description => details == null ? "Open this replay on dsstats." :
-        $"View {TimeSpan.FromSeconds(details.Replay.Duration):g} of gameplay and player statistics on dsstats.";
 
     protected override Task OnParametersSetAsync()
     {

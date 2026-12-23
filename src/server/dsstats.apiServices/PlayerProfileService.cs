@@ -17,6 +17,9 @@ public sealed class PlayerProfileService(IHttpClientFactory httpClientFactory) :
             ?? throw new HttpRequestException("The player service returned an empty response.");
     }
 
+    public Task<PlayerProfilePreview?> GetPreview(PlayerProfileRequest request, CancellationToken token = default) =>
+        Post<PlayerProfilePreview>("preview", request, token);
+
     public Task<PlayerOverview?> GetOverview(PlayerProfileRequest request, CancellationToken token = default) =>
         Post<PlayerOverview>("overview", request, token);
 

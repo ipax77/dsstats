@@ -2,18 +2,35 @@
 @using System.Collections.Frozen
 @using dsstats.shared
 @using dsstats.shared.Extensions
+@using dsstats.shared.Interfaces
+@using dsstats.weblib.Players.Profile
+@using Microsoft.Extensions.Caching.Memory
 @using Microsoft.JSInterop
 @rendermode InteractiveServer
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JSRuntime
+@inject IPlayerProfileService Profiles
+@inject IMemoryCache Cache
+@inject Microsoft.Extensions.Options.IOptions<dsstats.shared.HostOptions> Host
+@inject ILogger<RatingsPage> Logger
 
 <PageTitle>dsstats - ratings</PageTitle>
+<HeadContent>
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="@preview.Title" />
+    <meta property="og:description" content="@preview.Description" />
+    @if (profileUrl is not null)
+    {
+        <meta property="og:url" content="@profileUrl" />
+    }
+</HeadContent>
 
-<dsstats.weblib.Players.RatingsComponent PlayerRequest="Request" OnRequestChanged="RequestChanged" />
+<dsstats.weblib.Players.RatingsComponent PlayerRequest="Request" OnRequestChanged="RequestChanged"
+    OnProfileSelectionChanged="ProfileSelectionChanged" />
 
 @code {
 	[SupplyParameterFromQuery]
-	public int? Rt { get; set; }
+	public string? Rt { get; set; }
 
 	[SupplyParameterFromQuery]
 	public string? Name { get; set; }
@@ -26,6 +43,10 @@
 
 	PlayerRatingsRequest Request = new();
 	private string initialUri = null!;
+	[CascadingParameter] private HttpContext? RequestContext { get; set; }
+	private (string Title, string Description) preview = ("dsstats - ratings", "Explore Direct Strike player ratings and rankings on dsstats.");
+	private string? profileUrl;
+	private PlayerProfileRequest? selectedProfile;
 
 	private static readonly FrozenDictionary<string, string> ParamMap =
 	new Dictionary<string, string>
@@ -36,16 +57,11 @@
 			{ nameof(PlayerRatingsRequest.ToonIdString), "Player" },
 	}.ToFrozenDictionary();
 
-	protected override void OnInitialized()
+	protected override async Task OnInitializedAsync()
 	{
 		initialUri = NavigationManager.Uri;
-		InitRequest();
-	}
-
-	private void InitRequest()
-	{
-		if (Rt.HasValue)
-			Request.RatingType = (RatingType)Rt.Value;
+		if (int.TryParse(Rt, out var type) && Enum.IsDefined((RatingType)type))
+			Request.RatingType = (RatingType)type;
 
 		if (!string.IsNullOrWhiteSpace(Name))
 			Request.Name = Name!;
@@ -53,13 +69,52 @@
 		if (Region.HasValue)
 			Request.RegionId = Region.Value;
 
-		if (!string.IsNullOrEmpty(Player))
-			Request.ToonIdString = Player;
+		if (Data.GetToonId(Player) is not { Id: > 0, Region: > 0, Realm: > 0 } toonId)
+			return;
+
+		Request.ToonIdString = Data.GetToonIdString(toonId);
+		selectedProfile = new() { ToonId = toonId, RatingType = Request.RatingType };
+		if (RendererInfo.IsInteractive) return;
+
+		var profile = await LoadPreview(selectedProfile);
+		if (profile is null) return;
+
+		preview = PlayerProfileShare.FormatPreview(profile, Request.RatingType);
+		profileUrl = $"{Host.Value.WebOrigin.TrimEnd('/')}/ratings?Player={Request.ToonIdString}";
+		if (Request.RatingType != RatingType.All)
+			profileUrl += $"&Rt={(int)Request.RatingType}";
+	}
+
+	private async Task<PlayerProfilePreview?> LoadPreview(PlayerProfileRequest request)
+	{
+		if (Cache.TryGetValue(request, out PlayerProfilePreview? cached)) return cached;
+
+		using var timeout = CancellationTokenSource.CreateLinkedTokenSource(RequestContext?.RequestAborted ?? default);
+		timeout.CancelAfter(TimeSpan.FromSeconds(3));
+		try
+		{
+			var profile = await Profiles.GetPreview(request, timeout.Token);
+			if (profile is not null) Cache.Set(request, profile, TimeSpan.FromMinutes(15));
+			return profile;
+		}
+		catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+		{
+			Logger.LogDebug(ex, "Player preview unavailable");
+			return null;
+		}
+	}
+
+	private Task ProfileSelectionChanged(PlayerProfileRequest? profile)
+	{
+		if (selectedProfile == profile) return Task.CompletedTask;
+		selectedProfile = profile;
+		Request.ToonIdString = profile is null ? null : Data.GetToonIdString(profile.ToonId);
+		return RequestChanged(Request);
 	}
 
 	private async Task RequestChanged(PlayerRatingsRequest request)
 	{
-		var queryDic = request.BuildQueryParams(ParamMap);
+		var queryDic = request.BuildQueryParams(ParamMap, selectedProfile?.RatingType);
 		var uri = NavigationManager.GetUriWithQueryParameters(initialUri, queryDic);
 
 		// The ratings page has already applied the change. Sync its shareable URL in place.

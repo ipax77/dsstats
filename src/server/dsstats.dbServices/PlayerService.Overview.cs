@@ -10,6 +10,17 @@ public partial class PlayerService : IPlayerProfileService
     public Task<CmdrAvgGainResponse> GetCommanderPerformance(PlayerStatsRequest request, CancellationToken token = default) =>
         GetCommandersPerformance(request, token);
 
+    public async Task<PlayerProfilePreview?> GetPreview(PlayerProfileRequest request, CancellationToken token = default)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(token);
+        var playerId = await FindProfilePlayer(context, request, token);
+        if (playerId is null) return null;
+
+        var profile = await GetBasicPlayerStats(playerId.Value, context, token);
+        return profile is null ? null : new PlayerProfilePreview(profile.Name, profile.RegionId,
+            profile.Ratings.FirstOrDefault(r => r.RatingType == request.RatingType));
+    }
+
     public async Task<PlayerOverview?> GetOverview(PlayerProfileRequest request, CancellationToken token = default)
     {
         await using var context = await contextFactory.CreateDbContextAsync(token);
