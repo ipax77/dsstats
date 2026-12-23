@@ -16,17 +16,13 @@ public static class Data
         {
             return null;
         }
-        var parts = toonIdString.Split('x', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length != 3)
+        var parts = toonIdString.Split('x');
+        if (parts.Length != 3 || !int.TryParse(parts[0], out var id) ||
+            !int.TryParse(parts[1], out var region) || !int.TryParse(parts[2], out var realm))
         {
             return null;
         }
-        return new ToonIdDto
-        {
-            Id = int.Parse(parts[0]),
-            Region = int.Parse(parts[1]),
-            Realm = int.Parse(parts[2])
-        };
+        return new ToonIdDto { Id = id, Region = region, Realm = realm };
     }
 
     private static readonly JsonSerializerOptions jsonEncodingOptions = new() { PropertyNameCaseInsensitive = true };

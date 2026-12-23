@@ -6,6 +6,8 @@ public sealed record PlayerProfileRequest
     public RatingType RatingType { get; init; }
 }
 
+public sealed record PlayerProfilePreview(string Name, int RegionId, PlayerRatingListItem? Rating);
+
 public sealed record PlayerOverview
 {
     public ToonIdDto ToonId { get; init; } = new();

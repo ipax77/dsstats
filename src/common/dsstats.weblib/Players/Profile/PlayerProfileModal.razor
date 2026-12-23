@@ -1,5 +1,6 @@
 @using dsstats.shared
 @using dsstats.shared.Interfaces
+@using static dsstats.weblib.Players.Profile.PlayerProfileShare
 @using dsstats.weblib.Replays
 @using dsstats.weblib.Stats
 @using Microsoft.JSInterop
@@ -386,12 +387,6 @@
         await OnClose.InvokeAsync();
         await InvokeAsync(StateHasChanged);
     }
-
-    private static string Category(RatingType type) => type switch
-    {
-        RatingType.StandardTE => "Standard TE", RatingType.CommandersTE => "Commanders TE",
-        RatingType.All => "All modes", _ => type.ToString()
-    };
 
     public async ValueTask DisposeAsync()
     {

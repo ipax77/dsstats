@@ -20,6 +20,29 @@ public class PlayerProfileTests
         new() { ToonId = new() { Id = id, Region = 1, Realm = 1 }, RatingType = type };
 
     [TestMethod]
+    public async Task Preview_ReadsOnlyIdentityAndRatingsForTheRequestedPlayer()
+    {
+        var capture = new QueryCapture();
+        using var fixture = new PlayerServiceTests.Fixture(capture);
+        capture.Commands.Clear();
+        var preview = await fixture.Service.GetPreview(Request());
+        Assert.IsNotNull(preview);
+        Assert.AreEqual("Alpha", preview.Name);
+        Assert.AreEqual(1, preview.RegionId);
+        Assert.IsNotNull(preview.Rating);
+        Assert.AreEqual(1500d, preview.Rating.Rating);
+        Assert.AreEqual(1, preview.Rating.Pos);
+        Assert.AreEqual(10, preview.Rating.Games);
+        Assert.AreEqual(2, preview.Rating.Wins);
+        Assert.IsFalse(capture.Commands.Any(q => q.Contains("Replay", StringComparison.OrdinalIgnoreCase)));
+
+        var unrated = await fixture.Service.GetPreview(Request(type: RatingType.Standard));
+        Assert.IsNotNull(unrated);
+        Assert.IsNull(unrated.Rating);
+        Assert.IsNull(await fixture.Service.GetPreview(Request(2))); // Player 2 is in a different region.
+    }
+
+    [TestMethod]
     public async Task OverviewAndDetails_MatchLegacyWithoutRepeatingOverviewPayload()
     {
         using var fixture = new PlayerServiceTests.Fixture();
@@ -133,6 +156,12 @@ public class PlayerProfileTests
     {
         var service = new Mock<IPlayerProfileService>();
         var controller = new PlayersV11Controller(service.Object);
+        Assert.IsInstanceOfType<BadRequestResult>(await controller.Preview(Request(0), default));
+        Assert.IsInstanceOfType<BadRequestResult>(await controller.Preview(Request(type: (RatingType)99), default));
+        Assert.IsInstanceOfType<NotFoundResult>(await controller.Preview(Request(), default));
+        service.Setup(s => s.GetPreview(Request(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlayerProfilePreview("Alpha", 1, null));
+        Assert.IsInstanceOfType<OkObjectResult>(await controller.Preview(Request(), default));
         Assert.IsInstanceOfType<NotFoundResult>(await controller.Overview(Request(), default));
         Assert.IsInstanceOfType<NotFoundResult>(await controller.Details(Request(), default));
         var route = typeof(PlayersV11Controller).GetCustomAttributes(typeof(RouteAttribute), false).Cast<RouteAttribute>().Single();
@@ -152,6 +181,8 @@ public class PlayerProfileTests
         var factory = new Mock<IHttpClientFactory>();
         factory.Setup(f => f.CreateClient("api")).Returns(client);
         var proxy = new dsstats.apiServices.PlayerProfileService(factory.Object);
+        Assert.AreEqual("Alpha", (await proxy.GetPreview(Request()))!.Name);
+        Assert.AreEqual("/api11/Players/preview", handler.Path);
         Assert.AreEqual("Alpha", (await proxy.GetOverview(Request()))!.Name);
         handler.ReplayCounts = new()
         {
@@ -161,6 +192,7 @@ public class PlayerProfileTests
         Assert.AreEqual(handler.ReplayCounts, (await proxy.GetOverview(Request()))!.ReplayCounts);
         Assert.AreEqual("/api11/Players/overview", handler.Path);
         handler.Status = HttpStatusCode.NotFound;
+        Assert.IsNull(await proxy.GetPreview(Request()));
         Assert.IsNull(await proxy.GetDetails(Request()));
         Assert.AreEqual("/api11/Players/details", handler.Path);
         handler.Status = HttpStatusCode.TooManyRequests;
@@ -181,6 +213,8 @@ public class PlayerProfileTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             Path = request.RequestUri!.AbsolutePath;
+            if (Path == "/api11/Players/preview")
+                return Task.FromResult(new HttpResponseMessage(Status) { Content = JsonContent.Create(new PlayerProfilePreview("Alpha", 1, null)) });
             return Task.FromResult(new HttpResponseMessage(Status) { Content = JsonContent.Create(new PlayerOverview { Name = "Alpha", ReplayCounts = ReplayCounts }) });
         }
     }

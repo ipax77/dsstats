@@ -110,7 +110,7 @@
         </div>
     </div>
 </div>
-<PlayerModal @ref="playerModal" OnProfileSelectionChanged="ProfileSelectionChanged" />
+<PlayerModal @ref="playerModal" OnProfileSelectionChanged="OnProfileSelectionChanged" />
 
 @code {
     [Parameter, EditorRequired]
@@ -118,6 +118,9 @@
 
     [Parameter]
     public EventCallback<PlayerRatingsRequest> OnRequestChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<PlayerProfileRequest?> OnProfileSelectionChanged { get; set; }
 
     const int RowHeight = 47;
     int totalCount;
@@ -194,17 +197,6 @@
         RatingType = PlayerRequest.RatingType
     });
 
-    private async Task ProfileSelectionChanged(PlayerProfileRequest? request)
-    {
-        var toonId = request is null ? null : Data.GetToonIdString(request.ToonId);
-        if (PlayerRequest.ToonIdString == toonId)
-        {
-            return;
-        }
-
-        PlayerRequest.ToonIdString = toonId;
-        await OnRequestChanged.InvokeAsync(PlayerRequest);
-    }
     private async Task SortList(MouseEventArgs e, string column)
     {
         var exOrder = PlayerRequest.Orders.FirstOrDefault(f => f.Column == column);
