@@ -1,6 +1,14 @@
-// v3.1
+// v3.2
 
 const cmdrIconsMap = new Map();
+
+// Keep the virtualized rows mounted and avoid a JS interop call on each keystroke.
+function setupUnitTableScroll(filters, viewport) {
+    const reset = () => { viewport.scrollTop = 0; };
+    filters.addEventListener("input", reset);
+    filters.querySelector("button").addEventListener("click", reset);
+    viewport.querySelector("thead").addEventListener("click", reset);
+}
 
 function scrollToElementId(id) {
     document.getElementById(id)?.scrollIntoView({ block: 'nearest' });
