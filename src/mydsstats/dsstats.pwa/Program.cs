@@ -98,7 +98,7 @@ builder.Services.AddScoped<AuthenticationStateProvider, InHouseAuthenticationSta
 builder.Services.AddScoped<IPlayerService, dsstats.apiServices.PlayerService>();
 builder.Services.AddScoped<IPlayerProfileService, dsstats.apiServices.PlayerProfileService>();
 builder.Services.AddScoped<IStatsService, dsstats.apiServices.StatsService>();
-builder.Services.AddScoped<IUnitLifeCostService, NoOpUnitLifeCostService>();
+builder.Services.AddScoped<IUnitLifeCostService, CatalogUnitLifeCostService>();
 builder.Services.AddSingleton<IBuilderService, UnavailableBuilderService>();
 
 builder.Services.AddSingleton<DecodeService>();

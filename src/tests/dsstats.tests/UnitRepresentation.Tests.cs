@@ -27,6 +27,19 @@ public sealed class UnitRepresentationTests
     }
 
     [TestMethod]
+    [DataRow("HeroAlarakWaveUnit", Commander.Alarak)]
+    [DataRow("HeroKerriganWaveUnit", Commander.Kerrigan)]
+    [DataRow("HeroNovaWaveUnit", Commander.Nova)]
+    [DataRow("HeroZagaraWaveUnit", Commander.Zagara)]
+    public void Resolve_HeroWaveUnit_UsesHeroSizeAndRadius(string rawName, Commander commander)
+    {
+        var representation = UnitMapNg.Resolve(rawName, commander);
+
+        Assert.AreEqual(UnitSize.Hero, representation.Size);
+        Assert.AreEqual(20, representation.Radius);
+    }
+
+    [TestMethod]
     public void Resolve_CommanderSiegeTanks_PreservesVisualMetadata()
     {
         var raynorTank = UnitMapNg.Resolve("SiegeTank", Commander.Raynor);

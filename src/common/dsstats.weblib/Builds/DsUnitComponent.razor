@@ -1,85 +1,123 @@
-﻿@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+@using Microsoft.JSInterop
 @using dsstats.shared
 @using dsstats.shared.Units
 @using dsstats.shared.Interfaces
 @inject IBuildsService BuildsService
-@implements IDisposable
+@inject IJSRuntime JSRuntime
 
-<div class="container-fluid">
-	<div class="border rounded p-3 bgchart d-inline-block mb-1">
-		<EditForm EditContext="editContext">
-			<div class="row">
-				<div class="col-1 align-self-center">
-					@if (isLoading)
-					{
-						<div class="spinner-border" role="status">
-							<span class="visually-hidden">Loading...</span>
-						</div>
-					}
-				</div>
-				<div class="col-6">
-					<label for="search" class="col-form-label">Search</label>
-					<InputText id="Search" class="form-control" @bind-Value="Request.Search" />
-				</div>
-				<div class="col-4">
-					<label for="cmdrselect" class="col-form-label">Commander</label>
-					<InputSelect id="cmdrselect" class="form-select" @bind-Value="Request.Commander">
-						<option value="@Commander.None">All</option>
-						@foreach (Commander type in Enum.GetValues(typeof(Commander)))
-						{
-							<option value="@type">@type</option>
-						}
-					</InputSelect>
-				</div>
-				<div class="col-1 align-self-center">
-					<i class="bi bi-x-lg text-danger pointer" @onclick="Clear"></i>
-				</div>
-			</div>
-		</EditForm>
-	</div>
-	<div class="unit-list">
-
-		<div class="table-responsive" style="height: 75vh; max-width: 900px;">
-			<table class="tptable">
-				<CascadingValue Value="orders">
-					<thead style="user-select: none;">
-						<tr>
-							<th class="pointer" @onclick="e => SortList(e, nameof(DsUnitListDto.Name))">
-								<SortArrow Column="@nameof(DsUnitListDto.Name)">Name</SortArrow>
-							</th>
-							<th class="pointer" @onclick="e => SortList(e, nameof(DsUnitListDto.Commander))">
-								<SortArrow Column="@nameof(DsUnitListDto.Commander)">Commander</SortArrow>
-							</th>
-							<th class="pointer" @onclick="e => SortList(e, nameof(DsUnitListDto.Life))">
-								<SortArrow Column="@nameof(DsUnitListDto.Life)">Life</SortArrow>
-							</th>
-							<th class="pointer" @onclick="e => SortList(e, nameof(DsUnitListDto.Cost))">
-								<SortArrow Column="@nameof(DsUnitListDto.Cost)">Cost</SortArrow>
-							</th>
-							<th class="pointer" @onclick="e => SortList(e, nameof(DsUnitListDto.UnitType))">
-								<SortArrow Column="@nameof(DsUnitListDto.UnitType)">Type</SortArrow>
-							</th>
-						</tr>
-					</thead>
-				</CascadingValue>
-				<tbody>
-					@foreach (var u in GetSortedList())
-					{
-						<tr class="pointer" @onclick="() => LoadUnit(u.DsUnitId)">
-							<td>@u.Name</td>
-							<td>@u.Commander</td>
-							<td>@u.Life</td>
-							<td>@u.Cost</td>
-							<td>@u.UnitType</td>
-						</tr>
-					}
-				</tbody>
-			</table>
+<div class="unit-list border rounded overflow-hidden">
+	<div class="d-flex flex-wrap align-items-center gap-2 p-3 bgchart" @ref="filters">
+		<div class="input-group unit-search">
+			<span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+			<input type="search" class="form-control" aria-label="Search units" placeholder="Search units"
+				   @bind="Request.Search" @bind:event="oninput" @bind:after="FilterUnits" />
 		</div>
+		<select class="form-select unit-commander" aria-label="Commander"
+				@bind="Request.Commander" @bind:after="CommanderChanged">
+			<option value="@Commander.None">All commanders</option>
+			@foreach (var commander in commanders)
+			{
+				<option value="@commander">@commander</option>
+			}
+		</select>
+		<button type="button" class="btn btn-outline-secondary" title="Clear filters" aria-label="Clear filters"
+				disabled="@(string.IsNullOrEmpty(Request.Search) && Request.Commander == Commander.None)" @onclick="Clear">
+			<i class="bi bi-x-lg" aria-hidden="true"></i>
+		</button>
+		<span class="ms-auto small text-body-secondary" role="status">
+			@if (isLoading)
+			{
+				<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+				<text>Loading units…</text>
+			}
+			else
+			{
+				@($"{filteredUnits.Count} {(filteredUnits.Count == 1 ? "unit" : "units")}")
+			}
+		</span>
+	</div>
+
+	<div class="table-responsive unit-scroll" @ref="unitScroll">
+		<table class="tptable align-middle text-nowrap" aria-label="Units">
+			<CascadingValue Value="orders">
+				<thead>
+					<tr>
+						<th scope="col" class="name">
+							<button type="button" @onclick="e => SortList(e, nameof(DsUnitListDto.Name))">
+								<SortArrow Column="@nameof(DsUnitListDto.Name)">Name</SortArrow>
+							</button>
+						</th>
+						<th scope="col" class="commander">
+							<button type="button" aria-label="Commander" @onclick="e => SortList(e, nameof(DsUnitListDto.Commander))">
+								<SortArrow Column="@nameof(DsUnitListDto.Commander)">
+									<span class="d-none d-md-inline">Commander</span>
+									<i class="bi bi-person-fill d-md-none" aria-hidden="true"></i>
+								</SortArrow>
+							</button>
+						</th>
+						<th scope="col" class="stat">
+							<button type="button" aria-label="Life" @onclick="e => SortList(e, nameof(DsUnitListDto.Life))">
+								<SortArrow Column="@nameof(DsUnitListDto.Life)">
+									<i class="bi bi-heart-fill text-danger me-md-2" aria-hidden="true"></i>
+									<span class="d-none d-md-inline">Life</span>
+								</SortArrow>
+							</button>
+						</th>
+						<th scope="col" class="stat">
+							<button type="button" aria-label="Cost" @onclick="e => SortList(e, nameof(DsUnitListDto.Cost))">
+								<SortArrow Column="@nameof(DsUnitListDto.Cost)">
+									<img src="_content/dsstats.weblib/images/pax_mins.png" width="20" height="20"
+										 class="align-self-center me-md-1" alt="Minerals" />
+									<span class="d-none d-md-inline">Cost</span>
+								</SortArrow>
+							</button>
+						</th>
+						<th scope="col">
+							<button type="button" @onclick="e => SortList(e, nameof(DsUnitListDto.UnitType))">
+								<SortArrow Column="@nameof(DsUnitListDto.UnitType)">Type</SortArrow>
+							</button>
+						</th>
+					</tr>
+				</thead>
+			</CascadingValue>
+			<tbody>
+				@if (!isLoading && units.Count == 0)
+				{
+					<tr><td colspan="5" class="text-center p-4">
+						Units couldn't be loaded.
+						<button type="button" class="btn btn-sm btn-outline-light ms-2" @onclick="LoadUnits">Retry</button>
+					</td></tr>
+				}
+				else if (!isLoading && filteredUnits.Count == 0)
+				{
+					<tr><td colspan="5" class="text-center text-body-secondary p-4">No units match these filters.</td></tr>
+				}
+				else if (!isLoading)
+				{
+					<Virtualize Items="filteredUnits" Context="unit" ItemSize="42" SpacerElement="tr">
+						<tr @key="unit.DsUnitId" class="pointer" @onclick="() => SelectUnit(unit.DsUnitId)">
+							<td>
+								<button type="button" class="text-info fw-bold text-truncate" title="@unit.Name">@unit.Name</button>
+							</td>
+							<td>
+								<div class="d-flex align-items-center gap-2">
+									<span class="portrait preload-@(unit.Commander.ToString().ToLowerInvariant())" title="@unit.Commander" aria-hidden="true"></span>
+									<span class="commander-name">@unit.Commander</span>
+								</div>
+							</td>
+							<td class="number">@unit.Life.ToString("N0")</td>
+							<td class="number">@unit.Cost.ToString("N0")</td>
+							<td class="small text-body-secondary text-truncate" title="@unit.UnitType">@unit.UnitType</td>
+						</tr>
+					</Virtualize>
+				}
+			</tbody>
+		</table>
 	</div>
 </div>
 
-<DsUnitModal @ref="dsUnitModal" OnClose="CloseUnit" />
+<DsUnitModal UnitId="Request.UnitId" Units="filteredUnits" OnUnitChanged="SelectUnit" />
 
 @code {
 	[Parameter, EditorRequired]
@@ -88,141 +126,102 @@
 	[Parameter]
 	public EventCallback<DsUnitsRequest> OnRequestChanged { get; set; }
 
-	List<DsUnitListDto> dsUnits = [];
-	bool isLoading = false;
-
-	DsUnitDto? interestUnit = null;
-	List<TableOrder> orders = [
-		new() {
-			Column = nameof(DsUnitListDto.Commander),
-			Ascending = true
-		},
-		new() {
-			Column = nameof(DsUnitListDto.Name),
-			Ascending = true
-		}
+	private static readonly Commander[] commanders = Enum.GetValues<Commander>()
+		.Where(c => c is not (Commander.None or Commander.Random)).ToArray();
+	private readonly List<TableOrder> orders = [
+		new() { Column = nameof(DsUnitListDto.Commander), Ascending = true },
+		new() { Column = nameof(DsUnitListDto.Name), Ascending = true }
 	];
+	private List<DsUnitListDto> units = [];
+	private List<DsUnitListDto> filteredUnits = [];
+	private bool isLoading = true;
+	private ElementReference filters;
+	private ElementReference unitScroll;
 
-	DsUnitModal? dsUnitModal;
-	EditContext editContext = null!;
+	protected override Task OnInitializedAsync() =>
+		RendererInfo.IsInteractive ? LoadUnits() : Task.CompletedTask;
 
-	protected override async Task OnInitializedAsync()
+	protected override async Task OnAfterRenderAsync(bool firstRender)
 	{
-		editContext = new(Request);
-		editContext.OnFieldChanged += FieldChanged;
-		await LoadUnits(true);
-		if (Request.UnitId > 0)
-		{
-			await LoadUnit(Request.UnitId, true);
-		}
-		await base.OnInitializedAsync();
+		if (!firstRender) return;
+
+		await JSRuntime.InvokeVoidAsync("setupUnitTableScroll", filters, unitScroll);
 	}
 
-	private void FieldChanged(object? sender, FieldChangedEventArgs e)
+	private async Task LoadUnits()
 	{
-		_ = LoadUnits();
+		isLoading = true;
+		// The catalog is small. Keep sorted summaries for this visit and fetch details on demand.
+		units = await BuildsService.GetUnits(new DsUnitsRequest());
+		SortUnits();
+		isLoading = false;
 	}
 
-	private void Clear()
+	private void FilterUnits()
+	{
+		var search = Request.Search?.Trim();
+		filteredUnits = units.Where(unit =>
+			(Request.Commander == Commander.None || unit.Commander == Request.Commander) &&
+			(string.IsNullOrEmpty(search) || unit.Name.Contains(search, StringComparison.OrdinalIgnoreCase)))
+			.ToList();
+	}
+
+	private Task CommanderChanged()
+	{
+		FilterUnits();
+		return OnRequestChanged.InvokeAsync(Request);
+	}
+
+	private Task Clear()
 	{
 		Request.Search = null;
 		Request.Commander = Commander.None;
-		_ = LoadUnits();
+		return CommanderChanged();
 	}
 
-	private async Task LoadUnits(bool dry = false)
+	private Task SelectUnit(int unitId)
 	{
-		isLoading = true;
-		await InvokeAsync(StateHasChanged);
-		dsUnits = await BuildsService.GetUnits(Request);
-		isLoading = false;
-		await InvokeAsync(StateHasChanged);
-		if (!dry)
-		{
-			await OnRequestChanged.InvokeAsync(Request);
-		}
-	}
-
-	private async Task LoadUnit(int unitId, bool dry = false)
-	{
-		interestUnit = await BuildsService.GetUnit(unitId);
-		dsUnitModal?.Show(interestUnit);
 		Request.UnitId = unitId;
-		if (!dry)
-		{
-			await OnRequestChanged.InvokeAsync(Request);
-		}
+		return OnRequestChanged.InvokeAsync(Request);
 	}
 
-	private void CloseUnit()
+	private void SortList(MouseEventArgs e, string column)
 	{
-		interestUnit = null;
-		Request.UnitId = 0;
-		OnRequestChanged.InvokeAsync(Request);
-	}
-
-	private async Task SortList(MouseEventArgs e, string column)
-	{
-		var exOrder = orders.FirstOrDefault(f => f.Column == column);
-		if (e.ShiftKey)
+		var order = orders.FirstOrDefault(o => o.Column == column);
+		if (order == null)
 		{
-			if (exOrder == null)
-			{
-				orders.Add(new TableOrder()
-				{
-					Column = column
-				});
-			}
-			else
-			{
-				exOrder.Ascending = !exOrder.Ascending;
-			}
+			order = new TableOrder { Column = column };
+			orders.Add(order);
 		}
 		else
 		{
-			orders.Clear();
-			orders.Add(new TableOrder()
-			{
-				Column = column,
-				Ascending = exOrder == null ? false : !exOrder.Ascending
-			});
+			order.Ascending = !order.Ascending;
 		}
+		if (!e.ShiftKey)
+		{
+			orders.RemoveAll(o => o != order);
+		}
+		SortUnits();
 	}
 
-	private List<DsUnitListDto> GetSortedList()
+	private void SortUnits()
 	{
-		if (orders.Count == 0)
-		{
-			return dsUnits.OrderBy(o => o.Name).ToList();
-		}
-
-		IOrderedEnumerable<DsUnitListDto>? list = null;
+		IOrderedEnumerable<DsUnitListDto>? sorted = null;
 		foreach (var order in orders)
 		{
-			var prop = typeof(DsUnitListDto).GetProperty(order.Column);
-			if (prop == null)
+			Func<DsUnitListDto, object> key = order.Column switch
 			{
-				continue;
-			}
-			if (list == null)
-			{
-				list = order.Ascending ? dsUnits.OrderBy(o => prop.GetValue(o, null)) : dsUnits.OrderByDescending(o => prop.GetValue(o, null));
-			}
-			else
-			{
-				list = order.Ascending ? list.ThenBy(o => prop.GetValue(o, null)) : list.ThenByDescending(o => prop.GetValue(o, null));
-			}
+				nameof(DsUnitListDto.Commander) => u => u.Commander,
+				nameof(DsUnitListDto.Life) => u => u.Life,
+				nameof(DsUnitListDto.Cost) => u => u.Cost,
+				nameof(DsUnitListDto.UnitType) => u => u.UnitType,
+				_ => u => u.Name
+			};
+			sorted = sorted == null
+				? (order.Ascending ? units.OrderBy(key) : units.OrderByDescending(key))
+				: (order.Ascending ? sorted.ThenBy(key) : sorted.ThenByDescending(key));
 		}
-
-		if (list == null)
-		{
-			return dsUnits.OrderBy(o => o.Name).ToList();
-		}
-		return list.ToList();
-	}
-
-	public void Dispose()
-	{
-		editContext.OnFieldChanged -= FieldChanged;
+		units = sorted!.ToList();
+		FilterUnits();
 	}
 }

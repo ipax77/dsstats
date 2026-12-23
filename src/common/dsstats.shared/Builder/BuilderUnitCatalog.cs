@@ -3,6 +3,8 @@ using dsstats.shared.Units;
 
 namespace dsstats.shared.Builder;
 
+public enum BuilderCard { Main, Units, Research, Special, Gear }
+
 public sealed record BuilderUnitDefinition(
     string Name,
     char Symbol,
@@ -11,15 +13,33 @@ public sealed record BuilderUnitDefinition(
     bool IsAir = false,
     bool RequiresToggle = false,
     bool IsDefaultToggleState = true,
-    bool IsAbility = false);
+    BuilderCard Card = BuilderCard.Units,
+    string? ReplayName = null,
+    bool Unique = false,
+    char? MorphKey = null,
+    int SelectionOffsetY = 0,
+    bool TargetMorph = false,
+    bool IsColossusLayer = false)
+{
+    public BuildLayer Layer => IsColossusLayer ? BuildLayer.Colossus : IsAir ? BuildLayer.Air : BuildLayer.Ground;
+}
 
-public sealed record BuilderUpgradeDefinition(string Name, char Symbol, char BuildKey, bool IsAbility);
+public sealed record BuilderUpgradeDefinition(
+    string Name, char Symbol, char BuildKey, BuilderCard Card, string? AlsoGrants = null,
+    BuilderUnitDefinition? GearOwner = null, string? DisplayName = null)
+{
+    public BuilderUpgradeDefinition(string name, char symbol, char buildKey, bool isAbility)
+        : this(name, symbol, buildKey, isAbility ? BuilderCard.Research : BuilderCard.Main) { }
+}
 
-public static class BuilderUnitCatalog
+public static partial class BuilderUnitCatalog
 {
     private static readonly FrozenDictionary<Commander, CommanderCatalog> Catalogs = CreateCatalogs();
 
     public static bool IsSupported(Commander commander) => Catalogs.ContainsKey(commander);
+
+    public static bool IsCommander(Commander commander) =>
+        commander is not (Commander.Protoss or Commander.Terran or Commander.Zerg) && IsSupported(commander);
 
     public static IReadOnlyList<BuilderUnitDefinition> GetUnits(Commander commander) =>
         Catalogs.TryGetValue(commander, out var catalog) ? catalog.Units : [];
@@ -36,8 +56,8 @@ public static class BuilderUnitCatalog
                 return true;
             }
 
-            var normalized = UnitMap.GetNormalizedUnitName(name, commander);
-            if (catalog.ByName.TryGetValue(normalized, out definition!))
+            var unit = UnitCatalog.Resolve(name, commander);
+            if (unit.IsKnown && !unit.Ambiguous && catalog.ByKey.TryGetValue(unit.Key, out definition!))
             {
                 return true;
             }
@@ -98,10 +118,11 @@ public static class BuilderUnitCatalog
             new("Archon", 'k', 'f', 2, RequiresToggle: true, IsDefaultToggleState: false),
             new("Immortal", 'l', 'g', 2),
             new("Void Ray", 'm', 'z', 2, IsAir: true),
-            new("Colossus", 'n', 'x', 2),
+            // ColossusPlace uses 2x2PlaceAir in the staging area.
+            new("Colossus", 'n', 'x', 2, IsAir: true),
             new("Tempest", 'o', 'c', 3, IsAir: true),
             new("Carrier", 'p', 'v', 3, IsAir: true),
-            new("Mothership", 'q', 't', 3, IsAir: true, IsAbility: true));
+            new("Mothership", 'q', 't', 3, IsAir: true, Card: BuilderCard.Research));
 
         catalogs[Commander.Terran] = Create(
             new("Marine", 'a', 'q', 1),
@@ -112,7 +133,7 @@ public static class BuilderUnitCatalog
             new("Hellbat", 'f', 't', 2, RequiresToggle: true, IsDefaultToggleState: false),
             new("Medivac", 'g', 'a', 2, IsAir: true),
             new("Banshee", 'h', 's', 2, IsAir: true),
-            new("Viking", 'i', 'd', 2, IsAir: true, RequiresToggle: true),
+            new("Viking", 'i', 'd', 2, IsAir: true, RequiresToggle: true, ReplayName: "VikingFighter"),
             new("Raven", 'j', 'f', 2, IsAir: true),
             new("Siege Tank", 'k', 'g', 2),
             new("Cyclone", 'l', 'z', 2, RequiresToggle: true),
@@ -226,6 +247,9 @@ public static class BuilderUnitCatalog
             new("ZergFlyerArmorsLevel2", 'A', 'g', false),
             new("ZergFlyerArmorsLevel3", 'B', 'g', false));
 
+        AddCommanders(catalogs);
+        foreach (var (commander, catalog) in catalogs)
+            catalog.IndexUnits(commander);
         return catalogs.ToFrozenDictionary();
     }
 
@@ -236,10 +260,28 @@ public static class BuilderUnitCatalog
         public CommanderCatalog(BuilderUnitDefinition[] units)
         {
             Units = units;
-            ByName = units.ToFrozenDictionary(unit => unit.Name, StringComparer.OrdinalIgnoreCase);
+            var names = units.ToDictionary(unit => unit.Name, StringComparer.OrdinalIgnoreCase);
+            foreach (var unit in units)
+                if (unit.ReplayName is not null) names.Add(unit.ReplayName, unit);
+            ByName = names.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
             BySymbol = units.ToFrozenDictionary(unit => unit.Symbol);
             UpgradesByName = FrozenDictionary<string, BuilderUpgradeDefinition>.Empty;
             UpgradesBySymbol = FrozenDictionary<char, BuilderUpgradeDefinition>.Empty;
+        }
+
+        public FrozenDictionary<CatalogKey, BuilderUnitDefinition> ByKey { get; private set; } =
+            FrozenDictionary<CatalogKey, BuilderUnitDefinition>.Empty;
+
+        public void IndexUnits(Commander commander)
+        {
+            ByKey = Units.ToFrozenDictionary(definition =>
+            {
+                var raw = definition.ReplayName ?? definition.Name;
+                var unit = UnitCatalog.Resolve(raw, commander);
+                if (!unit.IsKnown || unit.Ambiguous)
+                    throw new InvalidOperationException($"Missing catalog identity for {commander}/{raw}.");
+                return unit.Key;
+            });
         }
 
         public IReadOnlyList<BuilderUnitDefinition> Units { get; }
@@ -251,7 +293,10 @@ public static class BuilderUnitCatalog
         public void SetUpgrades(params BuilderUpgradeDefinition[] upgrades)
         {
             Upgrades = upgrades;
-            UpgradesByName = upgrades.ToFrozenDictionary(upgrade => upgrade.Name, StringComparer.OrdinalIgnoreCase);
+            var names = upgrades.ToDictionary(upgrade => upgrade.Name, StringComparer.OrdinalIgnoreCase);
+            foreach (var upgrade in upgrades)
+                if (upgrade.AlsoGrants is not null) names.Add(upgrade.AlsoGrants, upgrade);
+            UpgradesByName = names.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
             UpgradesBySymbol = upgrades.ToFrozenDictionary(upgrade => upgrade.Symbol);
         }
 

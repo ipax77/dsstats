@@ -53,6 +53,9 @@ public partial class ReplayComponent : ComponentBase, IAsyncDisposable
     public EventCallback OnRatingUpdateRequest { get; set; }
 
     [Parameter]
+    public Func<ReplayDetails, CancellationToken, Task>? LoadRatings { get; set; }
+
+    [Parameter]
     public EventCallback<bool> OnScrollRequest { get; set; }
 
     [Parameter]
@@ -67,6 +70,7 @@ public partial class ReplayComponent : ComponentBase, IAsyncDisposable
     private Lazy<Task<IJSObjectReference>> replayUserRatingModuleTask = null!;
     private string? currentReplayHash;
     private ReplayDto? currentReplay;
+    private CancellationTokenSource? ratingRefresh;
     private bool showSpawnPlayback;
     private bool loadingSpawnPlayback;
     private bool spawnPlaybackLoadFailed;
@@ -89,11 +93,33 @@ public partial class ReplayComponent : ComponentBase, IAsyncDisposable
         base.OnInitialized();
     }
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
-        if (_replayHelper is null || currentReplayHash != ReplayDetails.ReplayHash || ReplayHashIsMissingAndReplayChanged())
+        if (_replayHelper is not null && currentReplayHash == ReplayDetails.ReplayHash
+            && !ReplayHashIsMissingAndReplayChanged()
+            && (LoadRatings is null || ReferenceEquals(_replayHelper.ReplayDetails, ReplayDetails)))
+            return;
+
+        ratingRefresh?.Cancel();
+        var details = ReplayDetails;
+        SetReplayDetails(details);
+        if (LoadRatings is null)
+            return;
+
+        // Render local details while the decoder waits for a throttled ratings request.
+        using var refresh = new CancellationTokenSource();
+        ratingRefresh = refresh;
+        try
         {
-            SetReplayDetails(ReplayDetails);
+            await LoadRatings(details, refresh.Token);
+            if (!refresh.IsCancellationRequested)
+                SetReplayDetails(details);
+        }
+        catch (OperationCanceledException) when (refresh.IsCancellationRequested) { }
+        finally
+        {
+            if (ratingRefresh == refresh)
+                ratingRefresh = null;
         }
     }
 
@@ -372,6 +398,7 @@ public partial class ReplayComponent : ComponentBase, IAsyncDisposable
 
     protected virtual async ValueTask DisposeAsyncCore()
     {
+        ratingRefresh?.Cancel();
         if (moduleTask.IsValueCreated)
         {
             try

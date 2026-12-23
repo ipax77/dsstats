@@ -21,7 +21,7 @@ public static partial class DetailBuilds
                 continue;
             }
 
-            var name = UnitMap.GetNormalizedUnitName(unit.Name, Commander.Terran);
+            var name = UnitCatalog.Resolve(unit.Name, Commander.Terran).CanonicalName;
             if (TryGetTerranProfile(name, out var profile))
             {
                 composition.Add(profile, unit.Count);

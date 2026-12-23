@@ -1,10 +1,11 @@
-﻿@page "/units"
-@using System.Collections.Frozen
+@page "/units"
 @using dsstats.shared
 @using dsstats.shared.Units
 @using dsstats.shared.Extensions
+@using Microsoft.JSInterop
 @rendermode InteractiveServer
 @inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
 
 <PageTitle>dsstats - units</PageTitle>
 
@@ -16,44 +17,28 @@
     [SupplyParameterFromQuery]
     public int? Uid { get; set; }
 
-    DsUnitsRequest request = new();
-
-    private static readonly FrozenDictionary<string, string> paramMap = new Dictionary<string, string>
-    {
-        { nameof(DsUnitsRequest.Commander), "Cmd" },
-        { nameof(DsUnitsRequest.UnitId), "Uid" },
-    }.ToFrozenDictionary();
+    private DsUnitsRequest request = new();
 
     protected override void OnInitialized()
     {
-        InitRequest();
-        base.OnInitialized();
+        request.Commander = EnumExtensions.ParseEnumOrDefault(Cmd, Commander.None);
+        request.UnitId = Uid ?? 0;
     }
 
-    private void InitRequest()
+    private async Task RequestChanged(DsUnitsRequest newRequest)
     {
-        request = new DsUnitsRequest
+        var uri = NavigationManager.GetUriWithQueryParameters(new Dictionary<string, object?>
         {
-            Commander = EnumExtensions.ParseEnumOrDefault(Cmd, Commander.None),
-            UnitId = Uid ?? 0,
-        };
-    }
+            [nameof(Cmd)] = newRequest.Commander == Commander.None ? null : (int)newRequest.Commander,
+            [nameof(Uid)] = newRequest.UnitId == 0 ? null : newRequest.UnitId
+        });
 
-    private void RequestChanged(DsUnitsRequest newRequest)
-    {
-        var queryDic = new Dictionary<string, object?>();
-        if (newRequest.Commander != Commander.None)
+        // Filters and details are already applied. Keep the link current without reloading the page.
+        try
         {
-            queryDic.Add(paramMap[nameof(newRequest.Commander)], (int)newRequest.Commander);
+            await JSRuntime.InvokeVoidAsync("updateUrlSilently", TimeSpan.FromSeconds(5), uri);
         }
-        if (newRequest.UnitId != 0)
-        {
-            queryDic.Add(paramMap[nameof(newRequest.UnitId)], newRequest.UnitId);
-        }
-
-
-        NavigationManager.NavigateTo(
-            NavigationManager.GetUriWithQueryParameters(
-                new Dictionary<string, object?>(queryDic)));
+        catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
     }
 }

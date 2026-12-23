@@ -1,0 +1,112 @@
+.unit-list {
+    max-width: 960px;
+    background: var(--bs-body-bg);
+}
+
+.unit-search {
+    flex: 1 1 15rem;
+    max-width: 24rem;
+}
+
+.unit-commander {
+    width: 12rem;
+}
+
+.unit-scroll {
+    max-height: 75vh;
+    overflow: auto;
+    overflow-anchor: none;
+}
+
+.unit-list table {
+    width: 100%;
+    min-width: 800px;
+}
+
+.unit-list thead th {
+    z-index: 1;
+    background: #101e30;
+    padding-block: .6rem;
+}
+
+.unit-list th:first-child,
+.unit-list td:first-child {
+    padding-left: 1rem;
+}
+
+.name {
+    width: 25%;
+}
+
+.commander {
+    width: 10rem;
+}
+
+.stat {
+    width: 6.25rem;
+    text-align: right;
+}
+
+.number {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    padding-right: calc(8px + 1.2rem);
+}
+
+.unit-list table button:not(.btn) {
+    background: none;
+    color: inherit;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    max-width: 100%;
+    vertical-align: middle;
+}
+
+.unit-list th button:hover {
+    color: var(--bs-info);
+}
+
+.unit-list tr:hover .text-info {
+    text-decoration: underline;
+}
+
+.portrait {
+    width: 28px;
+    height: 28px;
+    border-radius: .25rem;
+}
+
+@media (max-width: 767.98px) {
+    .unit-list table {
+        min-width: 630px;
+    }
+
+    .name {
+        width: clamp(8rem, 37vw, 14rem);
+    }
+
+    .commander {
+        width: 3.25rem;
+    }
+
+    .commander-name {
+        position: absolute;
+        clip-path: inset(50%);
+    }
+
+    .stat {
+        width: 3.875rem;
+    }
+
+    .number {
+        padding-right: 1rem;
+    }
+}
+
+@media (max-width: 640px) {
+    .unit-search {
+        flex-basis: 100%;
+        max-width: none;
+    }
+}

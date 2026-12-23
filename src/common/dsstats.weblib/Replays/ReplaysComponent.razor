@@ -133,7 +133,7 @@
 	</div>
 </div>
 
-<ReplayModal ShareActions="ShareActions" @ref="replayModal" IsCloseable="true" IsScrollable="true" OnScrollRequest="e => LoadNextReplay(!e)" OnPlayerRequest="e => playerModal?.Show(e)" OnPlayerProfileRequest="e => playerModal!.ShowProfile(e)" OnClose="CloseReplay" />
+<ReplayModal ShareActions="ShareActions" LoadRatings="LoadRatings" @ref="replayModal" IsCloseable="true" IsScrollable="true" OnScrollRequest="e => LoadNextReplay(!e)" OnPlayerRequest="e => playerModal?.Show(e)" OnPlayerProfileRequest="e => playerModal!.ShowProfile(e)" OnClose="CloseReplay" />
 <PlayerModal @ref="playerModal" OnClose="e => replayModal?.Show(ReplayDetails!)" />
 
 @code {
@@ -147,7 +147,7 @@
 	public RenderFragment<ReplayDetails>? ShareActions { get; set; }
 
     [Parameter]
-    public Func<ReplayDetails, Task>? LoadRatings { get; set; }
+    public Func<ReplayDetails, CancellationToken, Task>? LoadRatings { get; set; }
 
 	const int RowHeight = 47;
 	int replaysCount;
@@ -268,8 +268,6 @@
 		var details = await ReplayRepository.GetReplayDetails(replayHash);
 		if (details != null)
 		{
-			if (LoadRatings is not null)
-				await LoadRatings(details);
 			ReplayDetails = details;
 			lastReplaysHash = replayHash;
 			replayModal?.Show(ReplayDetails);

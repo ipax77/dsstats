@@ -166,7 +166,7 @@
       "DefaultEnabled": false,
       "Effects": [
         { "Unit": "Primal Mutalisk", "Weapon": "Glave Wurm", "Targets": "Ground" },
-        { "Unit": "Primal Mutalisk", "Weapon": "Slicing Glave", "Unlock": true, "BaseDamage": 21, "Damage": 7, "Scaling": 1 }
+        { "Unit": "Primal Mutalisk", "Weapon": "Slicing Glave", "Unlock": true, "BaseDamage": 28 }
       ]
     }
   ],
@@ -288,7 +288,7 @@
       "DefaultEnabled": false,
       "Effects": [
         { "Unit": "Supply Bunker", "BaseLife": 400, "BaseArmor": 1, "Life": 200, "Armor": 2 },
-        { "Unit": "Missile Turret", "BaseLife": 250, "BaseArmor": 0, "Life": 200, "Armor": 2 },
+        { "Unit": "Missile Turret", "BaseLife": 250, "BaseArmor": 1, "Life": 200, "Armor": 2 },
         { "Unit": "Earthsplitter Ordnance", "BaseLife": 400, "BaseArmor": 1, "Life": 200, "Armor": 2 }
       ]
     }

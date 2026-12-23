@@ -77,9 +77,9 @@ public class BuildsController(
     }
 
     [HttpGet("unit/{id:int}")]
-    public async Task<ActionResult<DsUnitDto>> GetUnit(int id)
+    public async Task<ActionResult<DsUnitDto>> GetUnit(int id, CancellationToken token)
     {
-        var unit = await buildsService.GetUnit(id);
+        var unit = await buildsService.GetUnit(id, token);
         return Ok(unit);
     }
 

@@ -178,6 +178,19 @@ public class ImpactResearchTests
     }
 
     [TestMethod]
+    public void NeosteelUsesTheCorrectedMissileTurretArmor()
+    {
+        var bunker = Marine with { Commander = Commander.Mengsk, Name = "Supply Bunker",
+            Life = 400, Armor = 1, UpgradeNames = ["Neosteel Fortified Armor"] };
+        var turret = bunker with { Name = "Missile Turret", Id = 2, Life = 250 };
+        var artillery = bunker with { Name = "Earthsplitter Ordnance", Id = 3 };
+        var army = new ImpactArmy([bunker, turret, artillery], []);
+        army.Set(army.Research.Single(), true);
+        Assert.AreEqual(450m, army.Units.Single(u => u.Id == 2).Life);
+        Assert.IsTrue(army.Units.All(u => u.Armor == 3));
+    }
+
+    [TestMethod]
     public void NewShieldsAndWeaponUnlocksApplyInBothDirections()
     {
         var intercessor = Marine with { Commander = Commander.Mengsk, Name = "Imperial Intercessor",

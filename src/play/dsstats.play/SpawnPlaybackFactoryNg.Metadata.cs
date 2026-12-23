@@ -123,7 +123,7 @@ public static partial class SpawnPlaybackFactoryNg
         return seconds <= 0 ? null : ToGameloop(seconds);
     }
 
-    private readonly record struct UnitKindKey(Commander Commander, string UnitName);
+    private readonly record struct UnitKindKey(Commander Commander, string GroupId, string FormId);
 
     private readonly record struct PlayerUnitSummaryKey(int PlayerIndex, int UnitKindIndex);
 

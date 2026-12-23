@@ -7,6 +7,10 @@
         <div class="btn-group btn-group-sm" role="group" aria-label="Visible unit layer">
             <button class="btn @(layer == BuildLayer.Ground ? "btn-info" : "btn-outline-info")" @onclick="() => SetLayer(BuildLayer.Ground)">Ground</button>
             <button class="btn @(layer == BuildLayer.Air ? "btn-info" : "btn-outline-info")" @onclick="() => SetLayer(BuildLayer.Air)">Air</button>
+            @if (editor is not null && BuilderUnitCatalog.GetUnits(editor.Commander).Any(u => u.IsColossusLayer))
+            {
+                <button class="btn @(layer == BuildLayer.Colossus ? "btn-info" : "btn-outline-info")" @onclick="() => SetLayer(BuildLayer.Colossus)">Colossus</button>
+            }
         </div>
     </div>
     <div class="card-body">
@@ -36,16 +40,37 @@
                     <fieldset class="mt-3">
                         <legend class="h6">Upgrades</legend>
                         <div class="small text-light-emphasis mb-2">Selected upgrades are included in the DS-FEN and researched during the build.</div>
-                        @foreach (var upgrade in AvailableUpgrades)
+                        @foreach (var group in AvailableUpgrades.GroupBy(u => u.GearOwner))
                         {
-                            var upgradeName = upgrade.Name;
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" id="@($"upgrade-{upgrade.Symbol}")" checked="@selectedUpgrades.Contains(upgradeName)" @onchange="eventArgs => SetUpgrade(upgradeName, eventArgs.Value is true)" />
-                                <label class="form-check-label" for="@($"upgrade-{upgrade.Symbol}")">@GetUpgradeLabel(upgradeName)</label>
-                            </div>
+                            bool needsOwner = group.Key != null && editor.Units.Count(u => u.Definition == group.Key) != 1;
+                            if (needsOwner && !group.Any(u => selectedUpgrades.Contains(u.Name))) continue;
+                            @if (group.Key is { } owner)
+                            {
+                                <h6 class="mt-3">@owner.Name gear</h6>
+                                @if (needsOwner)
+                                {
+                                    <div class="small text-warning">Place exactly one @owner.Name to use this gear.</div>
+                                }
+                            }
+                            @foreach (var upgrade in group)
+                            {
+                                var upgradeName = upgrade.Name;
+                                bool selected = selectedUpgrades.Contains(upgradeName);
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="@($"upgrade-{upgrade.Symbol}")" checked="@selected" disabled="@(needsOwner && !selected)" @onchange="eventArgs => SetUpgrade(upgradeName, eventArgs.Value is true)" />
+                                    <label class="form-check-label" for="@($"upgrade-{upgrade.Symbol}")">
+                                        @if (upgrade.GearOwner != null)
+                                        {
+                                            <kbd>@char.ToUpperInvariant(upgrade.BuildKey)</kbd>
+                                        }
+                                        @(upgrade.DisplayName ?? GetUpgradeLabel(upgradeName))
+                                        @if (upgrade.AlsoGrants is string other) { <span> + @GetUpgradeLabel(other)</span> }
+                                        @if (upgrade.GearOwner != null && upgrade.BuildKey is 'v' or 'f') { <span> (Tier 3)</span> }
+                                    </label>
+                                </div>
+                            }
                         }
                     </fieldset>
-                    @if (!string.IsNullOrEmpty(message)) { <div class="small mt-2 @(failed ? "text-danger" : "text-success")">@message</div> }
                 </div>
                 <div class="col-lg-8">
                     <svg class="spawn-editor-board" viewBox="0 0 @(SpawnBuilderFen.Width * 20) @(SpawnBuilderFen.Height * 20)" role="application" aria-label="Direct Strike build placement grid">
@@ -73,13 +98,14 @@
                 </div>
             </div>
         }
+        @if (!string.IsNullOrEmpty(message)) { <div class="small mt-2 @(failed ? "text-danger" : "text-success")">@message</div> }
     </div>
 </div>
 
 @code {
     [Parameter] public string Fen { get; set; } = string.Empty;
     [Parameter] public EventCallback<string> FenChanged { get; set; }
-    private static readonly Commander[] SupportedCommanders = [Commander.Protoss, Commander.Terran, Commander.Zerg];
+    private static readonly Commander[] SupportedCommanders = Enum.GetValues<Commander>().Where(BuilderUnitCatalog.IsSupported).ToArray();
     private static readonly System.Text.RegularExpressions.Regex UpgradeWordBoundary =
         new("(?<=[a-z0-9])(?=[A-Z])", System.Text.RegularExpressions.RegexOptions.Compiled);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> UpgradeLabels =
@@ -92,16 +118,19 @@
     private int? selectedId;
     private string message = string.Empty;
     private bool failed;
-    private readonly HashSet<string> selectedUpgrades = new(StringComparer.OrdinalIgnoreCase);
-    private IEnumerable<BuilderUnitDefinition> VisibleDefinitions => BuilderUnitCatalog.GetUnits(editor!.Commander).Where(u => u.IsAir == (layer == BuildLayer.Air));
+    private readonly List<string> selectedUpgrades = [];
+    private IEnumerable<BuilderUnitDefinition> VisibleDefinitions => BuilderUnitCatalog.GetUnits(editor!.Commander).Where(u => u.Layer == layer);
     private IEnumerable<PlacedBuildUnit> VisibleUnits => editor!.Units.Where(u => u.Layer == layer);
     private IReadOnlyList<BuilderUpgradeDefinition> AvailableUpgrades => BuilderUnitCatalog.GetUpgrades(editor!.Commander);
 
-    private void Create() { editor = new(newCommander, newTeam); selectedUpgrades.Clear(); LayerChanged(); message = "New empty build created."; }
+    private void Create() { editor = new(newCommander, newTeam); selectedUpgrades.Clear(); LayerChanged(); failed = false; message = "New empty build created."; }
     private void Import()
     {
         if (!SpawnBuilderFen.TryDecode(Fen, out var decoded)) { failed = true; message = "The FEN cannot be edited because it is invalid."; return; }
-        editor = SpawnBuildEditor.From(decoded); newCommander = decoded.Commander; newTeam = decoded.Team;
+        try { editor = SpawnBuildEditor.From(decoded); }
+        catch (BuilderValidationException ex) { failed = true; message = ex.Message; return; }
+        failed = false;
+        newCommander = decoded.Commander; newTeam = decoded.Team;
         selectedUpgrades.Clear();
         foreach (var upgrade in decoded.Upgrades) selectedUpgrades.Add(upgrade.Name);
         LayerChanged(); message = "FEN loaded.";
@@ -119,25 +148,32 @@
     private Task RemoveSelected() => Run(new RemoveUnits(selectedId is int id ? [id] : []));
     private Task ReplaceSelected() { var definition = VisibleDefinitions.First(u => u.Symbol == selectedSymbol); return Run(new ReplaceUnitType(selectedId is int id ? [id] : [], definition)); }
     private Task ClearLayer() => Run(new ClearBuild(layer));
-    private void Close() { editor = null; selectedId = null; }
+    private void Close() { editor = null; selectedId = null; layer = BuildLayer.Ground; message = string.Empty; }
     private async Task SetUpgrade(string name, bool selected)
     {
         if (selected) selectedUpgrades.Add(name); else selectedUpgrades.Remove(name);
         await UpdateFen();
-        failed = false;
-        message = "FEN updated.";
     }
 
     private static string GetUpgradeLabel(string name) => UpgradeLabels.GetOrAdd(name, static value =>
         UpgradeWordBoundary.Replace(value, " ").Replace("Tech", string.Empty, StringComparison.Ordinal).Trim());
 
-    private Task UpdateFen()
+    private async Task UpdateFen()
     {
-        var upgrades = AvailableUpgrades
-            .Where(upgrade => selectedUpgrades.Contains(upgrade.Name))
-            .Select(upgrade => new UpgradeDto { Name = upgrade.Name })
+        var upgrades = selectedUpgrades
+            .Select(name => new UpgradeDto { Name = name })
             .ToArray();
-        return FenChanged.InvokeAsync(SpawnBuilderFen.Encode(editor!.Commander, editor.Team, editor.ToSpawn(), upgrades));
+        try
+        {
+            await FenChanged.InvokeAsync(SpawnBuilderFen.Encode(editor!.Commander, editor.Team, editor.ToSpawn(), upgrades));
+            failed = false;
+            message = "FEN updated.";
+        }
+        catch (BuilderValidationException ex)
+        {
+            failed = true;
+            message = ex.Message + " The editor changes have not been exported.";
+        }
     }
 
     private async Task Run(IBuildEditCommand command)

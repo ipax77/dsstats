@@ -147,7 +147,7 @@ function prepareUnitSprites(state: SpawnPlaybackState, canvas: HTMLCanvasElement
     if (state.replay.ng) {
         for (const unitKind of state.replay.ng.unitKinds) {
             if (!unitKind.iconResolved) {
-                unitKind.iconDefinition = unitIconCatalog.resolve(unitKind.commander, unitKind.name);
+                unitKind.iconDefinition = unitIconCatalog.resolve(unitKind.commander, unitKind.iconName || unitKind.name);
                 unitKind.iconResolved = true;
             }
         }
@@ -257,7 +257,7 @@ function getUnitSpriteForDraw(
     }
 
     if (!unitKind.iconResolved) {
-        unitKind.iconDefinition = unitIconCatalog.resolve(unitKind.commander, unitKind.name);
+        unitKind.iconDefinition = unitIconCatalog.resolve(unitKind.commander, unitKind.iconName || unitKind.name);
         unitKind.iconResolved = true;
     }
 

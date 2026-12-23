@@ -1,15 +1,10 @@
 namespace dsstats.shared.Builder;
 
-public enum BuildLayer : byte { Ground, Air }
-
-public readonly record struct BuildCell(int X, int Y)
-{
-    public bool IsOnBoard => (uint)X < SpawnBuilderFen.Width && (uint)Y < SpawnBuilderFen.Height;
-}
+public enum BuildLayer : byte { Ground, Air, Colossus }
 
 public sealed record PlacedBuildUnit(int Id, BuilderUnitDefinition Definition, BuildCell Cell)
 {
-    public BuildLayer Layer => Definition.IsAir ? BuildLayer.Air : BuildLayer.Ground;
+    public BuildLayer Layer => Definition.Layer;
 }
 
 public interface IBuildPlacementRule
@@ -53,12 +48,14 @@ public sealed class SpawnBuildEditor
 {
     private readonly List<PlacedBuildUnit> units = [];
     private readonly Dictionary<int, PlacedBuildUnit> byId = [];
-    private readonly int[] occupied = new int[SpawnBuilderFen.Width * SpawnBuilderFen.Height * 2];
+    private readonly Dictionary<int, PlacedUnit> imported = [];
+    private readonly int[] occupied = new int[SpawnBuilderFen.Width * SpawnBuilderFen.Height * 3];
     private readonly IReadOnlyList<IBuildPlacementRule> rules;
     private int nextId = 1;
 
     public SpawnBuildEditor(Commander commander, int team, IEnumerable<IBuildPlacementRule>? rules = null)
     {
+        if (!BuilderUnitCatalog.IsSupported(commander)) throw new ArgumentOutOfRangeException(nameof(commander));
         if (team is not (1 or 2)) throw new ArgumentOutOfRangeException(nameof(team));
         Commander = commander;
         Team = team;
@@ -72,12 +69,25 @@ public sealed class SpawnBuildEditor
     public static SpawnBuildEditor From(SpawnBuilderFenResult fen, IEnumerable<IBuildPlacementRule>? rules = null)
     {
         var editor = new SpawnBuildEditor(fen.Commander, fen.Team, rules);
-        foreach (var group in fen.Spawn.Units)
+        BuilderValidation.ValidateSpawn(fen.Commander, fen.Team, fen.Spawn);
+        var formation = BuildFormation.FromBuilder(fen.Spawn, fen.Commander, fen.Team);
+        if (BuilderUnitCatalog.IsCommander(fen.Commander))
         {
-            if (!BuilderUnitCatalog.TryGetUnit(fen.Commander, group.Name, out var definition) || group.Positions is null) continue;
-            for (var i = 0; i + 1 < group.Positions.Count; i += 2)
-                if (SpawnBuilderFen.TryGetCell(fen.Team, group.Positions[i], group.Positions[i + 1], out var cell))
-                    editor.TryAdd(definition, new(cell.X, cell.Y), out _, out _);
+            var plan = PlacementPlanner.Resolve(formation.ForPlacement());
+            if (plan.UnplacedCount > 0)
+                throw new BuilderValidationException($"Cannot import {plan.UnplacedCount} units. The original FEN was preserved.");
+            foreach (var unit in plan.Units)
+            {
+                if (!editor.TryAdd(unit.Definition, unit.Origin, out int id, out var reason))
+                    throw new BuilderValidationException($"Cannot import {unit.Definition.Name}. {reason}");
+                editor.imported[id] = unit;
+            }
+            return editor;
+        }
+        foreach (var (definition, cell) in formation.ForPlacement())
+        {
+            if (!editor.TryAdd(definition, new(cell.X, cell.Y), out _, out var error))
+                throw new BuilderValidationException($"Cannot import {definition.Name} at ({cell.X}, {cell.Y}). {error} The original FEN was preserved.");
         }
         return editor;
     }
@@ -94,7 +104,8 @@ public sealed class SpawnBuildEditor
 
     public void Remove(IEnumerable<int> ids)
     {
-        foreach (var id in ids.ToArray()) if (byId.Remove(id, out var unit)) { Mark(unit, 0); units.Remove(unit); }
+        foreach (var id in ids.ToArray())
+            if (byId.Remove(id, out var unit)) { Mark(unit, 0); units.Remove(unit); imported.Remove(id); }
     }
 
     public bool TryMove(IReadOnlyCollection<int> ids, int dx, int dy, out string? error)
@@ -116,6 +127,8 @@ public sealed class SpawnBuildEditor
 
     public bool TryReplace(IReadOnlyCollection<int> ids, BuilderUnitDefinition definition, out string? error)
     {
+        if (definition.Unique && ids.Count > 1)
+        { error = $"Only one {definition.Name} can be placed."; return false; }
         var replacing = ids.Select(id => byId.GetValueOrDefault(id)).OfType<PlacedBuildUnit>().ToArray();
         foreach (var unit in replacing) Mark(unit, 0);
         List<PlacedBuildUnit> candidates = new(replacing.Length);
@@ -153,7 +166,24 @@ public sealed class SpawnBuildEditor
         {
             var positions = new List<int>(group.Count() * 2);
             foreach (var unit in group)
-                if (SpawnBuilderFen.TryGetMapPosition(Team, new(unit.Cell.X, unit.Cell.Y), out var x, out var y)) { positions.Add(x); positions.Add(y); }
+            {
+                // Legacy race FENs use lower-left cells. Commander FENs use the
+                // observed center cell, matching the replay placement planner.
+                var cell = unit.Cell;
+                if (imported.TryGetValue(unit.Id, out var original)
+                    && original.Origin == cell && original.Definition == unit.Definition)
+                {
+                    // Editing research alone must not change an ambiguous replay coordinate.
+                    cell = new(original.SourceCell.X, original.SourceCell.Y);
+                }
+                else if (BuilderUnitCatalog.IsCommander(Commander))
+                {
+                    int size = unit.Definition.Footprint;
+                    int Center(int origin) => origin + size / 2 - (size % 2 == 0 && origin + size / 2 > SpawnBuilderFen.Width / 2 ? 1 : 0);
+                    cell = new(Center(cell.X), Center(cell.Y));
+                }
+                if (SpawnBuilderFen.TryGetMapPosition(Team, new(cell.X, cell.Y), out var x, out var y)) { positions.Add(x); positions.Add(y); }
+            }
             result.Units.Add(new() { Name = group.Key, Count = positions.Count / 2, Positions = positions });
         }
         return result;
@@ -161,6 +191,11 @@ public sealed class SpawnBuildEditor
 
     private bool Validate(BuilderUnitDefinition definition, BuildCell cell, int ignoredId, out string? error)
     {
+        if (!BuilderUnitCatalog.TryGetUnit(Commander, definition.Symbol, out var member) || member != definition)
+        { error = $"This unit is unavailable for {Commander}."; return false; }
+        if (definition.Unique && units.Any(u => u.Id != ignoredId && u.Definition.Unique
+            && u.Definition.Card == definition.Card && u.Definition.BuildKey == definition.BuildKey))
+        { error = $"Only one {definition.Name} or alternate form can be placed."; return false; }
         var size = definition.Footprint;
         if (!cell.IsOnBoard || cell.X + size > SpawnBuilderFen.Width || cell.Y + size > SpawnBuilderFen.Height)
         { error = "The unit footprint is outside the build area."; return false; }
@@ -170,7 +205,7 @@ public sealed class SpawnBuildEditor
             if (!SpawnBuilderFen.IsValidCell(Team, new(x, y)))
             { error = "The unit footprint is outside the build area."; return false; }
         }
-        var offset = definition.IsAir ? SpawnBuilderFen.Width * SpawnBuilderFen.Height : 0;
+        var offset = (int)definition.Layer * SpawnBuilderFen.Width * SpawnBuilderFen.Height;
         for (var y = cell.Y; y < cell.Y + size; y++) for (var x = cell.X; x < cell.X + size; x++)
         { var occupant = occupied[offset + y * SpawnBuilderFen.Width + x]; if (occupant != 0 && occupant != ignoredId) { error = "The unit footprint collides with another unit on this layer."; return false; } }
         foreach (var rule in rules) if ((error = rule.Validate(this, definition, cell, ignoredId)) is not null) return false;
@@ -180,7 +215,7 @@ public sealed class SpawnBuildEditor
     private void AddCore(PlacedBuildUnit unit) { units.Add(unit); byId.Add(unit.Id, unit); Mark(unit, unit.Id); }
     private void Mark(PlacedBuildUnit unit, int value)
     {
-        var offset = unit.Definition.IsAir ? SpawnBuilderFen.Width * SpawnBuilderFen.Height : 0;
+        var offset = (int)unit.Layer * SpawnBuilderFen.Width * SpawnBuilderFen.Height;
         for (var y = unit.Cell.Y; y < unit.Cell.Y + unit.Definition.Footprint; y++) for (var x = unit.Cell.X; x < unit.Cell.X + unit.Definition.Footprint; x++) occupied[offset + y * SpawnBuilderFen.Width + x] = value;
     }
 }

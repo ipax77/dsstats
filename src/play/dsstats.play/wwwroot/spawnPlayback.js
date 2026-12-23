@@ -345,7 +345,7 @@ function getUnitAliveHighlightKey(replay, unitIndex) {
   return createAliveUnitHighlightKey(
     getUnitTeamId(replay, unitIndex),
     getUnitCommander(replay, unitIndex),
-    getUnitName(replay, unitIndex)
+    getUnitKind(replay, unitIndex)?.groupId || getUnitName(replay, unitIndex)
   );
 }
 function resolveUnitPosition(replay, unitIndex, currentGameloop) {
@@ -401,6 +401,9 @@ function normalizeUnitKind(value) {
   const unitKind = asObject(value);
   return {
     name: readString(unitKind, "name", "Name"),
+    groupId: readString(unitKind, "groupId", "GroupId"),
+    formId: readString(unitKind, "formId", "FormId"),
+    iconName: readString(unitKind, "iconName", "IconName"),
     commander: readString(unitKind, "commander", "Commander"),
     radius: readNumber(unitKind, "radius", "Radius", 8),
     color: readString(unitKind, "color", "Color", "#EC7063"),
@@ -8702,7 +8705,7 @@ function prepareUnitSprites(state, canvas) {
   if (state.replay.ng) {
     for (const unitKind of state.replay.ng.unitKinds) {
       if (!unitKind.iconResolved) {
-        unitKind.iconDefinition = unitIconCatalog.resolve(unitKind.commander, unitKind.name);
+        unitKind.iconDefinition = unitIconCatalog.resolve(unitKind.commander, unitKind.iconName || unitKind.name);
         unitKind.iconResolved = true;
       }
     }
@@ -8783,7 +8786,7 @@ function getUnitSpriteForDraw(state, unitIndex, canvas, radius) {
     return null;
   }
   if (!unitKind.iconResolved) {
-    unitKind.iconDefinition = unitIconCatalog.resolve(unitKind.commander, unitKind.name);
+    unitKind.iconDefinition = unitIconCatalog.resolve(unitKind.commander, unitKind.iconName || unitKind.name);
     unitKind.iconResolved = true;
   }
   const scale = deviceScale(canvas);

@@ -1,48 +1,45 @@
-﻿@using dsstats.shared.Units
 @using dsstats.shared
 
-<div class="card mb-3">
-    <div class="card-header bgchart2">Stats</div>
-    <div class="card-body bgchart">
-        <table class="table table-sm">
-
-            <tr><th>Life</th><td>@Unit.Life</td></tr>
-            <tr><th>Armor</th><td>@Unit.Armor</td></tr>
-            <tr><th>Speed</th><td>@Unit.Speed</td></tr>
-
-            @* SHIELDS *@
-            @if (Unit.Shields > 0)
-            {
-                <tr><th>Shields</th><td>@Unit.Shields</td></tr>
-            }
-            @if (Unit.ShieldArmor > 0)
-            {
-                <tr><th>Shield Armor</th><td>@Unit.ShieldArmor</td></tr>
-            }
-
-            @* ENERGY *@
-            @if (Unit.StartingEnergy > 0 || Unit.MaxEnergy > 0)
-            {
-                <tr><th>Energy</th><td>@Unit.StartingEnergy / @Unit.MaxEnergy</td></tr>
-            }
-            @if (Unit.EnergyRegen > 0)
-            {
-                <tr><th>Energy Regen</th><td>@Unit.EnergyRegen</td></tr>
-            }
-
-            @* HEALTH REGEN *@
-            @if (Unit.HealthRegen > 0)
-            {
-                <tr><th>Health Regen</th><td>@Unit.HealthRegen</td></tr>
-            }
-
-            <tr><th>Movement</th><td>@Unit.MovementType</td></tr>
-
-        </table>
-    </div>
+<div class="unit-types">
+    @foreach (var type in (Unit?.UnitType ?? Summary!.UnitType).GetUnitTypes())
+    {
+        <span>@type</span>
+    }
 </div>
+<dl class="unit-stats">
+    <div>
+        <dt><i class="bi bi-heart-fill text-danger"></i> Life</dt>
+        <dd>@((Unit?.Life ?? Summary!.Life).ToString("N0"))</dd>
+    </div>
+    @if (Unit is not null)
+    {
+        @if (Unit.Shields > 0)
+        {
+            <div><dt><i class="bi bi-shield-fill text-info"></i> Shields</dt><dd>@Unit.Shields.ToString("N0")</dd></div>
+        }
+        <div><dt><i class="bi bi-shield-shaded text-warning"></i> Armor</dt><dd>@Unit.Armor</dd></div>
+        @if (Unit.ShieldArmor > 0)
+        {
+            <div><dt><i class="bi bi-shield-shaded text-info"></i> Shield armor</dt><dd>@Unit.ShieldArmor</dd></div>
+        }
+        <div><dt><i class="bi bi-speedometer2 text-success-emphasis"></i> Speed</dt><dd>@Unit.Speed</dd></div>
+        <div><dt><i class="bi bi-compass text-primary-emphasis"></i> Movement</dt><dd>@Unit.MovementType</dd></div>
+        @if (Unit.StartingEnergy > 0 || Unit.MaxEnergy > 0)
+        {
+            <div><dt><i class="bi bi-lightning-charge-fill energy"></i> Energy</dt><dd>@Unit.StartingEnergy / @Unit.MaxEnergy</dd></div>
+        }
+        @if (Unit.EnergyRegen > 0)
+        {
+            <div><dt><i class="bi bi-lightning-charge-fill energy"></i> Energy regen</dt><dd>@Unit.EnergyRegen</dd></div>
+        }
+        @if (Unit.HealthRegen > 0)
+        {
+            <div><dt><i class="bi bi-heart-pulse-fill text-danger"></i> Health regen</dt><dd>@Unit.HealthRegen</dd></div>
+        }
+    }
+</dl>
 
 @code {
-    [Parameter, EditorRequired]
-    public DsUnitDto Unit { get; set; } = default!;
+    [Parameter] public DsUnitDto? Unit { get; set; }
+    [Parameter] public DsUnitListDto? Summary { get; set; }
 }

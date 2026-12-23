@@ -18,6 +18,39 @@ namespace dsstats.tests;
 public sealed class ImportServiceDuplicatesTests
 {
     [TestMethod]
+    public async Task CatalogLookupsPreserveStoredNamesAndRawFilters()
+    {
+        await using var fixture = await Fixture.Create();
+        var game = CreateReplay("Direct Strike", 800, 100);
+        string[] names = ["MarineLightweight", "Marine", "FutureUnit"];
+        game.Players[0].Spawns.Add(new()
+        {
+            Breakpoint = Breakpoint.All,
+            Units = names.Select((name, i) => new UnitDto { Name = name, Count = i + 1 }).ToList()
+        });
+        var hash = game.ComputeHash();
+        await fixture.Importer.InsertReplays([game]);
+        await using var db = await fixture.Factory.CreateDbContextAsync();
+        var ids = await db.Units.ToDictionaryAsync(u => u.Name, u => u.UnitId);
+        using var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
+        var repository = new ReplayRepository(fixture.Factory, cache, NullLogger<ReplayRepository>.Instance);
+        var saved = (await repository.GetReplayDetails(hash))!.Replay;
+        var spawn = saved.Players.Single(p => p.GamePos == 1).Spawns.Single();
+        var formation = new shared.Builder.BuildFormation(spawn, Commander.Terran, 1);
+        CollectionAssert.AreEquivalent(names, formation.Units.Select(u => u.RawName).ToArray());
+        Assert.AreEqual(2, formation.Units.Select(u => u.Unit.GroupId).Distinct().Count());
+        async Task<int> Matching(string raw) => await repository.GetReplaysCount(new()
+        {
+            Filter = new() { PosFilters = [new() { GamePos = 1, UnitFilters = [new() { Name = raw, Count = 2 }] }] }
+        });
+        Assert.AreEqual(0, await Matching("MarineLightweight"));
+        Assert.AreEqual(1, await Matching("Marine"));
+        Assert.AreEqual(1, await Matching("FutureUnit"));
+        await fixture.Importer.InsertReplays([game]);
+        CollectionAssert.AreEquivalent(names.Select(n => ids[n]).ToArray(), await db.SpawnUnits.Select(u => u.UnitId).ToArrayAsync());
+    }
+
+    [TestMethod]
     [DataRow("mysql")]
     [DataRow("postgresql")]
     [DataRow("sqlite")]

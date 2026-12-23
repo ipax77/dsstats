@@ -39,7 +39,18 @@ We really like people helping us with the project. Nevertheless, take your time 
 
 ## ChangeLog
 
-<details open="open"><summary>v3.4.0</summary>
+<details open="open"><summary>mydsstats v3.4.1 · Service v3.4.1 · MAUI v3.4.2 · Server v3.4.4</summary>
+
+>- Replay build charts now use commander-specific names such as **Shock Division** for Mengsk’s Siege Tank. Playback shows each unit form separately and combines their kills in the summary.
+>- On the website’s **Units** page, search by name or filter by commander, then use the left and right arrow keys to browse matching units without closing the details panel.
+>- Unit details now include missing movement speeds and tiers for Standard units, along with corrections to base stats and commander weapons.
+>- MAUI’s **DS Build** adds experimental support for recreating commander builds in the Direct Strike Tutorial map. Use Grid hotkeys and check the commander, unit forms, and research in StarCraft II.
+>- MAUI and mydsstats now show local replay details while ratings load. Unit life and cost are also available offline.
+>- **Middle control** now counts multiple captures in the same second.
+
+</details>
+
+<details><summary>v3.4.0</summary>
 
 >- Open **2026 Review** in the website menu or **2026 Year in Review** on the dashboard to explore global records for rated 3v3 games without leavers. Search by player name and region or select a name in a lineup to open a personal recap.
 >- Select **2026 Recap** in a player’s profile header to see their peak rating, most frequent teammate, and longest winning and losing streaks. Use **Copy link** on either review to share the selected rating category.

@@ -13,13 +13,24 @@ public sealed class ReplayMiddleChartTests
     [DataRow(new int[0], "Changes unavailable")]
     [DataRow(new[] { 0, 10 }, "Changes unavailable")]
     [DataRow(new[] { 1, 100 }, "Changes unavailable")]
-    [DataRow(new[] { 1, 10, 10 }, "Changes unavailable")]
+    [DataRow(new[] { 1, 10, 10 }, "1 change")]
+    [DataRow(new[] { 1, 10, 9 }, "Changes unavailable")]
     [DataRow(new[] { 2, 10, 101 }, "Changes unavailable")]
     public void MiddleChangesExcludeFirstCaptureAndRejectInvalidTimelines(int[] changes, string expected)
     {
         var replay = new ReplayDto { Duration = 100, MiddleChanges = [.. changes] };
         var helper = new ReplayHelper(new() { Replay = replay }, new(new DotNetSpawnPlaybackSidecarDecoder()));
         Assert.AreEqual(expected, helper.MiddleChangeLabel);
+    }
+
+    [TestMethod]
+    public void SameSecondRecaptureCountsBothChangesWithoutAddingControlTime()
+    {
+        ReplayDto replay = new() { Duration = 100, MiddleChanges = [1, 10, 55, 55, 70] };
+        var helper = new ReplayHelper(new() { Replay = replay }, new(new DotNetSpawnPlaybackSidecarDecoder()));
+
+        Assert.AreEqual("3 changes", helper.MiddleChangeLabel);
+        Assert.AreEqual((60d, 30d), helper.FinalMiddle);
     }
 
     [TestMethod]

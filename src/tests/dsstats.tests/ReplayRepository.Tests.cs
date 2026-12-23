@@ -14,6 +14,46 @@ namespace dsstats.tests;
 public sealed class ReplayRepositoryTests
 {
     [TestMethod]
+    public async Task SqliteReplayLookupsUseIndexes()
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+        await SeedReplayAsync(fixture.Context, 1, new DateTime(2026, 5, 1));
+        fixture.Context.ReplayHashAliases.Add(new() { Hash = "alias", ReplayId = 1 });
+        await fixture.Context.SaveChangesAsync();
+
+        var capture = new PlayerProfileTests.QueryCapture();
+        var factory = new TestDbContextFactory<DsstatsContext>(new DbContextOptionsBuilder<DsstatsContext>()
+            .UseSqlite(fixture.Connection, o => o.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery))
+            .AddInterceptors(capture).Options);
+        var repository = new ReplayRepository(factory, fixture.ServiceProvider.GetRequiredService<IMemoryCache>(),
+            NullLogger<ReplayRepository>.Instance);
+        var cache = new SqliteReplayRatingCache(factory);
+        await cache.SaveAsync("alias", [new() { RatingType = RatingType.All }], default);
+        Assert.AreEqual("hash-1", (await repository.GetReplayDetails("alias"))?.ReplayHash);
+        Assert.IsTrue((await cache.ReadAsync("hash-1", default)).IsComplete);
+
+        var queries = capture.Commands.Where(sql => sql.StartsWith("SELECT")).ToList();
+        Assert.IsTrue(queries.Any(sql => sql.Contains("ReplayPlayerRatings")));
+        foreach (var sql in queries)
+        {
+            await using var command = fixture.Connection.CreateCommand();
+            command.CommandText = "EXPLAIN QUERY PLAN " + sql;
+            await using var reader = await command.ExecuteReaderAsync();
+            var plan = new List<string>();
+            while (await reader.ReadAsync())
+                plan.Add(reader.GetString(3));
+
+            var steps = string.Join(Environment.NewLine, plan);
+            if (sql.Contains("ReplayHashAliases"))
+                Assert.IsFalse(steps.Contains("CORRELATED SCALAR SUBQUERY"), steps);
+            if (sql.Contains("ReplayPlayerRatings"))
+                StringAssert.Contains(steps, "IX_ReplayPlayerRatings_ReplayRatingId", steps);
+            if (sql.Contains("ReplayPlayers"))
+                StringAssert.Contains(steps, "IX_ReplayPlayers_ReplayId", steps);
+        }
+    }
+
+    [TestMethod]
     public async Task ArcadeList_PagesTiedTimesAndReturnsOneRowPerReplayWithOptionalRatings()
     {
         await using var fixture = await TestFixture.CreateAsync();

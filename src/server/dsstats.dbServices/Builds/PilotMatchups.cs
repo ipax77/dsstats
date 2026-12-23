@@ -9,19 +9,19 @@ internal static class PilotMatchups
 
     // Keep an explicit allowlist. Most database weapons have no record of
     // activation, minimum damage, armor bypass or how tagged scaling works.
-    private static Mode[] Modes(PilotUnit unit, string raw) => (unit.Commander, unit.Name, raw) switch
+    private static Mode[] Modes(PilotUnit unit, string raw) => (unit.Commander, unit.Name, UnitCatalog.Resolve(raw, unit.Commander).Key.FormId) switch
     {
         (Commander.Horner, "Sovereign Battlecruiser", _) =>
         [
             new("Mini Yamato Gun", "Reactor enabled", Prerequisite: "Overcharged Reactor"),
             new("ATX Laser Battery", "Reactor disabled")
         ],
-        (Commander.Horner, "Deimos Viking", "HornerDeimosVikingAssault") =>
-            [new("Gatling Cannon", "Assault · ground", "Game data indicates one direct hit. The unit table lists two. Piercing excluded.")],
-        (Commander.Horner, "Deimos Viking", "HornerDeimosVikingFighter") =>
+        (Commander.Horner, "Deimos Viking", "assault") =>
+            [new("Gatling Cannon", "Assault · ground", "One direct hit. Piercing excluded. Pending live verification.")],
+        (Commander.Horner, "Deimos Viking", "fighter") =>
             [new("Lanzer Torpedos", "Fighter · air")],
         (Commander.Horner, "Strike Fighter", _) =>
-            [new("Precision Strike", "One direct strike", "Game data suggests armor bypass and no weapon scaling, unlike the stored profile. No Napalm Payload.")],
+            [new("Precision Strike", "One direct strike", "Assumes armor bypass. No Napalm Payload. Pending live verification.")],
         (Commander.Nova, "Strike Goliath", _) => [new("Autocannon", "Ground attack")],
         _ => []
     };
@@ -54,7 +54,7 @@ internal static class PilotMatchups
         var profiles = data.Units.GroupBy(u => (u.Commander, u.Name))
             .Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single());
         PilotUnit? Resolve(Commander commander, string raw) =>
-            profiles.GetValueOrDefault((commander, UnitMap.GetNormalizedUnitName(raw, commander)));
+            profiles.GetValueOrDefault((commander, UnitCatalog.Resolve(raw, commander).ProfileName));
         var ownCosts = sample.Own.ToDictionary(p => p.Key, p => p.Value * (double)(Resolve(builds.Interest, p.Key)?.Cost ?? 0));
         var enemyCosts = sample.Enemy.ToDictionary(p => p.Key, p => p.Value * (double)(Resolve(builds.Versus, p.Key)?.Cost ?? 0));
         var total = ownCosts.Values.Sum() + enemyCosts.Values.Sum();
@@ -93,8 +93,7 @@ internal static class PilotMatchups
 
             foreach (var mode in modes)
             {
-                var weapons = attacker.Weapons.Where(w => w.Name == mode.Weapon
-                    || (mode.Weapon == "Precision Strike" && w.Name == "Percision Strike")).ToArray();
+                var weapons = attacker.Weapons.Where(w => w.Name == mode.Weapon).ToArray();
                 if (weapons.Length != 1 || (mode.Prerequisite != null &&
                     !attacker.Upgrades.Any(u => u.Name == mode.Prerequisite))
                     || (mode.Weapon == "Precision Strike" && !attacker.Abilities.Any(a => a.Name == mode.Weapon)))
@@ -116,14 +115,8 @@ internal static class PilotMatchups
                     ? WeaponTarget.Ground : target.Movement;
                 var profile = new AttackProfile(bonus?.Damage ?? weapon.Damage, bonus?.Scaling ?? weapon.Scaling,
                     weapon.Hits, weapon.Targets, target.Life, target.Armor, movement, target.Shields);
-                // The game catalog conflicts with the original database estimates.
-                // Keep these direct-hit scenarios separate and unranked pending play tests.
-                profile = mode.Weapon switch
-                {
-                    "Precision Strike" => profile with { Scaling = 0, IgnoresArmor = true },
-                    "Gatling Cannon" => profile with { Hits = 1 },
-                    _ => profile
-                };
+                if (mode.Weapon == "Precision Strike")
+                    profile = profile with { IgnoresArmor = true };
                 var (levels, exclusion) = VolleyCalculator.Calculate(profile, request.Direction, request.EnemyLevel);
                 if (exclusion != null)
                 {

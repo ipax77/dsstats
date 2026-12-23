@@ -128,11 +128,11 @@
 
 										<tr>
 											<td class="ps-4 fw-semibold">
-												@unit.Name @unit.Form
+												@unit.Label
 											</td>
 											<td class="text-end">@unit.Count.ToString("F1")</td>
-											<td class="text-end">@unit.Cost.ToString("N0")</td>
-											<td class="text-end">@unit.Life.ToString("N0")</td>
+											<td class="text-end">@(unit.HasProfile ? unit.Cost.ToString("N0") : "—")</td>
+											<td class="text-end">@(unit.HasProfile ? unit.Life.ToString("N0") : "—")</td>
 											<td class="pe-4">
 												<div class="d-flex align-items-center gap-2">
 													<div class="progress" role="progressbar" style="width: 150px;"
@@ -142,7 +142,7 @@
 														 aria-valuemax="100">
 														<div class="progress-bar" style="width: @percentage.ToString(CultureInfo.InvariantCulture)%;"></div>
 													</div>
-													<small class="text-muted" style="min-width: 45px;">@costPercentage.ToString("F1")%</small>
+													<small class="text-muted" style="min-width: 45px;">@(unit.HasProfile ? costPercentage.ToString("F1") + "%" : "—")</small>
 												</div>
 											</td>
 										</tr>
@@ -185,8 +185,8 @@
 									var costPct = totalCost > 0 ? (unit.Cost / totalCost * 100) : 0;
 									<div class="mb-3">
 										<div class="d-flex justify-content-between mb-1">
-											<span class="small fw-semibold">@unit.Name</span>
-											<span class="small text-muted">@unit.Cost.ToString("N0")</span>
+											<span class="small fw-semibold">@unit.Label</span>
+											<span class="small text-muted">@(unit.HasProfile ? unit.Cost.ToString("N0") : "—")</span>
 										</div>
 										<div class="progress" style="height: 8px;">
 											<div class="progress-bar bg-success"
@@ -216,8 +216,8 @@
 									var lifePct = totalLife > 0 ? (unit.Life / totalLife * 100) : 0;
 									<div class="mb-3">
 										<div class="d-flex justify-content-between mb-1">
-											<span class="small fw-semibold">@unit.Name</span>
-											<span class="small text-muted">@unit.Life.ToString("N0")</span>
+											<span class="small fw-semibold">@unit.Label</span>
+											<span class="small text-muted">@(unit.HasProfile ? unit.Life.ToString("N0") : "—")</span>
 										</div>
 										<div class="progress" style="height: 8px;">
 											<div class="progress-bar bg-danger"

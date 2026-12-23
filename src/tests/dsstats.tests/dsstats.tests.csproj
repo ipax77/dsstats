@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <None Update="testdata/sc2arcade-v2-lobby.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/unit-base-stat-audit.tsv" Link="testdata/unit-base-stat-audit.tsv" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\docs\sc2arcade-eu-sample.json" Link="testdata\sc2arcade-eu-sample.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\server\dsstats.web\AI\Prompts\stats\*.json" Link="AI\stats\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\tools\dsstats.aiEval\Cases\stats-v1.json" Link="AI\stats-cases.json" CopyToOutputDirectory="PreserveNewest" />
@@ -24,6 +25,7 @@
     <Compile Include="..\..\maui\dsstats.maui\Services\MauiReplayDiscovery.cs" Link="Maui\MauiReplayDiscovery.cs" />
     <Compile Include="..\..\maui\dsstats.maui\Services\WatchService.cs" Link="Maui\WatchService.cs" />
     <Compile Include="..\..\maui\dsstats.maui\Services\MauiDatabase.cs" Link="Maui\MauiDatabase.cs" />
+    <Compile Include="..\..\maui\dsstats.builder\WindowsBuilderService.cs" Link="Maui\WindowsBuilderService.cs" />
   </ItemGroup>
 
   <ItemGroup>

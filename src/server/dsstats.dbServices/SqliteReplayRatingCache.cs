@@ -23,7 +23,7 @@ public sealed class SqliteReplayRatingCache(IDbContextFactory<DsstatsContext> fa
     {
         await using var db = await factory.CreateDbContextAsync(token);
         await using var transaction = await db.Database.BeginTransactionAsync(token);
-        var replay = await db.ByReplayHash(replayHash).AsNoTracking()
+        var replay = await db.ByReplayHash(replayHash).AsNoTracking().AsSplitQuery()
             .Select(r => new
             {
                 r.ReplayId,

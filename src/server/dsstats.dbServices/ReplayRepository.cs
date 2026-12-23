@@ -205,7 +205,7 @@ public partial class ReplayRepository(
             })
             .FirstOrDefaultAsync(token);
 
-        replay.ReplayRatings = await ProjectRatings(context.ReplayRatings
+        replay.ReplayRatings = await ProjectRatings(context, context.ReplayRatings
             .Where(r => r.ReplayId == replayEntity.ReplayId)).ToListAsync(token);
         return replay;
     }

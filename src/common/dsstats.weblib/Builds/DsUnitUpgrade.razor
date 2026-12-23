@@ -1,53 +1,30 @@
-﻿@using dsstats.shared
-@using dsstats.shared.Units
+@using dsstats.shared
 
-<div class="card bg-transparent mb-2 shadow-sm">
-	<div class="card-header pointer bg-success"
-		 data-bs-toggle="collapse"
-		 data-bs-target="#@id">
-		<strong>Upgrade @Upgrade.Upgrade</strong>
-		<span class="text-muted ms-2 small">(@Upgrade.Commander)</span>
-	</div>
-
-	<div id="@id" class="collapse show">
-		<div class="card-body bgchart">
-
-			<table class="table table-sm">
-				@if (Upgrade.Cost > 0)
-				{
-					<tr>
-						<th>Cost</th>
-						<td>@Upgrade.Cost</td>
-					</tr>
-				}
-
-				@if (Upgrade.RequiredTier > 0)
-				{
-					<tr>
-						<th>Required Tier</th>
-						<td>@Upgrade.RequiredTier</td>
-					</tr>
-				}
-			</table>
-
-			@if (!string.IsNullOrWhiteSpace(Upgrade.Description))
-			{
-				<div class="mt-2">
-					<strong>Description</strong>
-					<div class="border rounded p-2">
-						@Upgrade.Description
-					</div>
-				</div>
-			}
-
-		</div>
-	</div>
-
-</div>
+<details open>
+    <summary>
+        @Upgrade.Upgrade
+        @if (Upgrade.Cost > 0)
+        {
+            <span class="upgrade-cost"><img src="_content/dsstats.weblib/images/pax_mins.png" width="18" height="18" alt="Minerals" /> @Upgrade.Cost</span>
+        }
+    </summary>
+    <div class="detail-body">
+        @if (!string.IsNullOrWhiteSpace(Upgrade.Description))
+        {
+            <p>@Upgrade.Description</p>
+        }
+        @if (Upgrade.RequiredTier > 0)
+        {
+            <div class="requires">Requires <strong>Tier @Upgrade.RequiredTier</strong></div>
+        }
+        @if (Upgrade.Commander != Commander.None && Upgrade.Commander != Commander)
+        {
+            <div class="requires">@Upgrade.Commander</div>
+        }
+    </div>
+</details>
 
 @code {
-	[Parameter]
-	public DsUpgradeDto Upgrade { get; set; } = new();
-
-	string id = Guid.NewGuid().ToString();
+    [Parameter, EditorRequired] public DsUpgradeDto Upgrade { get; set; } = default!;
+    [Parameter, EditorRequired] public Commander Commander { get; set; }
 }

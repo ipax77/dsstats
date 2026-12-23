@@ -1,6 +1,7 @@
 # Horner vs Nova breakpoint review
 
-Reviewed 17 December 2026. The [pilot publication](../server/dsstats.dbServices/Builds/horner-nova-v1.json)
+Reviewed 17 December 2026 and updated for the [23 December weapon audit](commander-weapon-audit.md).
+The [pilot publication](../server/dsstats.dbServices/Builds/horner-nova-v1.json)
 contains the development database profiles, patch-note fingerprint and separate mineral prices.
 [Combat rules](../server/dsstats.dbServices/Builds/PilotMatchups.cs) restrict that data to reviewed attacks.
 The [original proposal](upgrade-breakpoints-PLAN.md) includes estimates that differ from the game catalog.
@@ -34,8 +35,8 @@ values and regression tests. No controlled live combat trial was performed.
   totals per hit. Legacy Viking names without a form are excluded.
 - **Assault Viking** remains unranked. The catalog describes a single direct hit
   at 18 plus 2 per level. The piercing search excludes the primary target. The
-  stored two-hit prediction gives 5/4/4/4 against Elite Marines, while the
-  single-hit estimate gives 9/8/7/7. Verify the primary target in a controlled match.
+  original two-hit prediction gave 5/4/4/4 against Elite Marines. The corrected
+  single-hit profile gives 9/8/7/7. Verify the primary target in a controlled match.
 - **Precision Strike** remains unranked. Both heroic and regular damage effects
   list 175 spell damage and zero armor reduction. Horner weapon levels have no
   entry for the strike. The catalog estimate uses fixed damage without armor,

@@ -1,5 +1,5 @@
 {
-  "Revision": {"Balance": "HN-2026-12-17", "Rules": "direct-hit-v1", "Review": "pilot-1", "ReviewedOn": "2026-12-17", "Source": "Direct Strike 2cf9848cb9d2 game data, dsstats10 unit tables and pilot regressions", "ValidatedFrom": "2026-04-06", "EffectiveFrom": null, "EffectiveUntil": null, "ReviewReason": null},
+  "Revision": {"Balance": "HN-2026-12-23", "Rules": "direct-hit-v1", "Review": "pilot-2", "ReviewedOn": "2026-12-23", "Source": "Direct Strike 2cf9848cb9d2 game data, dsstats10 unit tables and pilot regressions", "ValidatedFrom": "2026-04-06", "EffectiveFrom": null, "EffectiveUntil": null, "ReviewReason": null},
   "Data": {
     "Units": [
       {
@@ -75,7 +75,7 @@
             "Name": "Gatling Cannon",
             "Damage": 18,
             "Scaling": 2,
-            "Hits": 2,
+            "Hits": 1,
             "Targets": 2,
             "Bonuses": []
           },
@@ -178,7 +178,7 @@
             "Name": "Mag Mine",
             "Damage": 50,
             "Scaling": 0,
-            "Hits": 0,
+            "Hits": 1,
             "Targets": 3,
             "Bonuses": []
           }
@@ -192,7 +192,7 @@
         "Cost": 0,
         "Life": 250,
         "Shields": 0,
-        "Armor": 0,
+        "Armor": 1,
         "Attributes": 1285,
         "Movement": 0,
         "Weapons": [
@@ -223,13 +223,13 @@
             "Damage": 20,
             "Scaling": 2,
             "Hits": 1,
-            "Targets": 0,
+            "Targets": 2,
             "Bonuses": []
           },
           {
             "Name": "P-55 Scythe Gauss Pistol",
             "Damage": 4,
-            "Scaling": 0,
+            "Scaling": 1,
             "Hits": 2,
             "Targets": 2,
             "Bonuses": []
@@ -293,14 +293,12 @@
         "Movement": 1,
         "Weapons": [
           {
-            "Name": "Percision Strike",
+            "Name": "Precision Strike",
             "Damage": 175,
-            "Scaling": 18,
+            "Scaling": 0,
             "Hits": 1,
             "Targets": 2,
-            "Bonuses": [
-              {"Attribute": 1024, "Damage": 225, "Scaling": 0}
-            ]
+            "Bonuses": []
           }
         ],
         "Upgrades": [
@@ -339,7 +337,16 @@
         "Armor": 0,
         "Attributes": 320,
         "Movement": 2,
-        "Weapons": [],
+        "Weapons": [
+          {
+            "Name": "Sentinel Missiles (+35 vs shields)",
+            "Damage": 125,
+            "Scaling": 0,
+            "Hits": 1,
+            "Targets": 3,
+            "Bonuses": []
+          }
+        ],
         "Upgrades": [
           {"Name": "Black Market Launchers", "Cost": 100, "Tier": 0, "Description": "Widow Mine Sentinel Missile range is increased by 50%, and can burrow and unburrow much faster."},
           {"Name": "Executioner Missiles", "Cost": 100, "Tier": 0, "Description": "Reduces Sentinel Missile cooldown by 14 seconds. When killed the Widow Mine will launch a missile which deals 40 (+40 vs. Shields) area damage. Affects ground units only."}
@@ -420,7 +427,7 @@
             "Hits": 1,
             "Targets": 2,
             "Bonuses": [
-              {"Attribute": 1, "Damage": 40, "Scaling": 4}
+              {"Attribute": 1, "Damage": 40, "Scaling": 5}
             ]
           },
           {
@@ -458,7 +465,7 @@
             "Hits": 1,
             "Targets": 2,
             "Bonuses": [
-              {"Attribute": 64, "Damage": 45, "Scaling": 5}
+              {"Attribute": 64, "Damage": 45, "Scaling": 3}
             ]
           }
         ],
@@ -509,7 +516,7 @@
             "Hits": 1,
             "Targets": 2,
             "Bonuses": [
-              {"Attribute": 1, "Damage": 30, "Scaling": 3}
+              {"Attribute": 1, "Damage": 30, "Scaling": 4}
             ]
           }
         ],
@@ -523,9 +530,9 @@
         "Commander": 100,
         "Name": "Missile Turret",
         "Cost": 0,
-        "Life": 250,
+        "Life": 500,
         "Shields": 0,
-        "Armor": 0,
+        "Armor": 1,
         "Attributes": 1285,
         "Movement": 0,
         "Weapons": [
@@ -697,7 +704,7 @@
             "Hits": 1,
             "Targets": 3,
             "Bonuses": [
-              {"Attribute": 64, "Damage": 30, "Scaling": 3}
+              {"Attribute": 64, "Damage": 30, "Scaling": 4}
             ]
           }
         ],

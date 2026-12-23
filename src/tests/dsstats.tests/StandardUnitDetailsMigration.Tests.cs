@@ -17,17 +17,64 @@ public sealed class StandardUnitDetailsMigrationTests
     private const string Previous = "20261209000000_SessionRatingMode";
     private const string Current = "20261211000000_StandardUnitDetails";
 
-    [TestMethod]
-    public void MySqlGeneratesImportAndRollbackScripts()
+    private static DsstatsContext CreateScriptContext()
     {
         var options = new DbContextOptionsBuilder<DsstatsContext>()
             .UseMySql("Server=localhost;Database=dsstats", new MySqlServerVersion(new Version(8, 4, 0)),
                 o => o.MigrationsAssembly("dsstats.migrations.mysql"))
             .Options;
-        using var db = new DsstatsContext(options);
+        return new DsstatsContext(options);
+    }
+
+    [TestMethod]
+    public void MySqlGeneratesImportAndRollbackScripts()
+    {
+        using var db = CreateScriptContext();
         var migrator = db.GetService<IMigrator>();
         StringAssert.Contains(migrator.GenerateScript(Previous, Current), "INSERT INTO `DsWeapons`");
         StringAssert.Contains(migrator.GenerateScript(Current, Previous), "DELETE FROM `DsWeapons`");
+    }
+
+    [TestMethod]
+    public void MySqlGeneratesCommanderWeaponCorrectionsAndRollback()
+    {
+        using var db = CreateScriptContext();
+        var migrator = db.GetService<IMigrator>();
+        const string previous = "20261223000000_StandardUnitMovementAndTiers";
+        const string current = "20261223010000_CommanderWeaponCorrections";
+        var sql = migrator.GenerateScript(previous, current);
+        StringAssert.Contains(sql, "INSERT INTO `BonusDamages`");
+        StringAssert.Contains(sql, "'Xel''Naga Enforcer'");
+        StringAssert.Contains(sql, "'Particle Disruptor'");
+        StringAssert.Contains(migrator.GenerateScript(current, previous), "DELETE w FROM `DsWeapons`");
+    }
+
+    [TestMethod]
+    public void MySqlGeneratesUnitBaseStatCorrectionsAndRollback()
+    {
+        using var db = CreateScriptContext();
+        var migrator = db.GetService<IMigrator>();
+        const string previous = "20261223010000_CommanderWeaponCorrections";
+        const string current = "20261223020000_UnitBaseStatCorrections";
+        var up = migrator.GenerateScript(previous, current);
+        var down = migrator.GenerateScript(current, previous);
+        Assert.AreEqual(85, up.Split(" AS unit_name").Length - 1);
+        Assert.AreEqual(85, down.Split(" AS unit_name").Length - 1);
+        StringAssert.Contains(up, "'Xel''Naga Ambusher' AS unit_name, 0 AS old_value, 4.13 AS new_value");
+        StringAssert.Contains(down, "'Xel''Naga Ambusher' AS unit_name, 4.13 AS old_value, 0 AS new_value");
+    }
+
+    [TestMethod]
+    public void MySqlGeneratesStandardMovementAndTierBackfill()
+    {
+        using var db = CreateScriptContext();
+        var script = db.GetService<IMigrator>().GenerateScript(
+            "20261221193508_ReplayCommanderFilter", "20261223000000_StandardUnitMovementAndTiers");
+        StringAssert.Contains(script, "UPDATE `DsUnits`");
+        Assert.AreEqual(48, script.Split(" AS unit_name").Length - 1);
+        StringAssert.Contains(script, "'Marine' AS unit_name, 1 AS tier_id, 3.15 AS move_speed");
+        StringAssert.Contains(script, "'Observer' AS unit_name, 2 AS tier_id, 2.82 AS move_speed");
+        StringAssert.Contains(script, "'Brood Lord' AS unit_name, 3 AS tier_id, 2.24 AS move_speed");
     }
 }
 
@@ -42,12 +89,8 @@ public sealed partial class PlayerReplayCountsMySqlTests
             await db.Database.ExecuteSqlRawAsync(command.CommandText);
     }
 
-    [TestMethod]
-    public async Task StandardUnits_PopulatesTheFullCatalogAndReturnsDetailsThroughBuildsService()
+    private static void AddStandardUnits(DsstatsContext db)
     {
-        await using var fixture = await Fixture.Create();
-        await using var db = fixture.CreateContext();
-
         void AddUnits(Commander race, string names)
         {
             foreach (var name in names.Split(", "))
@@ -57,6 +100,54 @@ public sealed partial class PlayerReplayCountsMySqlTests
         AddUnits(Commander.Zerg, "Baneling, Brood Lord, Corruptor, Hydralisk, Infestor, Lurker, Mutalisk, Overseer, Queen, Ravager, Roach, Swarm Host, Ultralisk, Viper, Zergling");
         AddUnits(Commander.Terran, "Banshee, Battlecruiser, Cyclone, Ghost, Hellbat, Hellion, Liberator, Marauder, Marine, Medivac, Raven, Reaper, Siege Tank, Thor, Viking, Widow Mine");
         AddUnits(Commander.Protoss, "Adept, Archon, Carrier, Colossus, Dark Templar, Disruptor, High Templar, Immortal, Mothership, Observer, Oracle, Phoenix, Sentry, Stalker, Tempest, Void Ray, Zealot");
+    }
+
+    [TestMethod]
+    public async Task StandardUnits_BackfillsOnlyMissingSpeedAndTierForStandardProfiles()
+    {
+        await using var fixture = await Fixture.Create();
+        await using var db = fixture.CreateContext();
+        AddStandardUnits(db);
+        db.DsUnits.Local.Single(u => u.Name == "Zealot").Speed = 4.5f;
+        db.DsUnits.Local.Single(u => u.Name == "Ghost").Tier = 3;
+        db.DsUnits.Add(new DsUnit { Commander = Commander.Raynor, Name = "Marine" });
+        db.DsUnits.Add(new DsUnit { Commander = Commander.Terran, Name = "Unlisted" });
+        await db.SaveChangesAsync();
+
+        var migration = new StandardUnitMovementAndTiers();
+        var generator = db.GetService<IMigrationsSqlGenerator>();
+        var command = generator.Generate(migration.UpOperations, migration.TargetModel).Single();
+        Assert.AreEqual(48, await db.Database.ExecuteSqlRawAsync(command.CommandText));
+        Assert.AreEqual(0, await db.Database.ExecuteSqlRawAsync(command.CommandText));
+
+        var units = await db.DsUnits.AsNoTracking().ToDictionaryAsync(u => (u.Commander, u.Name));
+        Assert.AreEqual(50, units.Count);
+        Assert.AreEqual(48, units.Values.Count(u => u.Speed > 0 && u.Tier is >= 1 and <= 3));
+        void Check(Commander race, string name, float speed, int tier)
+        {
+            var unit = units[(race, name)];
+            Assert.AreEqual(speed, unit.Speed, name);
+            Assert.AreEqual(tier, unit.Tier, name);
+        }
+        Check(Commander.Protoss, "Zealot", 4.5f, 1);
+        Check(Commander.Terran, "Ghost", 3.85f, 3);
+        Check(Commander.Protoss, "Mothership", 2.25f, 3);
+        Check(Commander.Protoss, "Carrier", 2.62f, 3);
+        Check(Commander.Terran, "Marine", 3.15f, 1);
+        Check(Commander.Terran, "Viking", 3.85f, 2);
+        Check(Commander.Terran, "Hellbat", 3.15f, 2);
+        Check(Commander.Zerg, "Ravager", 3.85f, 2);
+        Check(Commander.Zerg, "Queen", 1.31f, 1);
+        Check(Commander.Raynor, "Marine", 0, 0);
+        Check(Commander.Terran, "Unlisted", 0, 0);
+    }
+
+    [TestMethod]
+    public async Task StandardUnits_PopulatesTheFullCatalogAndReturnsDetailsThroughBuildsService()
+    {
+        await using var fixture = await Fixture.Create();
+        await using var db = fixture.CreateContext();
+        AddStandardUnits(db);
         await db.SaveChangesAsync();
         await ApplyStandardUnitDetails(db);
 
