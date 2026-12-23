@@ -3,7 +3,7 @@ namespace dsstats.shared.Units;
 
 public static partial class UnitCatalog
 {
-    public const string Version = "2026.12.22.1";
+    public const string Version = "2026.12.23.1";
 
     private static void Populate(Index index)
     {
@@ -73,7 +73,7 @@ public static partial class UnitCatalog
         index.Add(Commander.Fenix, "fenix-praetor", "Fenix - Praetor", "Fenix - Praetor", ChartUnitSize.Normal, UnitColor.Color4, WeaponTarget.Ground, new(600, 500, 500, 304), ["Fenix - Praetor", "FenixPraetor", "Praetor"], false);
         index.Add(Commander.Fenix, "immortal", "Immortal", "Immortal", ChartUnitSize.Normal, UnitColor.Color4, WeaponTarget.Ground, new(225, 200, 100, 257), ["Immortal", "PurifierImmortal"], false);
         index.Add(Commander.Fenix, "interceptor", "Interceptor", "Interceptor", ChartUnitSize.VerySmall, UnitColor.Color3, WeaponTarget.Air, new(null, null, null, null), ["Interceptor", "PurifierInterceptor"], false);
-        index.Add(Commander.Fenix, "kaldalis", "Kaldalis", "Kaldalis", ChartUnitSize.Normal, UnitColor.Color5, WeaponTarget.Ground, new(350, 180, 200, 368), ["Kaldalis"], false);
+        index.Add(Commander.Fenix, "kaldalis", "Kaldalis", "Kaldalis", ChartUnitSize.Normal, UnitColor.Color5, WeaponTarget.Ground, new(350, 400, 200, 368), ["Kaldalis"], false);
         index.Add(Commander.Fenix, "legionnaire", "Legionnaire", "Legionnaire", ChartUnitSize.Small, UnitColor.Color1, WeaponTarget.Ground, new(140, 200, 100, 320), ["Legionnaire"], false);
         index.Add(Commander.Fenix, "mojo", "Mojo", "Mojo", ChartUnitSize.Normal, UnitColor.Color7, WeaponTarget.Air, new(375, 300, 200, 305), ["Mojo"], false);
         index.Add(Commander.Fenix, "observer", "Observer", "Observer", ChartUnitSize.Small, UnitColor.Color8, WeaponTarget.Air, new(125, 40, 20, 320), ["Observer", "PurifierObserver"], false);
@@ -127,7 +127,7 @@ public static partial class UnitCatalog
         index.Add(Commander.Mengsk, "aegis-guard", "Aegis Guard", "Aegis Guard", ChartUnitSize.Small, UnitColor.Color12, WeaponTarget.Ground, new(450, 300, 0, 3), ["Aegis Guard", "Marauder", "MarauderMengsk"], false);
         index.Add(Commander.Mengsk, "blackhammer", "Blackhammer", "Blackhammer", ChartUnitSize.Big, UnitColor.Color2, WeaponTarget.Ground, new(725, 600, 0, 385), ["Blackhammer", "Thor", "ThorMengsk"], false);
         index.Add(Commander.Mengsk, "dominion-trooper", "Dominion Trooper", "Dominion Trooper", ChartUnitSize.Small, UnitColor.Color15, WeaponTarget.Ground, new(40, 45, 0, 66), ["Dominion Trooper", "Trooper", "TrooperMengsk"], false);
-        index.Add(Commander.Mengsk, "earthsplitter-ordnance", "Earthsplitter Ordnance", "Earthsplitter Ordnance", ChartUnitSize.Default, UnitColor.None, WeaponTarget.Air, new(250, 400, 0, 1281), ["Earthsplitter Ordnance"], false);
+        index.Add(Commander.Mengsk, "earthsplitter-ordnance", "Earthsplitter Ordnance", "Earthsplitter Ordnance", ChartUnitSize.Default, UnitColor.None, WeaponTarget.Ground, new(250, 400, 0, 1281), ["Earthsplitter Ordnance"], false);
         index.Add(Commander.Mengsk, "emperors-shadow", "Emperor's Shadow", "Emperor's Shadow", ChartUnitSize.Small, UnitColor.Color13, WeaponTarget.Ground, new(535, 200, 0, 514), ["Emperor's Shadow", "Ghost", "GhostMengsk"], false);
         index.Add(Commander.Mengsk, "flamethrower-dominion-trooper", "Flamethrower Dominion Trooper", "Flamethrower Dominion Trooper", ChartUnitSize.Small, UnitColor.Color2, WeaponTarget.Ground, new(95, 145, 0, 3), ["Flamethrower Dominion Trooper", "TrooperMengskFlamethrower"], false);
         index.Add(Commander.Mengsk, "hailstorm-dominion-trooper", "Hailstorm Dominion Trooper", "Hailstorm Dominion Trooper", ChartUnitSize.Small, UnitColor.Color5, WeaponTarget.Ground, new(95, 45, 0, 66), ["Hailstorm Dominion Trooper", "TrooperMengskAA"], false);
@@ -138,7 +138,7 @@ public static partial class UnitCatalog
         index.Add(Commander.Mengsk, "mutalisk", "Mutalisk", "Mutalisk", ChartUnitSize.Small, UnitColor.Color1, WeaponTarget.Air, new(70, 120, 0, 66), ["Mutalisk", "MutaliskMengsk"], false);
         index.Add(Commander.Mengsk, "pride-of-augustgrad", "Pride of Augustgrad", "Pride of Augustgrad", ChartUnitSize.Big, UnitColor.Color7, WeaponTarget.Air, new(1575, 800, 0, 385), ["Battlecruiser", "BattlecruiserMengsk", "Pride of Augustgrad"], false);
         index.Add(Commander.Mengsk, "shock-division", "Shock Division", "Shock Division", ChartUnitSize.Normal, UnitColor.Color6, WeaponTarget.Ground, new(650, 350, 0, 257), ["Shock Division", "SiegeTank", "SiegeTankMengsk"], false);
-        index.Add(Commander.Mengsk, "sky-fury", "Sky Fury", "Sky Fury", ChartUnitSize.Normal, UnitColor.Color14, WeaponTarget.Air | WeaponTarget.Ground, new(425, 270, 0, 257), ["Sky Fury", "SkyFury"], true);
+        index.Add(Commander.Mengsk, "sky-fury", "Sky Fury", "Sky Fury", ChartUnitSize.Normal, UnitColor.Color14, WeaponTarget.Air | WeaponTarget.Ground, new(450, 270, 0, 257), ["Sky Fury", "SkyFury"], true);
         index.AddForm(Commander.Mengsk, "sky-fury", "assault", "Assault", WeaponTarget.Ground, UnitColor.Color11, ["VikingMengskAssault"]);
         index.AddForm(Commander.Mengsk, "sky-fury", "fighter", "Fighter", WeaponTarget.Air, UnitColor.Color14, ["VikingMengskFighter"]);
         index.Add(Commander.Mengsk, "strikeweaponrylevel2dummy", "StrikeWeaponryLevel2Dummy", "StrikeWeaponryLevel2Dummy", ChartUnitSize.VerySmall, UnitColor.Color15, WeaponTarget.Ground, new(null, null, null, null), ["StrikeWeaponryLevel2Dummy"], false);
@@ -153,7 +153,7 @@ public static partial class UnitCatalog
         index.Add(Commander.Nova, "hellbat-ranger", "Hellbat Ranger", "Hellbat Ranger", ChartUnitSize.Normal, UnitColor.Color7, WeaponTarget.Ground, new(290, 550, 0, 322), ["Hellbat Ranger", "HellbatRanger"], false);
         index.Add(Commander.Nova, "holo-decoy", "Holo Decoy", "Holo Decoy", ChartUnitSize.Normal, UnitColor.Color12, WeaponTarget.Ground, new(590, 1000, 0, 530), ["Holo Decoy", "HoloDecoy"], false);
         index.Add(Commander.Nova, "marauder-commando", "Marauder Commando", "Marauder Commando", ChartUnitSize.Normal, UnitColor.Color1, WeaponTarget.Ground, new(190, 350, 0, 3), ["Marauder Commando", "MarauderCommando"], false);
-        index.Add(Commander.Nova, "missile-turret", "Missile Turret", "Missile Turret", ChartUnitSize.Default, UnitColor.None, WeaponTarget.Ground, new(0, 250, 0, 1285), ["Missile Turret"], false);
+        index.Add(Commander.Nova, "missile-turret", "Missile Turret", "Missile Turret", ChartUnitSize.Default, UnitColor.None, WeaponTarget.Ground, new(0, 500, 0, 1285), ["Missile Turret"], false);
         index.Add(Commander.Nova, "nova", "Nova", "Nova", ChartUnitSize.Hero, UnitColor.Color9, WeaponTarget.Ground, new(200, 250, 0, 50), ["HeroNovaWaveUnit", "Nova"], false);
         index.Add(Commander.Nova, "raid-liberator", "Raid Liberator", "Raid Liberator", ChartUnitSize.Normal, UnitColor.Color8, WeaponTarget.Air, new(525, 450, 0, 257), ["Raid Liberator", "RaidLiberator"], false);
         index.Add(Commander.Nova, "railgun-turret", "Railgun Turret", "Railgun Turret", ChartUnitSize.Normal, UnitColor.Color14, WeaponTarget.Ground, new(0, 400, 0, 1281), ["Railgun Turret", "RailgunTurret"], false);
@@ -164,24 +164,24 @@ public static partial class UnitCatalog
         index.Add(Commander.Protoss, "adept", "Adept", "Adept", ChartUnitSize.Small, UnitColor.Color3, WeaponTarget.Ground, new(90, 70, 70, 66), ["Adept"], false);
         index.Add(Commander.Protoss, "archon", "Archon", "Archon", ChartUnitSize.Big, UnitColor.Color11, WeaponTarget.Ground, new(265, 10, 350, 640), ["Archon"], false);
         index.Add(Commander.Protoss, "carrier", "Carrier", "Carrier", ChartUnitSize.Big, UnitColor.Color10, WeaponTarget.Air, new(475, 300, 150, 385), ["Carrier"], false);
-        index.Add(Commander.Protoss, "colossus", "Colossus", "Colossus", ChartUnitSize.Big, UnitColor.Color13, WeaponTarget.Ground, new(300, 200, 150, 385), ["Colossus"], false);
+        index.Add(Commander.Protoss, "colossus", "Colossus", "Colossus", ChartUnitSize.Big, UnitColor.Color13, WeaponTarget.Ground, new(300, 250, 100, 385), ["Colossus"], false);
         index.Add(Commander.Protoss, "dark-templar", "Dark Templar", "Dark Templar", ChartUnitSize.Small, UnitColor.Color2, WeaponTarget.Ground, new(175, 40, 80, 578), ["Dark Templar", "DarkTemplar"], false);
         index.Add(Commander.Protoss, "disruptor", "Disruptor", "Disruptor", ChartUnitSize.Normal, UnitColor.Color6, WeaponTarget.Ground, new(250, 100, 100, 257), ["Disruptor"], false);
         index.Add(Commander.Protoss, "high-templar", "High Templar", "High Templar", ChartUnitSize.Small, UnitColor.Color8, WeaponTarget.Ground, new(265, 40, 40, 578), ["High Templar", "HighTemplar"], false);
         index.Add(Commander.Protoss, "immortal", "Immortal", "Immortal", ChartUnitSize.Normal, UnitColor.Color7, WeaponTarget.Ground, new(245, 200, 100, 257), ["Immortal"], false);
-        index.Add(Commander.Protoss, "mothership", "Mothership", "Mothership", ChartUnitSize.VeryBig, UnitColor.Color9, WeaponTarget.Air, new(700, 1, 250, 913), ["Mothership"], false);
+        index.Add(Commander.Protoss, "mothership", "Mothership", "Mothership", ChartUnitSize.VeryBig, UnitColor.Color9, WeaponTarget.Air, new(700, 350, 350, 913), ["Mothership"], false);
         index.Add(Commander.Protoss, "observer", "Observer", "Observer", ChartUnitSize.Small, UnitColor.Color4, WeaponTarget.Air, new(125, 40, 30, 320), ["Observer"], false);
         index.Add(Commander.Protoss, "oracle", "Oracle", "Oracle", ChartUnitSize.Normal, UnitColor.Color1, WeaponTarget.Air, new(150, 100, 60, 769), ["Oracle"], false);
         index.Add(Commander.Protoss, "phoenix", "Phoenix", "Phoenix", ChartUnitSize.Normal, UnitColor.Color15, WeaponTarget.Air, new(135, 120, 60, 320), ["Phoenix"], false);
         index.Add(Commander.Protoss, "sentry", "Sentry", "Sentry", ChartUnitSize.Small, UnitColor.Color2, WeaponTarget.Ground, new(125, 40, 40, 768), ["Sentry"], false);
-        index.Add(Commander.Protoss, "stalker", "Stalker", "Stalker", ChartUnitSize.Normal, UnitColor.Color1, WeaponTarget.Ground, new(125, 80, 80, 257), ["Stalker"], false);
+        index.Add(Commander.Protoss, "stalker", "Stalker", "Stalker", ChartUnitSize.Normal, UnitColor.Color1, WeaponTarget.Ground, new(115, 80, 80, 257), ["Stalker"], false);
         index.Add(Commander.Protoss, "tempest", "Tempest", "Tempest", ChartUnitSize.Big, UnitColor.Color14, WeaponTarget.Air, new(325, 200, 100, 385), ["Tempest"], false);
         index.Add(Commander.Protoss, "void-ray", "Void Ray", "Void Ray", ChartUnitSize.Normal, UnitColor.Color5, WeaponTarget.Air, new(240, 150, 100, 257), ["Void Ray", "VoidRay"], false);
         index.Add(Commander.Protoss, "zealot", "Zealot", "Zealot", ChartUnitSize.Small, UnitColor.Color12, WeaponTarget.Ground, new(80, 100, 50, 66), ["Zealot"], false);
         index.Add(Commander.Raynor, "banshee", "Banshee", "Banshee", ChartUnitSize.Normal, UnitColor.Color6, WeaponTarget.Air, new(175, 140, 0, 320), ["Banshee"], false);
         index.Add(Commander.Raynor, "battlecruiser", "Battlecruiser", "Battlecruiser", ChartUnitSize.Big, UnitColor.Color15, WeaponTarget.Air, new(465, 550, 0, 385), ["Battlecruiser", "BattlecruiserRaynor"], false);
-        index.Add(Commander.Raynor, "bunker", "Bunker", "Bunker", ChartUnitSize.Default, UnitColor.None, WeaponTarget.Ground, new(0, 400, 0, 1281), ["Bunker"], false);
-        index.Add(Commander.Raynor, "dusk-wings", "Dusk Wings", "Dusk Wings", ChartUnitSize.Normal, UnitColor.Color2, WeaponTarget.Air, new(200, 175, 0, 320), ["Dusk Wings", "DuskWing"], false);
+        index.Add(Commander.Raynor, "bunker", "Bunker", "Bunker", ChartUnitSize.Default, UnitColor.None, WeaponTarget.Ground, new(0, 600, 0, 1281), ["Bunker"], false);
+        index.Add(Commander.Raynor, "dusk-wings", "Dusk Wings", "Dusk Wings", ChartUnitSize.Normal, UnitColor.Color2, WeaponTarget.Air, new(190, 175, 0, 320), ["Dusk Wings", "DuskWing"], false);
         index.Add(Commander.Raynor, "firebat", "Firebat", "Firebat", ChartUnitSize.Small, UnitColor.Color13, WeaponTarget.Ground, new(90, 100, 0, 3), ["Firebat", "FirebatStarlight"], false);
         index.Add(Commander.Raynor, "hyperion", "Hyperion", "Hyperion", ChartUnitSize.VeryBig, UnitColor.Color9, WeaponTarget.Air, new(1900, 2000, 0, 417), ["Hyperion", "RaynorHyperion"], false);
         index.Add(Commander.Raynor, "marauder", "Marauder", "Marauder", ChartUnitSize.Small, UnitColor.Color12, WeaponTarget.Ground, new(100, 125, 0, 3), ["Marauder"], false);
@@ -201,7 +201,7 @@ public static partial class UnitCatalog
         index.Add(Commander.Stetmann, "mecha-battlecarrier-lord", "Mecha Battlecarrier Lord", "Mecha Battlecarrier Lord", ChartUnitSize.Big, UnitColor.Color1, WeaponTarget.Air, new(700, 550, 0, 257), ["BroodLord", "BroodLordStetmann", "Mecha Battlecarrier Lord"], false);
         index.Add(Commander.Stetmann, "mecha-broodling", "Mecha Broodling", "Mecha Broodling", ChartUnitSize.VerySmall, UnitColor.Color2, WeaponTarget.Air, new(0, 30, 0, 320), ["InterceptorStetmann", "Mecha Broodling"], false);
         index.Add(Commander.Stetmann, "mecha-corruptor", "Mecha Corruptor", "Mecha Corruptor", ChartUnitSize.Normal, UnitColor.Color8, WeaponTarget.Air, new(260, 200, 0, 257), ["Corruptor", "CorruptorStetmann", "Mecha Corruptor"], false);
-        index.Add(Commander.Stetmann, "mecha-hydralisk", "Mecha Hydralisk", "Mecha Hydralisk", ChartUnitSize.Small, UnitColor.Color9, WeaponTarget.Ground, new(100, 850, 0, 320), ["Hydralisk", "HydraliskStetmann", "Mecha Hydralisk"], false);
+        index.Add(Commander.Stetmann, "mecha-hydralisk", "Mecha Hydralisk", "Mecha Hydralisk", ChartUnitSize.Small, UnitColor.Color9, WeaponTarget.Ground, new(100, 80, 0, 320), ["Hydralisk", "HydraliskStetmann", "Mecha Hydralisk"], false);
         index.Add(Commander.Stetmann, "mecha-infestor", "Mecha Infestor", "Mecha Infestor", ChartUnitSize.Normal, UnitColor.Color14, WeaponTarget.Ground, new(425, 90, 0, 257), ["Infestor", "InfestorStetmann", "Mecha Infestor"], false);
         index.Add(Commander.Stetmann, "mecha-lurker", "Mecha Lurker", "Mecha Lurker", ChartUnitSize.Normal, UnitColor.Color10, WeaponTarget.Ground, new(415, 200, 0, 9), ["Lurker", "LurkerStetmann", "Mecha Lurker"], false);
         index.Add(Commander.Stetmann, "mecha-overseer", "Mecha Overseer", "Mecha Overseer", ChartUnitSize.Normal, UnitColor.Color7, WeaponTarget.Air, new(125, 200, 0, 257), ["Mecha Overseer", "Overseer", "OverseerStetmann"], false);
@@ -229,7 +229,7 @@ public static partial class UnitCatalog
         index.Add(Commander.Swann, "a-r-e-s", "A.R.E.S.", "A.R.E.S.", ChartUnitSize.Normal, UnitColor.Color11, WeaponTarget.Ground, new(260, 400, 0, 336), ["A.R.E.S.", "ARES"], false);
         index.Add(Commander.Swann, "cyclone", "Cyclone", "Cyclone", ChartUnitSize.Normal, UnitColor.Color2, WeaponTarget.Ground, new(165, 200, 0, 257), ["Cyclone", "SwannCyclone"], false);
         index.Add(Commander.Swann, "devastation-turret", "Devastation Turret", "Devastation Turret", ChartUnitSize.Default, UnitColor.None, WeaponTarget.Ground, new(0, 300, 0, 1285), ["Devastation Turret"], false);
-        index.Add(Commander.Swann, "drakken-laser-drill", "Drakken Laser Drill", "Drakken Laser Drill", ChartUnitSize.Default, UnitColor.None, WeaponTarget.Ground, new(200, 400, 0, 1281), ["Drakken Laser Drill"], false);
+        index.Add(Commander.Swann, "drakken-laser-drill", "Drakken Laser Drill", "Drakken Laser Drill", ChartUnitSize.Default, UnitColor.None, WeaponTarget.Ground, new(150, 400, 0, 1281), ["Drakken Laser Drill"], false);
         index.Add(Commander.Swann, "goliath", "Goliath", "Goliath", ChartUnitSize.Normal, UnitColor.Color3, WeaponTarget.Ground, new(130, 150, 0, 257), ["Goliath", "GoliathStarlight"], false);
         index.Add(Commander.Swann, "hellbat", "Hellbat", "Hellbat", ChartUnitSize.Normal, UnitColor.Color1, WeaponTarget.Ground, new(115, 235, 0, 322), ["Hellbat", "HellbatSwann"], false);
         index.Add(Commander.Swann, "missile-turret", "Missile Turret", "Missile Turret", ChartUnitSize.Default, UnitColor.None, WeaponTarget.Ground, new(0, 250, 0, 1285), ["Missile Turret"], false);
@@ -240,21 +240,21 @@ public static partial class UnitCatalog
         index.Add(Commander.Swann, "wraith", "Wraith", "Wraith", ChartUnitSize.Normal, UnitColor.Color5, WeaponTarget.Air, new(130, 140, 0, 257), ["Wraith", "WraithStarlight"], false);
         index.Add(Commander.Terran, "banshee", "Banshee", "Banshee", ChartUnitSize.Normal, UnitColor.Color12, WeaponTarget.Air, new(180, 140, 0, 320), ["Banshee"], false);
         index.Add(Commander.Terran, "battlecruiser", "Battlecruiser", "Battlecruiser", ChartUnitSize.Big, UnitColor.Color9, WeaponTarget.Air, new(500, 550, 0, 385), ["Battlecruiser"], false);
-        index.Add(Commander.Terran, "cyclone", "Cyclone", "Cyclone", ChartUnitSize.Normal, UnitColor.Color15, WeaponTarget.Ground, new(125, 130, 0, 257), ["Cyclone"], false);
-        index.Add(Commander.Terran, "ghost", "Ghost", "Ghost", ChartUnitSize.Small, UnitColor.Color13, WeaponTarget.Ground, new(230, 100, 0, 514), ["Ghost", "GhostAlternate", "GhostNova"], false);
+        index.Add(Commander.Terran, "cyclone", "Cyclone", "Cyclone", ChartUnitSize.Normal, UnitColor.Color15, WeaponTarget.Ground, new(140, 120, 0, 257), ["Cyclone"], false);
+        index.Add(Commander.Terran, "ghost", "Ghost", "Ghost", ChartUnitSize.Small, UnitColor.Color13, WeaponTarget.Ground, new(230, 125, 0, 514), ["Ghost", "GhostAlternate", "GhostNova"], false);
         index.Add(Commander.Terran, "hellbat", "Hellbat", "Hellbat", ChartUnitSize.Default, UnitColor.None, WeaponTarget.Ground, new(80, 135, 0, 322), ["Hellbat"], false);
         index.Add(Commander.Terran, "hellion", "Hellion", "Hellion", ChartUnitSize.Normal, UnitColor.Color4, WeaponTarget.Ground, new(80, 90, 0, 320), ["Hellion", "HellionTank"], false);
         index.Add(Commander.Terran, "liberator", "Liberator", "Liberator", ChartUnitSize.Normal, UnitColor.Color10, WeaponTarget.Air, new(235, 180, 0, 257), ["Liberator"], false);
         index.Add(Commander.Terran, "marauder", "Marauder", "Marauder", ChartUnitSize.Small, UnitColor.Color3, WeaponTarget.Ground, new(95, 125, 0, 3), ["Marauder"], false);
         index.Add(Commander.Terran, "marine", "Marine", "Marine", ChartUnitSize.VerySmall, UnitColor.Color1, WeaponTarget.Ground, new(50, 45, 0, 66), ["Marine", "MarineLightweight"], false);
-        index.Add(Commander.Terran, "medivac", "Medivac", "Medivac", ChartUnitSize.Normal, UnitColor.Color4, WeaponTarget.Air, new(120, 45, 0, 257), ["Medivac"], false);
+        index.Add(Commander.Terran, "medivac", "Medivac", "Medivac", ChartUnitSize.Normal, UnitColor.Color4, WeaponTarget.Air, new(120, 150, 0, 257), ["Medivac"], false);
         index.Add(Commander.Terran, "raven", "Raven", "Raven", ChartUnitSize.Normal, UnitColor.Color5, WeaponTarget.Air, new(225, 140, 0, 832), ["Raven"], false);
         index.Add(Commander.Terran, "reaper", "Reaper", "Reaper", ChartUnitSize.Small, UnitColor.Color1, WeaponTarget.Ground, new(70, 60, 0, 66), ["Reaper"], false);
         index.Add(Commander.Terran, "siege-tank", "Siege Tank", "Siege Tank", ChartUnitSize.Normal, UnitColor.Color8, WeaponTarget.Ground, new(260, 175, 0, 257), ["Siege Tank", "SiegeTank"], false);
         index.Add(Commander.Terran, "thor", "Thor", "Thor", ChartUnitSize.Big, UnitColor.Color2, WeaponTarget.Ground, new(425, 400, 0, 385), [], true);
         index.AddForm(Commander.Terran, "thor", "ap", "AP", WeaponTarget.Ground, UnitColor.Color2, ["ThorAP"]);
         index.AddForm(Commander.Terran, "thor", "standard", "Standard", WeaponTarget.Ground, UnitColor.Color7, ["Thor"]);
-        index.Add(Commander.Terran, "viking", "Viking", "Viking", ChartUnitSize.Normal, UnitColor.Color3, WeaponTarget.Air | WeaponTarget.Ground, new(180, 135, 0, 257), ["Viking"], true);
+        index.Add(Commander.Terran, "viking", "Viking", "Viking", ChartUnitSize.Normal, UnitColor.Color3, WeaponTarget.Air | WeaponTarget.Ground, new(190, 135, 0, 257), ["Viking"], true);
         index.AddForm(Commander.Terran, "viking", "assault", "Assault", WeaponTarget.Ground, UnitColor.Color7, ["VikingAssault"]);
         index.AddForm(Commander.Terran, "viking", "fighter", "Fighter", WeaponTarget.Air, UnitColor.Color3, ["VikingFighter"]);
         index.Add(Commander.Terran, "widow-mine", "Widow Mine", "Widow Mine", ChartUnitSize.Small, UnitColor.Color11, WeaponTarget.Ground, new(105, 90, 0, 320), ["Widow Mine", "WidowMine"], false);
@@ -285,7 +285,7 @@ public static partial class UnitCatalog
         index.Add(Commander.Zagara, "hunter-killer", "Hunter Killer", "Hunter Killer", ChartUnitSize.Normal, UnitColor.Color5, WeaponTarget.Ground, new(140, 150, 0, 82), ["Hunter Killer", "HunterKiller", "HunterKillerZagara"], false);
         index.Add(Commander.Zagara, "overseer", "Overseer", "Overseer", ChartUnitSize.Normal, UnitColor.Color15, WeaponTarget.Air, new(115, 200, 0, 7), ["Overseer", "OverseerZagara"], false);
         index.Add(Commander.Zagara, "queen", "Queen", "Queen", ChartUnitSize.Normal, UnitColor.Color2, WeaponTarget.Ground, new(135, 175, 0, 515), ["Queen", "ZagaraQueen"], false);
-        index.Add(Commander.Zagara, "roach", "Roach", "Roach", ChartUnitSize.Small, UnitColor.Color2, WeaponTarget.Ground, new(65, 145, 0, 19), ["Roach", "ZagaraRoach"], false);
+        index.Add(Commander.Zagara, "roach", "Roach", "Roach", ChartUnitSize.Small, UnitColor.Color2, WeaponTarget.Ground, new(60, 145, 0, 19), ["Roach", "ZagaraRoach"], false);
         index.Add(Commander.Zagara, "scourge", "Scourge", "Scourge", ChartUnitSize.VerySmall, UnitColor.Color12, WeaponTarget.Air, new(55, 25, 0, 66), ["Scourge"], false);
         index.Add(Commander.Zagara, "spine-crawler", "Spine Crawler", "Spine Crawler", ChartUnitSize.Default, UnitColor.None, WeaponTarget.Ground, new(0, 300, 0, 1027), ["Spine Crawler"], false);
         index.Add(Commander.Zagara, "splitterling", "Splitterling", "Splitterling", ChartUnitSize.VerySmall, UnitColor.Color3, WeaponTarget.Ground, new(95, 30, 0, 2), ["Splitterling"], false);
@@ -293,7 +293,7 @@ public static partial class UnitCatalog
         index.Add(Commander.Zagara, "spore-crawler", "Spore Crawler", "Spore Crawler", ChartUnitSize.Default, UnitColor.None, WeaponTarget.Ground, new(0, 400, 0, 1031), ["Spore Crawler"], false);
         index.Add(Commander.Zagara, "swarmling", "Swarmling", "Swarmling", ChartUnitSize.VerySmall, UnitColor.Color4, WeaponTarget.Ground, new(17, 35, 0, 66), ["Swarmling", "SwarmlingLightweight"], false);
         index.Add(Commander.Zagara, "zagara", "Zagara", "Zagara", ChartUnitSize.Hero, UnitColor.Color1, WeaponTarget.Ground, new(200, 600, 0, 50), ["HeroZagaraWaveUnit", "Zagara"], false);
-        index.Add(Commander.Zeratul, "honor-guard", "Honor Guard", "Honor Guard", ChartUnitSize.Normal, UnitColor.Color1, WeaponTarget.Ground, new(80, 100, 50, 66), ["Honor Guard"], false);
+        index.Add(Commander.Zeratul, "honor-guard", "Honor Guard", "Honor Guard", ChartUnitSize.Normal, UnitColor.Color1, WeaponTarget.Ground, new(75, 100, 50, 66), ["Honor Guard"], false);
         index.Add(Commander.Zeratul, "telbrus", "Telbrus", "Telbrus", ChartUnitSize.Normal, UnitColor.Color2, WeaponTarget.Ground, new(300, 80, 80, 66), ["Telbrus", "ZeratulSummonKarass"], false);
         index.Add(Commander.Zeratul, "void-templar", "Void Templar", "Void Templar", ChartUnitSize.Normal, UnitColor.Color3, WeaponTarget.Ground, new(450, 80, 320, 578), ["Void Templar", "VoidTemplar", "ZeratulDarkTemplar"], false);
         index.Add(Commander.Zeratul, "xelnaga-abrogator", "Xel'Naga Abrogator", "Xel'Naga Abrogator", ChartUnitSize.Normal, UnitColor.Color4, WeaponTarget.Ground, new(650, 200, 200, 257), ["Xel'Naga Abrogator", "XelNagaAbrogator", "ZeratulDisruptor"], false);
@@ -308,14 +308,14 @@ public static partial class UnitCatalog
         index.Add(Commander.Zerg, "hydralisk", "Hydralisk", "Hydralisk", ChartUnitSize.Small, UnitColor.Color3, WeaponTarget.Ground, new(100, 90, 0, 66), ["Hydralisk"], false);
         index.Add(Commander.Zerg, "infestor", "Infestor", "Infestor", ChartUnitSize.Normal, UnitColor.Color4, WeaponTarget.Ground, new(175, 90, 0, 515), ["Infestor"], false);
         index.Add(Commander.Zerg, "locust", "Locust", "Locust", ChartUnitSize.VerySmall, UnitColor.Color4, WeaponTarget.Ground, new(null, null, null, null), ["Locust", "LocustMPPrecursor"], false);
-        index.Add(Commander.Zerg, "lurker", "Lurker", "Lurker", ChartUnitSize.Normal, UnitColor.Color3, WeaponTarget.Ground, new(310, 200, 0, 3), ["Lurker", "LurkerMP"], false);
+        index.Add(Commander.Zerg, "lurker", "Lurker", "Lurker", ChartUnitSize.Normal, UnitColor.Color3, WeaponTarget.Ground, new(310, 190, 0, 3), ["Lurker", "LurkerMP"], false);
         index.Add(Commander.Zerg, "mutalisk", "Mutalisk", "Mutalisk", ChartUnitSize.Small, UnitColor.Color8, WeaponTarget.Air, new(80, 120, 0, 66), ["Mutalisk"], false);
         index.Add(Commander.Zerg, "overseer", "Overseer", "Overseer", ChartUnitSize.Normal, UnitColor.Color10, WeaponTarget.Air, new(115, 200, 0, 3), ["Overseer"], false);
         index.Add(Commander.Zerg, "queen", "Queen", "Queen", ChartUnitSize.Normal, UnitColor.Color2, WeaponTarget.Ground, new(160, 175, 0, 514), ["Queen"], false);
-        index.Add(Commander.Zerg, "ravager", "Ravager", "Ravager", ChartUnitSize.Normal, UnitColor.Color1, WeaponTarget.Ground, new(145, 120, 0, 2), ["Ravager"], false);
+        index.Add(Commander.Zerg, "ravager", "Ravager", "Ravager", ChartUnitSize.Normal, UnitColor.Color1, WeaponTarget.Ground, new(140, 120, 0, 2), ["Ravager"], false);
         index.Add(Commander.Zerg, "roach", "Roach", "Roach", ChartUnitSize.Small, UnitColor.Color9, WeaponTarget.Ground, new(80, 145, 0, 3), ["Roach"], false);
         index.Add(Commander.Zerg, "swarm-host", "Swarm Host", "Swarm Host", ChartUnitSize.Normal, UnitColor.Color15, WeaponTarget.Ground, new(215, 160, 0, 3), ["Swarm Host", "SwarmHost", "SwarmHostMP"], false);
-        index.Add(Commander.Zerg, "ultralisk", "Ultralisk", "Ultralisk", ChartUnitSize.Big, UnitColor.Color12, WeaponTarget.Ground, new(335, 500, 0, 131), ["Ultralisk"], false);
+        index.Add(Commander.Zerg, "ultralisk", "Ultralisk", "Ultralisk", ChartUnitSize.Big, UnitColor.Color12, WeaponTarget.Ground, new(325, 500, 0, 131), ["Ultralisk"], false);
         index.Add(Commander.Zerg, "viper", "Viper", "Viper", ChartUnitSize.Normal, UnitColor.Color7, WeaponTarget.Air, new(200, 150, 0, 515), ["Viper"], false);
         index.Add(Commander.Zerg, "zergling", "Zergling", "Zergling", ChartUnitSize.VerySmall, UnitColor.Color2, WeaponTarget.Ground, new(20, 35, 0, 66), ["Zergling", "ZerglingLightweight"], false);
     }

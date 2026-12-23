@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "2026.12.22.1",
-  "exportRevision": "local MySQL 2026-12-22",
-  "profileSha256": "6aa757a32e66fe233c7f2573be8831a241941af6029127a5d1fa8969a4fc2040",
+  "version": "2026.12.23.1",
+  "exportRevision": "local MySQL 2026-12-22 projected through 20261223020000_UnitBaseStatCorrections",
+  "profileSha256": "b771f383bc907de0ef2e549a4c6f9214d882ebc4b2485bc87093faafb9e86bd2",
   "archives": [
     "2cf9848cb9d2d99f6429b759a5449052705769555927fda7c78bd35b7c58ad03",
     "3ec7e730b73bceee45b064d7fe056350a86cfe9c7361fdc2609623feea8ad190",

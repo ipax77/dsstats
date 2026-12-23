@@ -26,6 +26,25 @@ public sealed class UpgradeImpactCalculatorTests
     }
 
     [TestMethod]
+    public void SlicingGlaveUnlocksTheAuditedAirWeaponWithoutAddingDamageTwice()
+    {
+        var unit = Zergling with
+        {
+            Commander = Commander.Dehaka, Name = "Primal Mutalisk", UpgradeNames = ["Slicing Glave"],
+            Weapons = [
+                new(1, "Glave Wurm", 1, WeaponTarget.Ground | WeaponTarget.Air, 14, 1, []),
+                new(2, "Slicing Glave", 1, WeaponTarget.Air, 28, 2, [])
+            ]
+        };
+        var army = new ImpactArmy([unit], []);
+        Assert.AreEqual("Glave Wurm", army.Units.Single().Weapons.Single().Name);
+        army.Set(army.Research.Single(), true);
+        var weapon = army.Units.Single().Weapons.Single(w => w.Targets == WeaponTarget.Air);
+        var attack = Resolve(weapon, Zergling with { Movement = WeaponTarget.Air });
+        Assert.AreEqual((28, 2), (attack.Damage, attack.Scaling));
+    }
+
+    [TestMethod]
     public void MarineMatrixAndBanelingBreakpoint()
     {
         var attack = Resolve(Rifle, Zergling);

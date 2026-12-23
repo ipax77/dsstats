@@ -10,7 +10,7 @@ public sealed record ImpactMatchup(ImpactUnit Attacker, ImpactWeapon Weapon, Imp
         ("Siege Tank" or "Heavy Siege Tank", "90mm Cannons" or "90mm Cannon") => "Tank mode",
         ("Siege Tank" or "Heavy Siege Tank", "Crucio Shock Cannon" or "Crucio Shock Cannons" or "Arclite Shock Cannon") => "Siege mode",
         ("Viking" or "Deimos Viking", "Lanzer Torpedoes" or "Lanzer Torpedos") => "Fighter mode",
-        ("Viking", "Twin Gatling Cannon") => "Assault mode",
+        ("Viking", "Twin Gatling Cannon") or ("Deimos Viking", "Gatling Cannon") => "Assault mode",
         ("Liberator" or "Raid Liberator", "Concord Cannon") => "Defender mode",
         ("Liberator" or "Raid Liberator", "Lexington Rockets") => "Fighter mode",
         ("Sovereign Battlecruiser", "Mini Yamato Gun") => "Overcharged Reactor active",
@@ -69,7 +69,9 @@ public sealed record ImpactMatchup(ImpactUnit Attacker, ImpactWeapon Weapon, Imp
         {
             string? exclusion = (attacker.Commander, weapon.Name) switch
             {
-                (Commander.Horner, "Gatling Cannon") => "Conflicting primary hit counts for Assault Viking.",
+                (Commander.Horner, "Gatling Cannon") when weapon.Hits != 1 => "Conflicting primary hit counts for Assault Viking.",
+                (Commander.Horner, "Sentinel Missiles (+35 vs shields)") or (Commander.Mengsk, "Inferno Volley")
+                    or (Commander.Zeratul, "Purification Nova") => "Special attack outside the direct hit model.",
                 (_, "Precision Strike" or "Percision Strike" or "Mag Mine" or "D9 Charge" or "Toxic Nest"
                     or "Spider Mines" or "Bile Bomb" or "Bombardment") => "Special attack outside the direct hit model.",
                 _ => null

@@ -1,0 +1,258 @@
+Commander	Unit	Weapon	Game source	Damage effect	Action	Hits	Damage	Per upgrade	Targets	Range	Interval	Attribute	Total	Total per upgrade
+Abathur	Brutalisk	Brutalize	Brutalize	BrutalizeDamage	Keep	2	30	3	Ground	1	2.14	-	-	-
+Abathur	Brutalisk	Ferocious Spew	FerociousSpew	FerociousSpewDamage	Correct	1	50	4	Air	6	1.43	-	-	-
+Abathur	Devourer	Corrosive Acid	DevourerStarlight	DevourerStarlightDamage	Keep	1	20	2	Air	6	1.43	Armored	30	3
+Abathur	Guardian	Acid Spores	GuardianStarlight	GuardianStarlightDamage	Keep	1	30	3	Ground	9	1.43	-	-	-
+Abathur	Leviathan	Tentacles	LeviathanStarlight	LeviathanStarlightDamage	Keep	1	20	2	Ground	5	0.43	-	-	-
+Abathur	Leviathan	Bile Swarm	LeviathanStarlightAir	LeviathanStarlightAirDamage	Correct	4	9	1	Air	9	1.07	Massive	18	1
+Abathur	Locust	Acid Spit (Locust)	LocustMP	LocustMPDamage	Keep	1	10	1	Ground	3	0.43	-	-	-
+Abathur	Mutalisk	Glave Wurm	AbathurMutalisk	BroodMutaliskDamage1	Keep	1	9	1	Both	3	1.09	-	-	-
+Abathur	Ravager	Plasma Discharge	RavagerWeapon	RavagerWeaponDamage	Keep	1	16	2	Ground	6	1.14	-	-	-
+Abathur	Spine Crawler	Impaler Tentacles	ImpalerTentacle	ImpalerTentacleU	Keep	1	25	0	Ground	7	1.32	Armored	30	0
+Abathur	Spore Crawler	Seeker Spores	AcidSpew	SporeCrawlerU	Correct	1	20	0	Air	7	0.61	Biological	30	0
+Abathur	Swarm Queen	Acid Spines	AcidSpines	AcidSpines	Correct	1	9	1	Air	8	0.71	-	-	-
+Abathur	Swarm Queen	Talons	TalonsMissile	TalonsMissileDamage	Keep	2	4	1	Ground	5	0.71	Armored	6	1
+Abathur	Toxic Nest	Toxic Nest	Effect/AbathurToxicNestDamage	AbathurToxicNestDamage	Correct	1	125	0	Ground	0	0	-	-	-
+Abathur	Vile Roach	Acid Saliva	VileRoach	VileRoachDamage	Correct	1	16	2	Ground	4	1.43	-	-	-
+Abathur	Viper	Acid Spit	ViperAbathur	ViperAbathurDamage	Keep	1	10	1	Air	6	1.07	Armored	15	2
+Alarak	Alarak	Bane Blades	AlarakWeapon	AlarakWeaponDamage	Keep	1	30	0	Ground	2	1.07	-	-	-
+Alarak	Alarak	Psionic Lightning	AlarakAir	AlarakAirDamage	Keep	1	30	0	Air	2	1.07	-	-	-
+Alarak	Ascendant	Agonizing Blast	AscendantStarlight	AscendantStarlightDamage	Keep	1	9	1	Ground	7	1.25	-	-	-
+Alarak	Destroyer	Destruction Beam	Destroyer	DestroyerDamage	Correct	1	6	1	Both	6	0.36	Armored	10	2
+Alarak	Photon Cannon	Phase Disruptor	PhotonCannon	PhotonCannonU	Correct	1	20	0	Both	7	0.89	-	-	-
+Alarak	Slayer	Particle Disruptor	Slayer	SlayerDamage	Correct	1	13	1	Both	6	1.03	Armored	18	2
+Alarak	Supplicant	Blood Orb	SupplicantStarlight	SupplicantStarlightDamage	Keep	1	5	1	Ground	3	1.18	-	-	-
+Alarak	Tal'darim Mothership	Terminator Beam	MothershipTaldarim	MothershipTaldarimDamage	Keep	6	38	4	Both	7	1.58	-	-	-
+Alarak	Vanguard	Scatter Cannons	Vanguard	VanguardDamageDummy	Correct	8	8	1	Ground	6	2.68	-	-	-
+Alarak	War Prism	Phase Blaster	WarPrismAttack	WarPrismDamage	Keep	1	10	1	Both	7	1.43	-	-	-
+Alarak	Wrathwalker	Charged Blast	Wrathwalker	WrathwalkerDamage	Keep	1	100	10	Ground	11	2.14	Structure	120	10
+Artanis	Dragoon	Phase Disruptor	DragoonStarlight	DragoonStarlightDamage	Keep	1	15	2	Both	6	1.26	Armored	30	3
+Artanis	High Archon	Psionic Shockwave	PsionicShockwave	PsionicShockwaveDamage	Keep	1	25	3	Both	3	1.25	Biological	35	4
+Artanis	High Templar	Psi Blast	HighTemplarWeapon	HighTemplarWeaponDamage	Correct	1	4	1	Ground	6	1.25	-	-	-
+Artanis	Honor Guard	Solarite Reaper	HonorGuard	HonorGuardDamage	Keep	1	16	2	Ground	0	0.86	-	-	-
+Artanis	Immortal	Phase Disruptors	PhaseDisruptors	PhaseDisruptors	Correct	1	20	2	Ground	6	1.14	Armored	50	5
+Artanis	Phoenix	Ion Cannons	PhoenixArtanis	PhoenixArtanisDamage	Keep	2	7	1	Air	5	0.79	Light	12	1
+Artanis	Photon Cannon	Phase Disruptor	PhotonCannon	PhotonCannonU	Correct	1	20	0	Both	7	0.89	-	-	-
+Artanis	Purifier Tempest	Resonance Coil	PurifierTempest	PurifierTempestDamage	Correct	1	60	5	Ground	10	2	-	-	-
+Artanis	Purifier Tempest	Kinetic Overload	PurifierTempestAir	PurifierTempestAirDamage	Correct	1	60	5	Air	10	2	-	-	-
+Artanis	Reaver	Scarabs	ReaverStarlight	ReaverStarlightDamage	Correct	1	100	5	Ground	9	1.43	Structure	110	6
+Dehaka	Dehaka	Claws	DehakaHero	DehakaHeroDamage	Keep	1	20	0	Ground	1	1.43	-	-	-
+Dehaka	Explosive Creeper	Swooping Burst	DehakaCreeperHostExplosiveCreeperSwoop	DehakaCreeperHostExplosiveCreeperDamageSplash	Correct	1	40	4	Ground	4	0.57	Structure	50	5
+Dehaka	Explosive Creeper	Aerial Burst Sacs	DehakaCreeperHostExplosiveCreeperSuicide	DehakaCreeperHostExplosiveCreeperDamageSuicide	Correct	1	110	5	Air	4	0.59	-	-	-
+Dehaka	Greater Primal Wurm	Viscous Bile	DehakaGreaterPrimalWurm	DehakaGreaterPrimalWurmDamage	Keep	1	70	0	Both	7	1.57	-	-	-
+Dehaka	Impaler	Piercing Tentacle	DehakaImpaler	DehakaImpalerDamage	Keep	1	40	4	Ground	11	1.04	Armored	60	6
+Dehaka	Primal Guardian	Acid Spores	DehakaPrimalGuardian	DehakaPrimalGuardianDamage	Keep	1	35	4	Ground	9	1.43	-	-	-
+Dehaka	Primal Hydralisk	Needle Spines	DehakaPrimalHydralisk	DehakaPrimalHydraliskDamage	Keep	1	12	1	Both	5	0.59	-	-	-
+Dehaka	Primal Igniter	Fire Breath	DehakaPrimalIgniter	DehakaPrimalIgniterDamage	Keep	1	25	3	Ground	2	1.43	-	-	-
+Dehaka	Primal Locusts	Spines	DehakaPrimalHostLocust	DehakaPrimalHostLocustDamage	Keep	1	10	1	Ground	3	0.43	-	-	-
+Dehaka	Primal Mutalisk	Glave Wurm	DehakaPrimalMutalisk	DehakaPrimalMutaliskDamage	Keep	1	14	1	Both	3	1.09	-	-	-
+Dehaka	Primal Mutalisk	Slicing Glave	DehakaPrimalMutaliskAir	DehakaPrimalMutaliskAirDamage	Correct	1	28	2	Air	3	1.09	-	-	-
+Dehaka	Primal Roach	Acid Saliva	DehakaPrimalRoach	DehakaPrimalRoachDamage	Keep	1	16	2	Ground	4	1.43	-	-	-
+Dehaka	Primal Ultralisk	Kaiser Blades	DehakaPrimalUltralisk	DehakaPrimalUltraliskDamage	Keep	1	35	4	Ground	1	0.61	-	-	-
+Dehaka	Primal Wurm	Viscous Bile	DehakaPrimalWurm	DehakaPrimalWurmDamage	Keep	1	50	0	Both	7	1.57	-	-	-
+Dehaka	Primal Zergling	Claws	DehakaPrimalZergling	DehakaPrimalZerglingDamage	Keep	1	10	1	Ground	0	0.5	-	-	-
+Dehaka	Ravasaur	Volatile Projection	DehakaPrimalRavasaur	DehakaPrimalRavasaurDamage	Keep	1	15	2	Ground	7	1.07	-	-	-
+Dehaka	Tyrannozor	Kaiser Blades	DehakaTyrannozor	DehakaTyrannozorDamage	Keep	1	35	4	Ground	1	0.61	-	-	-
+Dehaka	Tyrannozor	Spike Burst	DehakaTyrannozorAir	DehakaTyrannozorAirDamage	Keep	5	15	2	Air	5	1.43	-	-	-
+Fenix	Adept	Glaive Cannon	PurifierAdept	PurifierAdeptDamage	Keep	1	16	2	Both	5	1.61	Light	22	2
+Fenix	Carrier	Interceptors	InterceptorBeam	InterceptorBeamDamage	Keep	2	5	1	Both	8	2.14	-	-	-
+Fenix	Clolarion	Interceptors	InterceptorBeam	InterceptorBeamDamage	Correct	2	5	1	Both	8	2.14	-	-	-
+Fenix	Clolarion	Interdictors 	ClolarionBomberDummy	ClolarionBomberDamage	Keep	4	12	1	Ground	8	2.14	-	-	-
+Fenix	Clolarion	Solar Beam	ClolarionDummy	ClolarionDamagePhase1	Correct	1	10	1	Air	8	0.36	Armored	16	2
+Fenix	Colossus	Incendiary Lance	PurifierColossus	PurifierColossusDamage	Keep	2	15	2	Ground	6	1.18	-	-	-
+Fenix	Conservator	Sanitization Beam	Conservator	ConservatorDamage	Keep	1	6	1	Both	6	0.71	-	-	-
+Fenix	Disruptor	Phase Disruptor	PurifierDisruptor	PurifierDisruptorDamage	Keep	1	9	1	Ground	7	1.25	-	-	-
+Fenix	Fenix - Arbiter	Warspace Cannon	FenixFlyer	FenixFlyerDamage	Keep	1	35	0	Both	6	1.07	-	-	-
+Fenix	Fenix - Dragoon	Phase Disruptor	FenixWalker	FenixWalkerDamage	Keep	1	55	0	Both	9	1.07	-	-	-
+Fenix	Fenix - Praetor	Purifier Blades	FenixPraetor	FenixPraetorDamage	Keep	1	35	0	Ground	0	1.07	-	-	-
+Fenix	Immortal	Phase Disruptors	PhaseDisruptors	PhaseDisruptors	Correct	1	20	2	Ground	6	1.14	Armored	50	5
+Fenix	Kaldalis	Psi Blades	Kaldalis	KaldalisDamage	Correct	2	18	2	Ground	0	0.57	-	-	-
+Fenix	Legionnaire	Psi Blades	Legionnaire	LegionnaireDamage	Keep	2	16	2	Ground	0	0.86	-	-	-
+Fenix	Mojo	Photon Blaster	MojoGround	MojoGroundDamage	Correct	1	24	2	Ground	4	1.21	Light	48	5
+Fenix	Mojo	Anti-Matter Missiles	MojoAir	MojoAirDamage	Keep	2	11	1	Air	4	0.89	Armored	22	2
+Fenix	Photon Cannon	Phase Disruptor	PhotonCannon	PhotonCannonU	Correct	1	20	0	Both	7	0.89	-	-	-
+Fenix	Probius	Particle Beam	ParticleBeam	ParticleBeam	Keep	1	5	1	Ground	0	1.07	-	-	-
+Fenix	Scout	Photon Blaster	PurifierScoutGround	PurifierScoutGroundDamage	Keep	1	16	2	Ground	4	1.21	Light	32	3
+Fenix	Scout	Anti-Matter Missiles	PurifierScoutAir	PurifierScoutAirDamage	Keep	2	7	1	Air	4	0.89	Armored	14	1
+Fenix	Taldarin	Phase Disruptors	Taldarin	TaldarinDamage	Correct	1	30	3	Ground	6	1.04	Armored	75	5
+Fenix	Talis	Glaive Cannon	PurifierTalis	PurifierTalisDamage	Correct	1	25	3	Both	5	1.61	Light	35	4
+Fenix	Warbringer	Chrono Lance	Warbringer	WarbringerDamage	Correct	2	25	3	Ground	9	1.18	-	-	-
+Horner	Assault Galleon	Polariton Torpedos	HornerAssaultGalleon	HornerAssaultGalleonDamage	Keep	1	20	2	Both	10	0.86	-	-	-
+Horner	Asteria Wraith	Burst Lasers	HornerAsteriaWraith	HornerAsteriaWraithDamage	Keep	1	16	2	Both	5	0.61	-	-	-
+Horner	Deimos Viking	Lanzer Torpedos	HornerDeimosVikingFighter	HornerDeimosVikingFighterDamage	Keep	2	20	2	Air	9	1.43	Armored	35	4
+Horner	Deimos Viking	Gatling Cannon	HornerDeimosVikingAssault	HornerDeimosVikingAssaultDamage	Correct	1	18	2	Ground	6	0.71	-	-	-
+Horner	Hellbat	Napalm Spray	HornerHellbat	HornerHellbatDamage	Keep	1	18	2	Ground	2	1.43	Light	30	3
+Horner	Hellion	Infernal Grenades	HornerHellion	HornerHellionDamage	Keep	1	15	2	Ground	6	1.07	Armored	40	4
+Horner	Mag Mine	Mag Mine	HornerDeployMagMinesDummy	HornerDeployMagMinesWeaponSearchDamage	Correct	1	50	0	Both	7	0.59	-	-	-
+Horner	Missile Turret	Longbolt Missiles	LongboltMissile	LongboltMissileU	Correct	2	12	0	Air	7	0.61	-	-	-
+Horner	Reaper	P-55 Scythe Gauss Pistol	HornerReaper	HornerReaperDamage	Correct	2	4	1	Ground	5	0.86	-	-	-
+Horner	Reaper	D9 Charge	HornerReaperStructure	HornerReaperStructureDamage	Correct	1	20	2	Ground	5	1.29	-	-	-
+Horner	Sovereign Battlecruiser	ATX Laser Battery	HornerSovereignBattlecruiser	HornerSovereignBattlecruiserDamage	Keep	1	18	2	Both	6	0.16	-	-	-
+Horner	Sovereign Battlecruiser	Mini Yamato Gun	HornerSovereignBattlecruiserOverchargedReactor	HornerSovereignBattlecruiserOverchargedReactorDamage	Keep	1	200	20	Both	6	1.43	-	-	-
+Horner	Strike Fighter	Precision Strike	Abil/HornerStrikeFighterPrecisionStrike	HornerStrikeFighterPrecisionStrikeDamage	Correct	1	175	0	Ground	7	0.71	-	-	-
+Horner	Widow Mine	Sentinel Missiles (+35 vs shields)	Abil/HornerWidowMineAttack	HornerWidowMineAttackDamage	Add	1	125	0	Both	5	28.57	-	-	-
+Karax	Annihilator	Phase Disruptors	Annihilator	AnnihilatorDamage	Keep	1	20	2	Ground	6	1.04	Armored	50	5
+Karax	Energizer	Sanitization Beam	Energizer	EnergizerDamage	Keep	1	6	1	Both	6	0.71	-	-	-
+Karax	Khaydarin Monolith	Khaydarin Beam	KhaydarinMonolithKaraxLow	KhaydarinMonolithKaraxDamage	Correct	1	100	0	Both	13	2.14	-	-	-
+Karax	Mirage	Ion Cannons	PhoenixArtanis	PhoenixArtanisDamage	Keep	2	7	1	Air	5	0.79	Light	12	1
+Karax	Photon Cannon	Phase Disruptor	PhotonCannon	PhotonCannonU	Correct	1	20	0	Both	7	0.89	-	-	-
+Karax	Purifier Colossus	Incendiary Lance	PurifierColossus	PurifierColossusDamage	Keep	2	15	2	Ground	6	1.18	-	-	-
+Karax	Sentinel	Psi Blades	PsiBlades	PsiBlades	Keep	2	8	1	Ground	0	0.86	-	-	-
+Karax	Support Carrier	Interceptors	InterceptorBeam	InterceptorBeamDamage	Keep	2	5	1	Both	8	2.14	-	-	-
+Kerrigan	Brood Lord	Broodling Strike	BroodlingStrike	BroodlingEscortDamage	Correct	1	20	2	Ground	9.5	1.79	-	-	-
+Kerrigan	Brood Mutalisk	Glave Wurm	BroodMutalisk	BroodMutaliskDamage1	Keep	1	9	1	Both	5	1.09	-	-	-
+Kerrigan	Broodling	Claws	NeedleClaws	NeedleClaws	Keep	1	4	1	Ground	0	0.57	-	-	-
+Kerrigan	Hydralisk	Needle Spines	NeedleSpines	NeedleSpinesDamage	Keep	1	12	1	Both	5	0.59	-	-	-
+Kerrigan	Kerrigan	Energy Blast	KerriganWeapon	KerriganWeaponDamage	Keep	1	40	0	Both	3	1.07	-	-	-
+Kerrigan	Lurker	Spines	LurkerMP	LurkerMPDamage	Correct	1	20	2	Ground	9	1.43	Armored	30	3
+Kerrigan	Queen	Acid Spines	AcidSpines	AcidSpines	Correct	1	9	1	Air	8	0.71	-	-	-
+Kerrigan	Queen	Talons	TalonsMissile	TalonsMissileDamage	Keep	2	4	1	Ground	5	0.71	Armored	6	1
+Kerrigan	Raptorling	Claws	Raptorling	RaptorlingDamage	Keep	1	7	1	Ground	0	0.5	-	-	-
+Kerrigan	Spine Crawler	Impaler Tentacles	ImpalerTentacle	ImpalerTentacleU	Keep	1	25	0	Ground	7	1.32	Armored	30	0
+Kerrigan	Spore Crawler	Seeker Spores	AcidSpew	SporeCrawlerU	Correct	1	20	0	Air	7	0.61	Biological	30	0
+Kerrigan	Torrasque	Kaiser Blades	KaiserBlades	KaiserBladesDamage	Correct	1	35	2	Ground	1	0.61	-	-	-
+Mengsk	Aegis Guard	Punisher Grenades	PunisherGrenadesMengsk	PunisherGrenadesMengskU	Correct	1	20	0	Ground	6	1.07	Armored	40	0
+Mengsk	Blackhammer	Thor's Hammer	ThorsHammerMengsk	ThorsHammerMengskDamage	Keep	2	45	0	Ground	7	0.91	-	-	-
+Mengsk	Blackhammer	Javelin Missile Launchers	JavelinMissileLaunchersMengsk	JavelinMissileLaunchersMengskDamage	Keep	4	9	0	Air	10	2.14	Light	18	0
+Mengsk	Blackhammer	Inferno Volley	ThorMengskSieged	ThorMengskSiegedDamage	Add	1	8	0	Air	18	0.24	-	-	-
+Mengsk	Dominion Trooper	Ferromag SMG	TrooperMengsk	TrooperMengskDamage	Keep	1	6	1	Both	5	0.61	-	-	-
+Mengsk	Earthsplitter Ordnance	Bombardment	ArtilleryMengskBombardment	ArtilleryMengskBombardmentDamage	Keep	1	100	0	Ground	50	25	-	-	-
+Mengsk	Emperor's Shadow	C-10 Canister Rifle	C10CanisterRifleMengsk	C10CanisterRifleMengsk	Keep	1	15	0	Both	6	1.07	Light	30	0
+Mengsk	Flamethrower Dominion Trooper	CPO-7 Salamander Flamethrower	TrooperMengskFlamethrower	TrooperMengskFlamethrowerDamage	Keep	1	16	2	Ground	2	1	Light	24	2
+Mengsk	Hailstorm Dominion Trooper	Ferromag SMG	TrooperMengskRocketGun	TrooperMengskDamage	Correct	1	6	1	Ground	5	0.61	-	-	-
+Mengsk	Hailstorm Dominion Trooper	Hailstorm Launcher	TrooperMengskRocket	TrooperMengskRocketDamage	Add	2	8	1	Air	10	1.07	Armored	16	2
+Mengsk	LMG Dominion Trooper	B-2 High-Cal LMG	TrooperMengskImproved	TrooperMengskImprovedDamage	Keep	1	12	1	Both	5	0.61	-	-	-
+Mengsk	Missile Turret	Longbolt Missiles	LongboltMissile	LongboltMissileU	Correct	2	12	0	Air	7	0.61	-	-	-
+Mengsk	Mutalisk	Glave Wurm	MutaliskMengskGlaiveWurm	MutaliskMengskGlaiveWurmDamage	Keep	1	9	1	Both	3	1.09	-	-	-
+Mengsk	Pride of Augustgrad	Laser Battery	SwitchLaserBatteryMengsk	ATALaserBatteryMengskU	Keep	1	9	0	Both	6	0.16	-	-	-
+Mengsk	Shock Division	90mm Cannons	SiegeTankMengsk	SiegeTankMengskDamage	Correct	1	25	0	Ground	7	0.74	Armored	40	0
+Mengsk	Shock Division	Crucio Shock Cannons	SiegeTankMengskSieged	SiegeTankMengskSiegedDummy	Correct	1	40	0	Ground	13	2.14	Armored	70	0
+Mengsk	Sky Fury	Lanzer Torpedos	VikingMengskAir	LanzerTorpedoesMengskDamage	Keep	2	15	0	Air	9	1.43	Armored	21	0
+Mengsk	Sky Fury	Gatling Cannon	VikingMengskGround	TwinGatlingCannonsMengsk	Keep	1	18	0	Ground	6	0.71	-	-	-
+Mengsk	Supply Bunker	Ferromag SMG	BunkerDepotMengskTrooper6	BunkerDepotMengskTrooperDamage	Add	1	6	1	Both	6	0.1	-	-	-
+Mengsk	Ultralisk	Kaiser Blades	UltraliskMengskKaiserBlades	UltraliskMengskKaiserBladesDamage	Correct	1	35	2	Ground	1	0.61	-	-	-
+Mengsk	Warhound	Railgun	WarHound	WarHound	Keep	1	23	2	Ground	7	0.93	-	-	-
+Mengsk	Zergling	Claws	ZerglingMengskClaws	ZerglingMengskAttackDamage	Keep	1	5	1	Ground	0	0.36	-	-	-
+Nova	Covert Banshee	Backlash Rockets	CovertBanshee	CovertBansheeDamage	Keep	2	18	2	Ground	6	0.89	-	-	-
+Nova	Elite Marine	C-14 Gauss Rifle	EliteMarine	EliteMarineDamage	Keep	1	9	1	Both	5	0.61	-	-	-
+Nova	Heavy Siege Tank	90mm Cannon	HeavySiegeTank	HeavySiegeTankDamage	Correct	1	25	3	Ground	7	0.74	Armored	40	5
+Nova	Heavy Siege Tank	Arclite Shock Cannon	HeavySiegeTankSieged	HeavySiegeTankSiegedDamageLarge	Keep	1	55	5	Ground	13	2.14	Armored	80	7
+Nova	Hellbat Ranger	Napalm Spray	HellbatRanger	HellbatRangerDamage	Correct	1	27	3	Ground	2	1.43	Light	45	3
+Nova	Holo Decoy	Monomolecular Blade	HoloDecoy	HoloDecoyDamage	Correct	1	100	10	Ground	0.5	1.07	-	-	-
+Nova	Marauder Commando	Punisher Grenades	MarauderCommando	MarauderCommandoDamage	Correct	1	15	2	Ground	6	1.07	Armored	30	4
+Nova	Missile Turret	Longbolt Missiles	LongboltMissile	LongboltMissileU	Correct	2	12	0	Air	7	0.61	-	-	-
+Nova	Nova	C-20A Canister Rifle	NovaWeaponRifle	NovaWeaponRifleDamageCloaked	Keep	1	30	0	Both	7	1.07	-	-	-
+Nova	Nova	Hellfire Shotgun	NovaWeaponShotgun	NovaWeaponShotgunDamage	Keep	1	20	0	Ground	4	1.43	Light	40	0
+Nova	Raid Liberator	Lexington Rockets	RaidLiberator	RaidLiberatorDamage	Keep	2	13	1	Air	9	1.29	-	-	-
+Nova	Raid Liberator	Concord Cannon	RaidLiberatorSieged	RaidLiberatorSiegedDamage	Keep	1	125	13	Ground	13	1.14	-	-	-
+Nova	Railgun Turret	RGX Perferator	RailgunTurret	RailgunTurretDamage	Keep	1	30	0	Ground	6	1.43	-	-	-
+Nova	Railgun Turret	RGX Perferator	RailgunTurret	RailgunTurretDamage	Keep	1	30	0	Ground	6	1.43	-	-	-
+Nova	Spec Ops Ghost	C-10 Canister Rifle	SpecOpsGhost	SpecOpsGhostDamage	Correct	1	15	2	Both	6	1.07	Light	30	4
+Nova	Strike Goliath	Autocannon	StrikeGoliath	StrikeGoliathDamage	Keep	1	27	3	Ground	6	1.07	-	-	-
+Nova	Strike Goliath	Hellfire Missiles	StrikeGoliathAir	StrikeGoliathAirDamage	Keep	2	12	1	Air	6	1.07	Armored	24	2
+Raynor	Banshee	Backlash Rockets	BacklashRockets	BacklashRocketsU	Keep	2	12	1	Ground	6	0.89	-	-	-
+Raynor	Battlecruiser	ATS Laser Battery	ATSLaserBattery	ATSLaserBatteryU	Keep	1	8	1	Ground	6	0.16	-	-	-
+Raynor	Battlecruiser	ATA Laser Battery	ATALaserBattery	ATALaserBatteryU	Keep	1	5	1	Air	6	0.16	-	-	-
+Raynor	Bunker	Shrike Turret	ShrikeTurret	ShrikeTurretDamage	Keep	1	6	0	Both	5	0.61	-	-	-
+Raynor	Dusk Wings	Screecher Missiles	DuskWingBanshee	DuskWingBansheeDamage	Keep	2	18	2	Ground	6	0.89	-	-	-
+Raynor	Firebat	Perdition Flamethrower	Firebat	FirebatUFull	Keep	1	8	1	Ground	4	1	Light	12	1
+Raynor	Hyperion	ATS Laser Battery	RaynorHyperionGround	RaynorHyperionGroundDamage	Correct	1	20	2	Ground	6	0.21	-	-	-
+Raynor	Hyperion	ATA Laser Battery	RaynorHyperionAir	RaynorHyperionAirDamage	Keep	1	20	2	Air	6	0.21	-	-	-
+Raynor	Marauder	Punisher Grenades	MarauderRaynor	MarauderRaynorDamage	Keep	1	10	1	Ground	6	1.07	Armored	20	2
+Raynor	Marine	C-14 Gauss Rifle	GuassRifle	GuassRifle	Keep	1	6	1	Both	5	0.61	-	-	-
+Raynor	Missile Turret	Longbolt Missiles	LongboltMissile	LongboltMissileU	Correct	2	12	0	Air	7	0.61	-	-	-
+Raynor	Siege Tank	90mm Cannons	90mmCannons	90mmCannons	Keep	1	15	2	Ground	7	0.74	Armored	25	3
+Raynor	Siege Tank	Crucio Shock Cannons	CrucioShockCannon	CrucioShockCannonDirectedRaynor	Keep	1	35	4	Ground	13	2.14	Armored	50	5
+Raynor	Spectre	AGR-14 Gauss Rifle	Specter	SpecterU	Correct	1	15	1	Both	6	1.43	Armored	20	2
+Raynor	Spider Mine	Spider Mines	VultureSpiderMines	VultureSpiderMinesDamage	Correct	1	70	0	Ground	0	0.59	-	-	-
+Raynor	Viking	Lanzer Torpedos	LanzerTorpedoes	LanzerTorpedoesDamage	Keep	2	10	1	Air	9	1.43	Armored	14	1
+Raynor	Viking	Gatling Cannon	VikingGatlingCannonRaynor	VikingGatlingCannonRaynorDamage	Keep	1	12	1	Ground	6	0.71	-	-	-
+Raynor	Vulture	Fragmentation Grenade	Vulture	VultureU	Keep	1	10	1	Ground	6	1.21	Light	25	3
+Stetmann	Gary	Gary’s Little Helper	GaryStetmannGun	GaryStetmannDamage	Keep	1	30	0	Both	7	0.71	-	-	-
+Stetmann	Mecha Baneling	Volatile Burst	BanelingExplodeStetmann	BanelingExplodeLargeDirectStetmann	Correct	1	40	4	Ground	0	0.14	Structure	50	5
+Stetmann	Mecha Battlecarrier Lord	Mecha Broodling Strike	BroodlingStrikeStetmann	BroodlingEscortDamageStetmann	Correct	1	30	3	Ground	9.5	1.79	-	-	-
+Stetmann	Mecha Battlecarrier Lord	Mecha Locusceptors	InterceptorStetmannBeam	InterceptorStetmannBeamDamage	Keep	2	8	1	Ground	2	2.14	-	-	-
+Stetmann	Mecha Broodling	Mecha Needle Claws	BroodlingNeedleClawsStetmann	BroodlingNeedleClawsStetmann	Correct	1	4	1	Ground	0	0.46	-	-	-
+Stetmann	Mecha Corruptor	Mecha Parasite Spore	CorruptorParasiteSporeStetmann	CorruptorParasiteSporeDamageStetmann	Keep	1	28	3	Air	6	1.36	-	-	-
+Stetmann	Mecha Hydralisk	Mecha Spine Needle	HydraliskNeedleSpinesStetmann	HydraliskNeedleSpinesStetmannDamage	Keep	1	12	1	Both	6	0.59	-	-	-
+Stetmann	Mecha Hydralisk	Erudition Missiles	HydraliskHellfireMissilesStetmann	HellfireMissilePackStetmannDamage	Keep	2	6	1	Air	6	0.59	Armored	10	1
+Stetmann	Mecha Lurker	Mecha Spine	LurkerStetmann	LurkerStetmannU	Keep	1	20	2	Ground	9	1.43	Armored	30	3
+Stetmann	Mecha Ravager	Mecha Plasma Discharge	RavagerStetmannPlasmaDischarge	RavagerStetmannDamage	Correct	1	16	2	Ground	6	1.14	-	-	-
+Stetmann	Mecha Roach	Mecha Acid Saliva	RoachStetmannAcidSaliva	RoachStetmannDamageRanged	Correct	1	12	1	Ground	4	1.43	Light	24	2
+Stetmann	Mecha Spine Crawler	Mecha Impaler Tentacles	SpineCrawlerStetmannImpalerTentacle	SpineCrawlerStetmannImpalerTentacleU	Keep	1	25	0	Ground	7	1.32	Armored	30	0
+Stetmann	Mecha Spore Crawler	Mecha Acid Spew	SporeCrawlerStetmannAcidSpew	SporeCrawlerStetmannU	Correct	1	20	0	Air	7	0.61	Biological	30	0
+Stetmann	Mecha Ultralisk	Mecha Kaiser Blades	UltraliskKaiserBladesStetmann	UltraliskKaiserBladesDamageStetmann	Keep	1	35	4	Ground	1	0.61	-	-	-
+Stetmann	Mecha Zergling	Claws	ZerglingClawsStetmann	ZerglingClawsDamageStetmann	Keep	1	5	1	Ground	0	0.5	-	-	-
+Stetmann	Super Gary	Gary’s Bigger Helper	SuperGaryStetmannGun	SuperGaryStetmannDamage	Keep	1	45	0	Both	7	0.71	-	-	-
+Stukov	Aleksander	Infested Cannon	StukovAleksanderInfestedCannon	StukovAleksanderInfestedDropPodLaunchMissileDamage	Correct	1	10	1	Ground	8	1.07	-	-	-
+Stukov	Aleksander	Tentacles	StukovAleksanderTentacleDisplayWeapon	StukovAleksanderAirStunDamageVisual	Correct	4	10	1	Air	8	0.71	-	-	-
+Stukov	Apocalisk	Apocalisk Blades	ApocaliskStarlight	ApocaliskStarlightDamage	Correct	1	80	8	Ground	1	0.64	-	-	-
+Stukov	Brood Queen	Acid Spores	BroodQueenStarlight	BroodQueenStarlightDamage	Keep	1	10	1	Air	7	1.07	Armored	15	2
+Stukov	Infested Banshee	Backlash Rockets	InfestedBansheeStarlight	InfestedBansheeStarlightDamage	Keep	2	12	1	Ground	6	0.89	-	-	-
+Stukov	Infested Bunker	Neosteel Claws	StukovInfestedBunkerDummy	StukovInfestedBunkerDamage	Keep	1	20	2	Ground	0	1.23	-	-	-
+Stukov	Infested Bunker	Infested Marines	StukovInfestedBunkerMarines	InfestedMarineStarlightDamage	Keep	6	6	1	Both	5	0.61	-	-	-
+Stukov	Infested Civilian	Infested Claws	InfestedCivilianStarlight	InfestedCivilianStarlightDamage	Keep	1	8	1	Ground	0	0.86	-	-	-
+Stukov	Infested Diamondback	Bile Cannons	InfestedDiamondbackStarlight	InfestedDiamondbackStarlightDamage	Keep	1	20	2	Ground	8	0.71	Armored	30	3
+Stukov	Infested Liberator	H.A.L.O. Pathogens	InfestedLiberatorStarlight	InfestedLiberatorStarlightDamageDummy	Keep	6	7	1	Air	6	2.86	-	-	-
+Stukov	Infested Marine	Infested Rifle	InfestedMarineStarlight	InfestedMarineStarlightDamage	Keep	1	6	1	Both	5	0.61	-	-	-
+Stukov	Infested Missile Turret	Longbolt Missiles	LongboltMissile	LongboltMissileU	Correct	2	12	0	Air	7	0.61	-	-	-
+Stukov	Infested Siege Tank	Tentacle	InfestedSiegeTankStarlight	InfestedSiegeTankStarlightDamage	Keep	1	25	3	Ground	7	1.32	Armored	30	3
+Stukov	Infested Siege Tank	Volatile Infested	InfestedSiegeTankStarlightSieged	VolatileInfestedStarlightDamage + VolatileInfestedStarlightDamageStructure	Correct	1	40	4	Ground	13	2.14	Structure	80	8
+Stukov	Volatile Infested	Volatile Burst	VolatileInfestedStarlight	VolatileInfestedStarlightDamage + VolatileInfestedStarlightDamageStructure	Correct	1	40	4	Ground	0	0.71	Structure	80	8
+Swann	A.R.E.S.	120mm Cannon	ARES	ARESDamage1	Keep	2	15	2	Both	6	1.07	-	-	-
+Swann	Cyclone	Typhoon Missile Pod	CycloneSwann	CycloneSwannDamage	Keep	1	18	2	Both	5	0.71	-	-	-
+Swann	Devastation Turret	Concussive Grenades	DevastationTurret	DevastationTurretDamage	Correct	1	25	0	Ground	6	1.07	Armored	50	0
+Swann	Drakken Laser Drill	Ventorini Beam	SwannDrakkenLaserDrill	SwannDrakkenLaserDrillDamageDummy	Keep	1	20	0	Both	500	1	-	-	-
+Swann	Goliath	Hellfire Missiles	GoliathA	GoliathAU	Keep	2	8	1	Air	6	1.07	Armored	16	2
+Swann	Goliath	Autocannon	GoliathG	GoliathG	Keep	1	18	2	Ground	6	1.07	-	-	-
+Swann	Hellbat	Napalm Spray	HellbatSwann	HellbatSwannDamage	Keep	1	18	2	Ground	2	1.43	Light	30	3
+Swann	Missile Turret	Longbolt Missiles	LongboltMissile	LongboltMissileU	Correct	2	12	0	Air	7	0.61	-	-	-
+Swann	Siege Tank	90mm Cannons	90mmCannons	90mmCannons	Keep	1	15	2	Ground	7	0.74	Armored	25	3
+Swann	Siege Tank	Crucio Shock Cannons	CrucioShockCannon	CrucioShockCannonDirectedRaynor	Keep	1	35	4	Ground	13	2.14	Armored	50	5
+Swann	Thor	Thors Hammer	ThorsHammer	ThorsHammerDamage	Correct	2	30	3	Ground	7	0.91	-	-	-
+Swann	Thor	Javelin Missile Launchers	JavelinMissileLaunchers	JavelinMissileLaunchersDamage	Keep	4	6	1	Air	10	2.14	Light	12	2
+Swann	Wraith	Gemini Missiles	WraithA	WraithAU	Correct	2	5	1	Air	5	0.89	Armored	10	2
+Swann	Wraith	Burst Lasers	WraithG	WraithGU	Keep	1	8	1	Ground	5	0.89	-	-	-
+Tychus	Auto-Turret	20mm Gauss Cannon	TychusAutoTurret	TychusAutoTurretDamage	Correct	1	18	0	Both	7	0.41	-	-	-
+Tychus	Crooked Sam	The Negotiators	TychusSam	TychusSamDamage	Keep	2	30	3	Both	6	0.79	-	-	-
+Tychus	James "Sirius" Sykes	Big Tom	TychusSirius	TychusSiriusDamage	Keep	1	23	2	Both	7	1.21	-	-	-
+Tychus	Kev "Rattlesnake" West	K13 "Rattler" Grenade Launcher	TychusRattlesnake	TychusRattlesnakeDamage	Keep	1	40	4	Ground	6	1.07	Armored	80	8
+Tychus	Miles "Blaze" Lewis	Brimstone Mk. 1 Flamethrower	TychusBlaze	TychusBlazeDamage	Correct	1	36	4	Ground	2.5	1	Light	53	5
+Tychus	Nux	AGR-17 Gauss Rifle	TychusNux	TychusNuxDamage	Keep	1	30	3	Both	7	1.07	-	-	-
+Tychus	Rob "Cannonball" Boswell	Meteor Smasher	TychusCannonball	TychusCannonballDamage	Keep	1	50	5	Ground	1	1.29	-	-	-
+Tychus	Tychus	Sweet Talker	TychusTychus	TychusTychusDamage	Keep	1	18	2	Both	5	0.21	-	-	-
+Tychus	Vega	C-10b Canister Rifle	TychusVega	TychusVegaDamage	Keep	1	20	2	Both	7	1.07	Light	40	4
+Tychus	Warhound Turret	Lil' Tom	TychusSiriusWarhoundTurret	TychusSiriusWarhoundTurretDamage	Keep	1	18	2	Both	7	0.55	-	-	-
+Vorazun	Centurion	Psi Blades	PsiBlades	PsiBlades	Keep	2	8	1	Ground	0	0.86	-	-	-
+Vorazun	Corsair	Neutron Flare	Corsair	CorsairDamage	Keep	1	5	1	Air	5	0.39	Light	10	1
+Vorazun	Dark Archon	Chaotic Torrent	DarkArchonStarlight	DarkArchonStarlightDamage	Keep	1	18	2	Both	3	1.25	-	-	-
+Vorazun	Dark Templar	Warp Blades	WarpBlades	WarpBlades	Keep	1	45	5	Ground	0	1.21	-	-	-
+Vorazun	Oracle	Pulsar Beam	VorazunOracle	VorazunOracleDamage	Keep	1	15	2	Ground	4	0.61	Light	25	3
+Vorazun	Photon Cannon	Phase Disruptor	PhotonCannon	PhotonCannonU	Correct	1	20	0	Both	7	0.89	-	-	-
+Vorazun	Shadow Guard	Shadow Scythe	ShadowGuard	ShadowGuardDamage	Correct	1	85	5	Ground	0	1.21	-	-	-
+Vorazun	Stalker	Particle Disruptors	StalkerVorazun	StalkerVorazunDamage	Keep	1	13	1	Both	6	1.03	Armored	18	2
+Vorazun	Void Ray	Prismatic Beam	VoidRayVorazun	VoidRayVorazunDamage1	Keep	1	6	1	Both	6	0.36	Armored	10	1
+Zagara	Aberration	Pustulant Smash	InfestedAbomination	InfestedAbomination	Correct	1	20	2	Ground	1.5	0.86	Armored	40	4
+Zagara	Bile Launcher	Bile Bomb	Abil/BileLauncherBombardment	BileLauncherBombardmentDamage	Keep	1	75	0	Both	15	10	-	-	-
+Zagara	Corruptor	Parasite Spore	CorruptorZagara	CorruptorZagaraDamage	Keep	1	14	1	Air	6	1.36	Armored	28	3
+Zagara	Hunter Killer	Needle Spines	HunterKillerZagara	HunterKillerZagaraDamage	Keep	1	20	2	Both	6	0.59	-	-	-
+Zagara	Queen	Acid Spines	AcidSpines	AcidSpines	Correct	1	9	1	Air	8	0.71	-	-	-
+Zagara	Queen	Talons	TalonsMissile	TalonsMissileDamage	Keep	2	4	1	Ground	5	0.71	Armored	6	1
+Zagara	Roach	Acid Saliva	AcidSaliva	AcidSalivaU	Keep	1	16	2	Ground	4	1.43	-	-	-
+Zagara	Scourge	Suicide	Suicide	SuicideDamage	Correct	1	110	5	Air	0	0.59	-	-	-
+Zagara	Spine Crawler	Impaler Tentacles	ImpalerTentacle	ImpalerTentacleU	Keep	1	25	0	Ground	7	1.32	Armored	30	0
+Zagara	Splitterling	Volatile Burst	Splitterling	SplitterlingDamageDirect	Keep	1	40	4	Ground	0	1	Structure	50	5
+Zagara	Splitterling Spawn	Volatile Burst	SplitterlingSpawn	SplitterlingSpawnDamageDirect	Correct	1	5	1	Ground	0	1	Structure	6	2
+Zagara	Spore Crawler	Seeker Spores	AcidSpew	SporeCrawlerU	Correct	1	20	0	Air	7	0.61	Biological	30	0
+Zagara	Swarmling	Claws	SwarmlingStarlight	SwarmlingDamage	Keep	1	5	1	Ground	0	0.5	-	-	-
+Zagara	Zagara	Acid Spines	Zagara	ZagaraDamage	Keep	1	30	0	Both	6	1.07	-	-	-
+Zeratul	Honor Guard	Solarite Reaper	HonorGuard	HonorGuardDamage	Add	1	16	0	Ground	0	0.86	-	-	-
+Zeratul	Telbrus	Psi Discharge	ZeratulSummonKarassPsiDischarge	ZeratulPsiDischargeDamage	Add	1	24	2	Both	6	0.89	-	-	-
+Zeratul	Void Templar	Warp Blades	ZeratulDarkTemplarWarpBlades	ZeratulDarkTemplarWarpBlades	Add	1	60	6	Ground	0	0.86	-	-	-
+Zeratul	Xel'Naga Abrogator	Purification Nova	ZeratulDisruptorWeapon	ZeratulPurificationNovaDamage	Add	1	100	10	Ground	10	8.57	-	-	-
+Zeratul	Xel'Naga Ambusher	Particle Disruptors	ZeratulParticleDisruptors	ZeratulParticleDisruptorsU	Add	1	26	3	Both	6	1.03	Armored	36	4
+Zeratul	Xel'Naga Enforcer	Annihilation Cannon	ZeratulPhaseDisruptorsAir	ZeratulPhaseDisruptorsAir	Add	1	40	4	Air	11	1.56	Armored	100	10
+Zeratul	Xel'Naga Enforcer	Phase Disruptors	ZeratulPhaseDisruptors	ZeratulPhaseDisruptors	Add	1	20	2	Ground	5	1.04	Armored	50	5
+Zeratul	Xel'Naga Shieldguard	Disruption Beam	ZeratulDisruptionBeam	ZeratulDisruptionBeamDamage	Add	1	12	1	Both	5	0.71	-	-	-
+Zeratul	Zeratul	Master Warp Blade	ZeratulCoopWeapon	ZeratulCoopDamage	Add	1	100	10	Ground	0	1.07	-	-	-
+Zeratul	Zeratul	Psionic Lightning	ZeratulCoopAA	ZeratulCoopAADamage	Add	1	100	10	Air	2	1.07	-	-	-

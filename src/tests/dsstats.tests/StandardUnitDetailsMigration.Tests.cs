@@ -36,6 +36,35 @@ public sealed class StandardUnitDetailsMigrationTests
     }
 
     [TestMethod]
+    public void MySqlGeneratesCommanderWeaponCorrectionsAndRollback()
+    {
+        using var db = CreateScriptContext();
+        var migrator = db.GetService<IMigrator>();
+        const string previous = "20261223000000_StandardUnitMovementAndTiers";
+        const string current = "20261223010000_CommanderWeaponCorrections";
+        var sql = migrator.GenerateScript(previous, current);
+        StringAssert.Contains(sql, "INSERT INTO `BonusDamages`");
+        StringAssert.Contains(sql, "'Xel''Naga Enforcer'");
+        StringAssert.Contains(sql, "'Particle Disruptor'");
+        StringAssert.Contains(migrator.GenerateScript(current, previous), "DELETE w FROM `DsWeapons`");
+    }
+
+    [TestMethod]
+    public void MySqlGeneratesUnitBaseStatCorrectionsAndRollback()
+    {
+        using var db = CreateScriptContext();
+        var migrator = db.GetService<IMigrator>();
+        const string previous = "20261223010000_CommanderWeaponCorrections";
+        const string current = "20261223020000_UnitBaseStatCorrections";
+        var up = migrator.GenerateScript(previous, current);
+        var down = migrator.GenerateScript(current, previous);
+        Assert.AreEqual(85, up.Split(" AS unit_name").Length - 1);
+        Assert.AreEqual(85, down.Split(" AS unit_name").Length - 1);
+        StringAssert.Contains(up, "'Xel''Naga Ambusher' AS unit_name, 0 AS old_value, 4.13 AS new_value");
+        StringAssert.Contains(down, "'Xel''Naga Ambusher' AS unit_name, 4.13 AS old_value, 0 AS new_value");
+    }
+
+    [TestMethod]
     public void MySqlGeneratesStandardMovementAndTierBackfill()
     {
         using var db = CreateScriptContext();

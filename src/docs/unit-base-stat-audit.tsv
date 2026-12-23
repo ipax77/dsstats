@@ -1,0 +1,86 @@
+Commander	Unit	Field	Before	After	Game ID	Ability	Basis
+Abathur	Locust	Speed	2.25	2.62	LocustMP	-	Base Speed × 1.4
+Abathur	Swarm Host	Speed	2.25	3.15	SwarmHostAbathur	SwarmHostAbathurPlace	Base Speed × 1.4
+Abathur	Swarm Queen	Speed	2.25	3.15	SwarmQueenStarlight	SwarmQueenPlace	Base Speed × 1.4
+Abathur	Toxic Nest	Armor	0	1	AbathurToxicNest	AbathurToxicNestPlace	LifeArmor
+Alarak	Havoc	Tier	1	2	HavocStarlight	HavocPlace	Execute requirement HasTier2
+Dehaka	Explosive Creeper	Armor	1	0	DehakaCreeperHostExplosiveCreeper	-	LifeArmor
+Dehaka	Primal Locusts	Speed	1.88	2.62	DehakaPrimalHostLocust	-	Base Speed × 1.4
+Dehaka	Primal Wurm	Tier	1	2	DehakaPrimalWurm	DehakaPrimalWurmPlace	Execute requirement DehakaPrimalWurmPlace
+Fenix	Clolarion	Speed	2.62	2.98	Clolarion	ClolarionPlace	Base Speed × 1.4
+Fenix	Disruptor	Tier	2	3	PurifierDisruptor	PurifierDisruptorPlace	Execute requirement HasTier3
+Fenix	Kaldalis	Life	180	400	Kaldalis	KaldalisPlace	LifeMax
+Fenix	Observer	Armor	1	0	PurifierObserver	PurifierObserverPlace	LifeArmor
+Horner	Missile Turret	Armor	0	1	MissileTurretHorner	MissileTurretHornerPlace	LifeArmor
+Karax	Shield Battery	MaxEnergy	0	200	ShieldBatteryKarax	ShieldBatteryPlace	EnergyMax
+Karax	Shield Battery	StartingEnergy	0	50	ShieldBatteryKarax	ShieldBatteryPlace	EnergyStart
+Karax	Shield Battery	Tier	1	2	ShieldBatteryKarax	ShieldBatteryPlace	Execute requirement ShieldBatteryPlace
+Kerrigan	Broodling	Speed	3.84	4.13	Broodling	-	Base Speed × 1.4
+Kerrigan	Kerrigan	Speed	3.15	4.2	HeroKerriganWaveUnit	KerriganPlace	Base Speed × 1.4
+Mengsk	Blackhammer	MovementType	Air	Ground	ThorMengsk	ThorMengskPlace	PlaneArray. Database movement conflicts with the game and map plane.
+Mengsk	Earthsplitter Ordnance	MovementType	Air	Ground	ArtilleryMengsk	ArtilleryMengskPlace	PlaneArray. Database movement conflicts with the game and map plane.
+Mengsk	Missile Turret	Armor	0	1	MissileTurretMengsk	MissileTurretMengskPlace	LifeArmor
+Mengsk	Sky Fury	Cost	425	450	VikingMengskFighter	VikingMengskFighterPlace	Placement minerals
+Nova	Missile Turret	Armor	0	1	MissileTurretNova	MissileTurretNovaPlace	LifeArmor
+Nova	Missile Turret	Life	250	500	MissileTurretNova	MissileTurretNovaPlace	LifeMax
+Protoss	Colossus	Life	200	250	Colossus	ColossusPlace	LifeMax
+Protoss	Colossus	Shields	150	100	Colossus	ColossusPlace	ShieldsMax
+Protoss	High Templar	MaxEnergy	0	200	HighTemplar	HighTemplarPlace	EnergyMax
+Protoss	High Templar	StartingEnergy	0	50	HighTemplar	HighTemplarPlace	EnergyStart
+Protoss	Mothership	Life	1	350	Mothership	MothershipPlace	LifeMax
+Protoss	Mothership	Shields	250	350	Mothership	MothershipPlace	ShieldsMax
+Protoss	Oracle	MaxEnergy	0	200	Oracle	OraclePlace	EnergyMax
+Protoss	Oracle	StartingEnergy	0	50	Oracle	OraclePlace	EnergyStart
+Protoss	Phoenix	MaxEnergy	0	200	Phoenix	PhoenixPlace	EnergyMax
+Protoss	Phoenix	StartingEnergy	0	50	Phoenix	PhoenixPlace	EnergyStart
+Protoss	Sentry	MaxEnergy	0	200	Sentry	SentryPlace	EnergyMax
+Protoss	Sentry	StartingEnergy	0	50	Sentry	SentryPlace	EnergyStart
+Protoss	Stalker	Cost	125	115	Stalker	StalkerPlace	Placement minerals
+Raynor	Bunker	Life	400	600	BunkerPermanent	BunkerPlace	400 base + 200 from WorkerBirthRaynorUpgrades / RaynorBunkerModification.
+Raynor	Dusk Wings	Cost	200	190	DuskWing	DuskWingsPlace	Placement minerals
+Raynor	Missile Turret	Armor	0	1	MissileTurretPermanent	MissileTurretRaynorPlace	LifeArmor
+Stetmann	Mecha Hydralisk	Life	850	80	HydraliskStetmann	HydraliskStetmannPlace	LifeMax
+Stetmann	Mecha Ravager	Speed	3	4.2	RavagerStetmann	-	Base Speed × 1.4
+Stetmann	Mecha Roach	Speed	3	4.2	RoachStetmann	-	Base Speed × 1.4
+Stukov	Infested Banshee	MaxEnergy	0	200	InfestedBansheeStarlight	InfestedBansheePlace	EnergyMax
+Stukov	Infested Banshee	StartingEnergy	0	50	InfestedBansheeStarlight	InfestedBansheePlace	EnergyStart
+Stukov	Infested Missile Turret	Armor	0	1	MissileTurretStukov	MissileTurretStukovPlace	LifeArmor
+Stukov	Overseer	Armor	0	1	Overseer	OverseerPlace	LifeArmor
+Stukov	Volatile Infested	Speed	175	1.75	VolatileInfestedStarlight	VolatileInfestedPlace	Base Speed × 1.4
+Swann	Devastation Turret	Armor	0	1	DevastationTurret	DevastationTurretPlace	LifeArmor
+Swann	Drakken Laser Drill	Cost	200	150	SwannDrakkenLaserDrill	DrakkenLaserDrillPlace	Placement minerals
+Swann	Drakken Laser Drill	Speed	3.15	0	SwannDrakkenLaserDrill	DrakkenLaserDrillPlace	Permanent structure with no base movement speed.
+Swann	Missile Turret	Armor	0	1	MissileTurretPermanent	MissileTurretPlace	LifeArmor
+Terran	Cyclone	Armor	0	1	Cyclone	CyclonePlace	LifeArmor
+Terran	Cyclone	Cost	125	140	Cyclone	CyclonePlace	Placement minerals
+Terran	Cyclone	Life	130	120	Cyclone	CyclonePlace	LifeMax
+Terran	Ghost	Life	100	125	Ghost	GhostPlace	LifeMax
+Terran	Medivac	Life	45	150	Medivac	MedivacPlace	LifeMax
+Terran	Raven	MovementType	Ground	Air	Raven	RavenPlace	PlaneArray. Database movement conflicts with the game and map plane.
+Terran	Viking	Cost	180	190	VikingFighter	VikingFighterPlace	Placement minerals
+Zagara	Roach	Cost	65	60	ZagaraRoach	ZagaraRoachPlace	Placement minerals
+Zagara	Splitterling Spawn	Speed	2.95	4.13	SplitterlingSpawn	-	Base Speed × 1.4
+Zeratul	Honor Guard	Cost	80	75	HonorGuard	HonorGuardPlace	Placement minerals
+Zeratul	Honor Guard	Speed	0	4.13	HonorGuard	HonorGuardPlace	(2.25 + 0.7031) × 1.4 including Charge granted by WorkerBirthZeratulUpgrades.
+Zeratul	Honor Guard	Tier	2	1	HonorGuard	HonorGuardPlace	Execute requirement (none)
+Zeratul	Telbrus	Speed	0	3.85	ZeratulSummonKarass	ZeratulSummonKarassPlace	Base Speed × 1.4
+Zeratul	Telbrus	Tier	0	2	ZeratulSummonKarass	ZeratulSummonKarassPlace	Execute requirement ZeratulSummonKarassPlace
+Zeratul	Void Templar	Speed	0	3.94	ZeratulDarkTemplar	ZeratulDarkTemplarPlace	Base Speed × 1.4
+Zeratul	Xel'Naga Abrogator	Speed	0	3.15	ZeratulDisruptor	ZeratulDisruptorPlace	Base Speed × 1.4
+Zeratul	Xel'Naga Abrogator	Tier	0	2	ZeratulDisruptor	ZeratulDisruptorPlace	Execute requirement HasTier2
+Zeratul	Xel'Naga Ambusher	Speed	0	4.13	ZeratulStalker	ZeratulStalkerPlace	Base Speed × 1.4
+Zeratul	Xel'Naga Ambusher	Tier	2	1	ZeratulStalker	ZeratulStalkerPlace	Execute requirement (none)
+Zeratul	Xel'Naga Enforcer	Speed	0	3.15	ZeratulImmortal	ZeratulImmortalPlace	Base Speed × 1.4
+Zeratul	Xel'Naga Enforcer	Tier	2	3	ZeratulImmortal	ZeratulImmortalPlace	Execute requirement HasTier3
+Zeratul	Xel'Naga Shieldguard	MaxEnergy	0	200	ZeratulSentry	ZeratulSentryPlace	EnergyMax
+Zeratul	Xel'Naga Shieldguard	Speed	0	3.15	ZeratulSentry	ZeratulSentryPlace	Base Speed × 1.4
+Zeratul	Xel'Naga Shieldguard	StartingEnergy	0	50	ZeratulSentry	ZeratulSentryPlace	EnergyStart
+Zeratul	Xel'Naga Shieldguard	Tier	2	1	ZeratulSentry	ZeratulSentryPlace	Execute requirement (none)
+Zeratul	Xel'Naga Watcher	Armor	1	0	ZeratulObserver	ZeratulObserverPlace	LifeArmor
+Zeratul	Xel'Naga Watcher	Speed	0	2.62	ZeratulObserver	ZeratulObserverPlace	Base Speed × 1.4
+Zeratul	Zeratul	Speed	0	4.2	ZeratulCoop	ZeratulPlace	Base Speed × 1.4
+Zeratul	Zeratul	Tier	2	1	ZeratulCoop	ZeratulPlace	Execute requirement ZeratulPlace
+Zerg	Lurker	Life	200	190	LurkerMP	LurkerPlace	LifeMax
+Zerg	Ravager	Cost	145	140	Ravager	RavagerPlace	Placement minerals
+Zerg	Roach	Armor	0	1	Roach	RoachPlace	LifeArmor
+Zerg	Ultralisk	Cost	335	325	Ultralisk	UltraliskPlace	Placement minerals
