@@ -2,7 +2,7 @@
 
 const cmdrIconsMap = new Map();
 
-// Keep the virtualized rows mounted and avoid a JS interop call on each keystroke.
+// Reset scroll on filter and sort changes without a JS interop call on each keystroke.
 function setupUnitTableScroll(filters, viewport) {
     const reset = () => { viewport.scrollTop = 0; };
     filters.addEventListener("input", reset);

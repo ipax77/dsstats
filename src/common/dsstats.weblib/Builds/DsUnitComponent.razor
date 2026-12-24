@@ -1,4 +1,3 @@
-@using Microsoft.AspNetCore.Components.Web.Virtualization
 @using Microsoft.JSInterop
 @using dsstats.shared
 @using dsstats.shared.Units
@@ -95,7 +94,9 @@
 				}
 				else if (!isLoading)
 				{
-					<Virtualize Items="filteredUnits" Context="unit" ItemSize="42" SpacerElement="tr">
+					@* Keep rows and their alternating backgrounds stable during momentum scrolling. *@
+					@foreach (var unit in filteredUnits)
+					{
 						<tr @key="unit.DsUnitId" class="pointer" @onclick="() => SelectUnit(unit.DsUnitId)">
 							<td>
 								<button type="button" class="text-info fw-bold text-truncate" title="@unit.Name">@unit.Name</button>
@@ -110,7 +111,7 @@
 							<td class="number">@unit.Cost.ToString("N0")</td>
 							<td class="small text-body-secondary text-truncate" title="@unit.UnitType">@unit.UnitType</td>
 						</tr>
-					</Virtualize>
+					}
 				}
 			</tbody>
 		</table>
