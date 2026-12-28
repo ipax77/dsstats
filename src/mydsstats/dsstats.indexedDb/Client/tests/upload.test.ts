@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeDB, DB_NAME, openDB, STORES } from '../db-core';
-import { saveBrawl, acceptedDigest, confirmMetadata, metadataBatch, metadataCheckpoint, metadataInventory, saveConfig, saveMetadata, exportUnuploadedReplays, exportUnuploadedReplays10, getReplayByHash, getReplaySpawnPlayback, markReplaysAsUploaded, saveReplayFull } from '../dsstatsDb';
+import { addFallbackDirectoryFiles } from '../file-handle-repository';
+import { saveBrawl, acceptedDigest, confirmMetadata, metadataBatch, metadataCheckpoint, metadataInventory, saveConfig, saveMetadata, exportUnuploadedReplays, exportUnuploadedReplays10, getAllReplayMatas, getReplayByHash, getReplaySpawnPlayback, markReplaysAsUploaded, pickDirectoryInit, saveReplayFull } from '../dsstatsDb';
 import { shareLink } from '../../../../common/dsstats.weblib/wwwroot/js/replayShare.js';
 import { getTestReplay, getTestReplayList, getTestReplayMeta } from './replays.test';
 
@@ -55,6 +56,96 @@ describe("dsstats IndexedDb Upload Flow", () => {
         closeDB();
         expect(await acceptedDigest(first.compatHash)).toBe(digest);
         expect(await acceptedDigest(other.compatHash)).toBeNull();
+    });
+
+    it("skips a previously decoded replacement even when the older hash sorts last in IndexedDB", async () => {
+        const file = new File(["replacement"], "replay.SC2Replay", { lastModified: 3000 });
+        const root = await addFallbackDirectoryFiles([file], "replay");
+        const [record] = await pickDirectoryInit("replay", root);
+        for (const id of [2, 1]) {
+            const replay = { ...getTestReplay(id), fileName: record.path };
+            await saveReplayFull(replay.compatHash, replay, getTestReplayList(replay), {
+                ...getTestReplayMeta(replay), size: id === 1 ? record.size : 100, lastModified: id === 1 ? record.lastModified : 1000,
+            });
+        }
+        closeDB();
+        expect(await pickDirectoryInit("replay", root)).toEqual([]);
+        expect((await exportUnuploadedReplays()).hashes).toHaveLength(2);
+    });
+
+    it("keeps the receipt and pending metadata when a confirmed Commander replay is decoded again", async () => {
+        const replay = { ...getTestReplay(), gameMode: 3, randomSeed: 0 };
+        const hash = replay.compatHash;
+        const digest = "a".repeat(64);
+        const meta = { ...getTestReplayMeta(replay), matchVersion: 1, matchDigest: digest };
+        await saveReplayFull(hash, replay, getTestReplayList(replay), meta);
+        await markReplaysAsUploaded([hash]);
+        await saveMetadata(hash, { gametime: replay.gametime, randomSeed: 0, recordingDurationMs: 800000 }, null);
+        closeDB();
+
+        const copy = { ...replay, fileName: "root/copy", recordingDurationMs: 800000 };
+        await saveReplayFull(hash, copy, getTestReplayList(copy), {
+            ...getTestReplayMeta(copy), size: 123, lastModified: 456,
+        });
+        closeDB();
+        expect(await getAllReplayMatas()).toMatchObject([{
+            filePath: "root/copy", size: 123, lastModified: 456, uploaded: 1, metadataPending: true,
+        }]);
+        expect(await acceptedDigest(hash)).toBe(digest);
+        expect((await exportUnuploadedReplays()).hashes).toEqual([]);
+    });
+
+    it("exports only the new recording after rescanning confirmed replays with playback", async () => {
+        const request = { appGuid: "test", appVersion: "test", requestNames: [], replays: [] };
+        const sidecar = new Uint8Array([9, 8, 7]);
+        async function save(id: number) {
+            const replay = { ...getTestReplay(id), gameMode: 3, spawnPlayback: {
+                available: true, formatVersion: 3, compression: 2, compressedLength: 3, uncompressedLength: 8, unitCount: 1,
+            }};
+            await saveReplayFull(replay.compatHash, replay, getTestReplayList(replay), getTestReplayMeta(replay), sidecar);
+        }
+        await save(1);
+        await save(2);
+        await markReplaysAsUploaded((await exportUnuploadedReplays10(request)).hashes);
+        closeDB();
+        await save(1);
+        await save(2);
+        await save(3);
+        const next = await exportUnuploadedReplays10(request);
+        expect(next.hashes).toEqual([getTestReplay(3).compatHash]);
+        expect(next.sidecars.map(s => s.replayHash)).toEqual(next.hashes);
+    });
+
+    it.each([{ duration: 900 }, { winnerTeam: 2 }, { randomSeed: 0 }, { recordingDurationMs: 800000 },
+        { gametime: "2025-08-19T21:30:46.536566Z" }])("queues changed recording data with the same hash: %o", async change => {
+        const replay = { ...getTestReplay(), gameMode: 3, winnerTeam: 0 };
+        const hash = replay.compatHash;
+        await saveReplayFull(hash, replay, getTestReplayList(replay), {
+            ...getTestReplayMeta(replay), uploaded: 1, matchVersion: 1, matchDigest: "a".repeat(64),
+        });
+        const updated = { ...replay, ...change };
+        await saveReplayFull(hash, updated, getTestReplayList(updated), getTestReplayMeta(updated));
+        expect(await acceptedDigest(hash)).toBeNull();
+        expect((await exportUnuploadedReplays()).hashes).toEqual([hash]);
+    });
+
+    it("queues new or changed playback and retains good playback on a failed re-decode", async () => {
+        const replay = getTestReplay();
+        const hash = replay.compatHash;
+        await saveReplayFull(hash, replay, getTestReplayList(replay), getTestReplayMeta(replay));
+        await markReplaysAsUploaded([hash]);
+        replay.spawnPlayback = {
+            available: true, formatVersion: 3, compression: 2, compressedLength: 3, uncompressedLength: 8, unitCount: 1,
+        };
+        await saveReplayFull(hash, replay, getTestReplayList(replay), getTestReplayMeta(replay), new Uint8Array([9, 8, 7]));
+        expect((await exportUnuploadedReplays()).hashes).toEqual([hash]);
+        await markReplaysAsUploaded([hash]);
+        await saveReplayFull(hash, getTestReplay(), getTestReplayList(replay), getTestReplayMeta(replay));
+        expect((await exportUnuploadedReplays()).hashes).toEqual([]);
+        expect((await getReplayByHash(hash))?.spawnPlayback?.available).toBe(true);
+        expect(Array.from((await getReplaySpawnPlayback(hash))!)).toEqual([9, 8, 7]);
+        await saveReplayFull(hash, replay, getTestReplayList(replay), getTestReplayMeta(replay), new Uint8Array([9, 8, 6]));
+        expect((await exportUnuploadedReplays()).hashes).toEqual([hash]);
     });
 
     it("backfills Brawl locally without changing upload, seed sync or sharing state", async () => {

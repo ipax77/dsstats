@@ -188,6 +188,42 @@ describe('getReplaysFromFolder', () => {
         expect(result[0].path).toBe('restored-root/replay2.txt');
     });
 
+    it.each([true, false])('checks every recording at a reused path before applying the limit (current first: %s)', async currentFirst => {
+        const handle = mockDirectoryHandle('folder', {
+            'replay1': mockFileHandle('replay1', mockFile('replay1', 200, 3000)),
+            'replay2': mockFileHandle('replay2', mockFile('replay2', 100, 2000)),
+        });
+        const current = { replayHash: 'A', filePath: 'root/replay1', regionId: 1, uploaded: 1, skip: false, size: 200, lastModified: 3000 };
+        const older = { ...current, replayHash: 'Z', size: 100, lastModified: 1000 };
+        const metas = currentFirst ? [current, older] : [older, current];
+        const files = await getReplaysFromFolder('replay', [], 1, handle, 'root', metas);
+        expect(files.map(f => f.path)).toEqual(['root/replay2']);
+    });
+
+    it('detects size and timestamp changes without combining evidence from different recordings', async () => {
+        const handle = mockDirectoryHandle('folder', {
+            'replay1': mockFileHandle('replay1', mockFile('replay1', 200, 3000)),
+        });
+        const old = { replayHash: 'A', filePath: 'root/replay1', regionId: 1, uploaded: 1, skip: false, size: 200, lastModified: 1000 };
+        const other = { ...old, replayHash: 'B', size: 100, lastModified: 3000 };
+        expect(await getReplaysFromFolder('replay', [], 0, handle, 'root', [old, other])).toHaveLength(1);
+    });
+
+    it('treats zero file stamps as legacy metadata and still picks up newer replacements', async () => {
+        const handle = mockDirectoryHandle('folder', {
+            'replay1': mockFileHandle('replay1', mockFile('replay1', 100, 1000)),
+            'replay2': mockFileHandle('replay2', mockFile('replay2', 200, 3000)),
+        });
+        vi.spyOn(fileHandleRepository, 'getDirectoryHandle').mockResolvedValue({
+            handle, displayName: 'folder', regionId: 0, fingerprint: null, status: 'bound', lastScannedAt: 2000,
+        });
+        const metas = ['replay1', 'replay2'].map(name => ({
+            replayHash: name, filePath: 'folder/' + name, regionId: 1, uploaded: 1, skip: false, size: 0, lastModified: 0,
+        }));
+        const files = await getReplaysFromFolder('replay', [], 0, handle, 'root', metas);
+        expect(files.map(f => f.path)).toEqual(['root/replay2']);
+    });
+
     it('should re-include a legacy meta path when the file was modified after the last bound scan time', async () => {
         const oldModified = Date.now() - 20_000;
         const newModified = Date.now() - 1_000;

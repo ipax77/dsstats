@@ -93,12 +93,15 @@ export async function getReplaysFromFolder(
             pathPrefixes.add(sourceDisplayName);
         }
 
-        const relevantMetas = metas
-            .filter((meta) =>
-                Array.from(pathPrefixes).some((prefix) => meta.filePath.startsWith(`${prefix}/`))
-            );
-        const legacyPathSet = new Set([...existingPaths, ...relevantMetas.map((meta) => meta.filePath)]);
-        const metaByPath = new Map(relevantMetas.map((meta) => [meta.filePath, meta]));
+        // SC2 can reuse a filename. IndexedDB returns records in hash order, not file order.
+        const metaByPath = new Map<string, ReplayMeta[]>();
+        for (const meta of metas) {
+            if (!pathPrefixes.has(meta.filePath.split("/", 1)[0])) continue;
+            const versions = metaByPath.get(meta.filePath);
+            if (versions) versions.push(meta);
+            else metaByPath.set(meta.filePath, [meta]);
+        }
+        const knownPaths = new Set(existingPaths);
         const ignoredReplayPathSet = new Set(ignoredReplayPaths);
         if (rootKey) {
             const fingerprintRecords = selectFingerprintFiles(allRecords);
@@ -125,19 +128,18 @@ export async function getReplaysFromFolder(
                 ? toLegacyPath(currentPath, pathRoot, sourceDisplayName)
                 : null;
 
-            const currentMeta = metaByPath.get(currentPath) ?? (legacyPath ? metaByPath.get(legacyPath) : undefined);
-            const hasExactMetadataMatch = currentMeta !== undefined
-                && currentMeta.size === record.record.size
-                && currentMeta.lastModified === record.record.lastModified;
-            const legacyMetaNeedsRefresh = currentMeta !== undefined
-                && (!currentMeta.size || !currentMeta.lastModified)
-                && previousScanTime > 0
-                && record.record.lastModified > previousScanTime;
-            const pathAlreadyKnown = legacyPathSet.has(currentPath) || (!!legacyPath && legacyPathSet.has(legacyPath));
-
-            if (!pathAlreadyKnown || legacyMetaNeedsRefresh || !hasExactMetadataMatch && currentMeta !== undefined && currentMeta.size !== undefined && currentMeta.lastModified !== undefined) {
-                todoRecords.push(record);
+            const versions = metaByPath.get(currentPath) ?? (legacyPath ? metaByPath.get(legacyPath) : undefined);
+            if (versions) {
+                const { size, lastModified } = record.record;
+                if (versions.some(m => m.size === size && m.lastModified === lastModified)) continue;
+                // Older clients saved zero or missing stamps. Only use the scan time
+                // when no recording has enough information for a direct comparison.
+                if (!versions.some(m => m.size && m.lastModified)
+                    && (!previousScanTime || lastModified <= previousScanTime)) continue;
+            } else if (knownPaths.has(currentPath) || (legacyPath && knownPaths.has(legacyPath))) {
+                continue;
             }
+            todoRecords.push(record);
         }
 
         // Filter + sort
