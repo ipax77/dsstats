@@ -29,6 +29,20 @@ type UploadReplaySelection = {
     spawnPlayback?: Uint8Array;
 };
 
+// A replay hash uses a time bucket. A different recording or a better decode
+// can have the same hash. Ignore the local path and derived start estimate.
+function sameRecording(a: ReplayDto, b: ReplayDto): boolean {
+    return a.gametime === b.gametime && a.duration === b.duration && a.winnerTeam === b.winnerTeam
+        && a.regionId === b.regionId && a.gameMode === b.gameMode && a.title === b.title
+        && a.baseBuild === b.baseBuild && a.version === b.version
+        && (a.randomSeed ?? null) === (b.randomSeed ?? null)
+        && (a.recordingDurationMs ?? null) === (b.recordingDurationMs ?? null)
+        && !!a.resumedFromReplay === !!b.resumedFromReplay
+        && a.cannon === b.cannon && a.bunker === b.bunker
+        && JSON.stringify(a.middleChanges) === JSON.stringify(b.middleChanges)
+        && JSON.stringify(a.players) === JSON.stringify(b.players);
+}
+
 // Save replay and its projection + meta in one transaction
 export async function saveReplayFull(
     replayHash: string,
@@ -59,30 +73,53 @@ export async function saveReplayFull(
         const lists = tx.objectStore(STORES.lists);
         const metas = tx.objectStore(STORES.meta);
 
-        if (replay.gameMode === BRAWL_COMMANDERS) {
-            const previous = replays.get(replayHash);
-            const previousMeta = metas.get(replayHash);
-            previousMeta.onsuccess = () => {
-                if (previous.result) preserveBrawl(previous.result, replay);
-                replays.put({ ...replay, replayHash });
-                const saved = previousMeta.result as ReplayMeta | undefined;
-                // Keep upload and share state, but track the current file for local maintenance.
-                metas.put(saved ? { ...saved, filePath: meta.filePath, size: meta.size, lastModified: meta.lastModified } : meta);
-            };
-        } else {
+        function write(saved?: ReplayMeta) {
             replays.put({ ...replay, replayHash });
-            metas.put(meta);
+            metas.put(saved ? { ...saved, filePath: meta.filePath, size: meta.size, lastModified: meta.lastModified } : meta);
+            lists.put({ ...list, gametime: list.gametime });
+            if (hasSpawnPlayback) {
+                tx.objectStore(STORES.spawnPlayback).put({ replayHash, payload: preparedSpawnPlaybackPayload });
+            }
         }
-        lists.put({ ...list, gametime: list.gametime });
-        if (hasSpawnPlayback) {
-            tx.objectStore(STORES.spawnPlayback).put({ replayHash, payload: preparedSpawnPlaybackPayload });
-        }
+
+        const previousMeta = metas.get(replayHash);
+        previousMeta.onsuccess = () => {
+            const saved = previousMeta.result as ReplayMeta | undefined;
+            if (!saved && replay.gameMode !== BRAWL_COMMANDERS) return write();
+
+            const previous = replays.get(replayHash);
+            previous.onsuccess = () => {
+                const old = previous.result as ReplayDto | undefined;
+                if (!old) return write();
+                if (replay.gameMode === BRAWL_COMMANDERS) {
+                    preserveBrawl(old, replay);
+                    return write(saved);
+                }
+                if (!sameRecording(old, replay)) return write();
+                if (!preparedSpawnPlaybackPayload) {
+                    // A transient playback decode failure must not discard a good sidecar.
+                    replay.spawnPlayback = old.spawnPlayback;
+                    return write(saved);
+                }
+                if (!old.spawnPlayback?.available
+                    || JSON.stringify(old.spawnPlayback) !== JSON.stringify(replay.spawnPlayback)) return write();
+
+                const playback = tx.objectStore(STORES.spawnPlayback).get(replayHash);
+                playback.onsuccess = () => {
+                    const bytes = normalizeByteArray(playback.result?.payload);
+                    const unchanged = bytes?.length === preparedSpawnPlaybackPayload.length
+                        && bytes.every((value, i) => value === preparedSpawnPlaybackPayload[i]);
+                    write(unchanged ? saved : undefined);
+                };
+            };
+        };
 
         tx.oncomplete = () => {
             clearReplayQueryCache();
             resolve();
         };
         tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
     });
 }
 
