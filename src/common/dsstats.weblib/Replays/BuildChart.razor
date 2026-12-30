@@ -1,14 +1,24 @@
 ﻿@using dsstats.shared.Builder
-﻿@using Microsoft.Extensions.Logging
 @using Microsoft.JSInterop
-@using System.Text.Json
 @using dsstats.shared
-@using System.Globalization
 @using dsstats.shared.Units
 @using pax.BlazorChartJs
-@inject ILogger<BuildChart> Logger
 
-<ChartComponent @ref="chartComponent" ChartJsConfig="chartConfig" OnEventTriggered="ChartEventTriggered" />
+<div class="build-chart d-flex h-100 @(Team == 1 ? null : "flex-row-reverse")">
+    <div class="build-legend d-flex flex-column">
+        <HtmlLegend @ref="legend" ChartJsConfig="chartConfig" AriaLabel="@($"Team {Team} units")" Class="my-auto">
+            <ItemTemplate Context="item">
+                <span class="unit-swatch" aria-hidden="true"
+                      style="background-color: @item.FillStyle; border-color: @item.StrokeStyle;"></span>
+                <span class="text-start">@item.Text</span>
+                <strong class="ms-auto" title="Plotted units">@item.DataCount</strong>
+            </ItemTemplate>
+        </HtmlLegend>
+    </div>
+    <div class="position-relative flex-grow-1" style="min-width: 0;">
+        <ChartComponent ChartJsConfig="chartConfig" OnEventTriggered="ChartEventTriggered" />
+    </div>
+</div>
 
 @code {
     [Parameter]
@@ -30,7 +40,7 @@
     public IReadOnlyDictionary<string, ResolvedUnitRepresentation>? UnitDisplayInfo { get; set; }
 
     private CustomChartJsConfig chartConfig = null!;
-    private ChartComponent? chartComponent;
+    private HtmlLegend? legend;
 
     private bool chartIsReady;
 
@@ -48,7 +58,7 @@
         foreach (var group in formation.Units)
         {
             var unit = group.Unit;
-            string id = $"{unit.GroupId}/{unit.Key.FormId}";
+            string id = GetDatasetId(unit);
             foreach (var observation in group.Positions)
             {
                 if (observation.Cell is not { } cell) continue;
@@ -139,31 +149,16 @@
         catch (JSDisconnectedException) { }
     }
 
-    public async Task HighlightUnits(string unitName)
+    public Task HighlightUnits(ResolvedUnitRepresentation? unit)
     {
-        var dataset = chartConfig.Data.Datasets
-            .Cast<BubbleDataset>()
-            .FirstOrDefault(f => f.Label == unitName);
-
-        if (dataset is null)
+        if (legend is null)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        var index = chartConfig.Data.Datasets.IndexOf(dataset);
-
-        if (index < 0)
-        {
-            return;
-        }
-
-        try
-        {
-            var module = await moduleTask.Value.ConfigureAwait(false);
-            await module.InvokeVoidAsync("setDatasetPointsActive", chartConfig.ChartJsConfigGuid, index);
-        }
-        catch (TaskCanceledException) { }
-        catch (JSDisconnectedException) { }
+        return unit is { } target
+            ? legend.HighlightDatasetAsync(GetDatasetId(target))
+            : legend.ClearHighlightAsync();
     }
 
     private async Task ChartEventTriggered(ChartJsEvent e)
@@ -172,13 +167,6 @@
         {
             chartIsReady = true;
             await Update(Spawn, Cmdr, Team);
-        }
-        else if (e is ChartJsLegendHoverEvent hoverEvent)
-        {
-            if (!string.IsNullOrEmpty(hoverEvent.Label))
-            {
-                await HighlightUnits(hoverEvent.Label);
-            }
         }
     }
 
@@ -193,9 +181,7 @@
             },
             Options = new CustomChartJsOptions()
             {
-                // Responsive = true,
                 MaintainAspectRatio = false,
-                // OnHoverEvent = true,
                 Plugins = new()
                 {
                     Annotation = new()
@@ -212,14 +198,7 @@
                     },
                     Legend = new Legend()
                     {
-                        Display = true,
-                        Position = Team == 1 ? "left" : "right",
-                        MaxWidth = 100,
-                        Labels = new Labels()
-                        {
-                            BoxWidth = 20,
-                        },
-                        OnHoverEvent = true
+                        Display = false
                     },
                     Tooltip = new Tooltip()
                     {
@@ -297,23 +276,20 @@
         public string Label { get; set; } = string.Empty;
     }
 
-    private static string GetDatasetId(string dbName)
-    {
-        return $"build-{dbName}";
-    }
+    private static string GetDatasetId(ResolvedUnitRepresentation unit) => $"build-{unit.GroupId}/{unit.Key.FormId}";
 
     private sealed class UnitDatasetBuilder
     {
-        public UnitDatasetBuilder(string dbName, string label, double radius, string color, int initialCapacity)
+        public UnitDatasetBuilder(string id, string label, double radius, string color, int initialCapacity)
         {
-            DbName = dbName;
+            DatasetId = id;
             Label = label;
             Radius = radius;
             Color = color;
             Data = new(Math.Max(0, initialCapacity));
         }
 
-        public string DbName { get; }
+        public string DatasetId { get; }
         public string Label { get; }
         public double Radius { get; }
         public string Color { get; }
@@ -341,7 +317,7 @@
 
             return new BubbleDataset()
             {
-                Id = GetDatasetId(DbName),
+                Id = DatasetId,
                 Label = Label,
                 Data = data,
                 BorderWidth = 2,

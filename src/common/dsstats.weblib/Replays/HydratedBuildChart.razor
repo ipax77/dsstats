@@ -111,9 +111,9 @@ else
         _ = LoadPositionedSpawn(version, ReplayDetails, GamePos, Breakpoint, loadCts.Token);
     }
 
-    public Task HighlightUnits(string unitName)
+    public Task HighlightUnits(ResolvedUnitRepresentation? unit)
     {
-        return buildChart?.HighlightUnits(unitName) ?? Task.CompletedTask;
+        return buildChart?.HighlightUnits(unit) ?? Task.CompletedTask;
     }
 
     public async Task UpdateChartAsync(

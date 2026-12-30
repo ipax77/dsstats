@@ -187,7 +187,8 @@
                     @foreach (var unit in DisplayedSpawn.Units.OrderByDescending(o => o.Count))
                         {
                             var representation = GetUnitRepresentation(unit.Name);
-                            <tr @onmouseover="e => HighlightUnits(representation.FormLabel)">
+                            <tr @onmouseenter="() => HighlightUnits(representation)"
+                                @onmouseleave="() => HighlightUnits(null)">
                                 <td>
                                     <span class="unit-color-indicator" style="background-color: @($"{representation.Color}CC")"></span>
                                 </td>
@@ -399,13 +400,13 @@
         _unitDisplayInfo = representations;
     }
 
-    private async Task HighlightUnits(string name)
+    private async Task HighlightUnits(ResolvedUnitRepresentation? unit)
     {
         if (!showMap || buildChart is null)
         {
             return;
         }
-        await buildChart.HighlightUnits(name);
+        await buildChart.HighlightUnits(unit);
     }
 
     private async Task EnsureUnitLifeCostsLoaded()
