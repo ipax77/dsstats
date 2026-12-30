@@ -17,7 +17,7 @@
                     <span class="unit-swatch" aria-hidden="true" title="@($"{item.Text} — {item.DataCount} plotted")"
                           style="background-color: @item.FillStyle; border-color: @item.StrokeStyle;"></span>
                     <span class="@(LegendState.IsCompact ? "visually-hidden" : "text-start")">@item.Text</span>
-                    <strong class="@(LegendState.IsCompact ? "visually-hidden" : "ms-auto")" title="Plotted units">@item.DataCount</strong>
+                    <strong class="@(LegendState.IsCompact ? "visually-hidden" : "ms-auto text-nowrap flex-shrink-0")" title="Plotted units">@item.DataCount</strong>
                 </ItemTemplate>
             </HtmlLegend>
         </div>
