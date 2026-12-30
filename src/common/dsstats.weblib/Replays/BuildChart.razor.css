@@ -1,0 +1,51 @@
+.build-legend {
+    --pax-legend-item-padding: .25rem;
+    --pax-legend-item-gap: .375rem;
+    flex: 0 0 min(38%, 9.5rem);
+    min-width: 0;
+    font-size: .8125rem;
+    overflow-wrap: anywhere;
+}
+
+.build-legend.compact {
+    flex-basis: 2.5rem;
+    --pax-legend-item-padding: .25rem 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .build-legend {
+        transition: flex-basis 150ms ease;
+    }
+}
+
+.legend-toggle {
+    width: 2rem;
+    margin: .25rem;
+    color: inherit;
+}
+
+.legend-items {
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding: .25rem;
+}
+
+.compact ::deep .pax-legend-item {
+    justify-content: center;
+}
+
+.compact ::deep [aria-pressed="false"] .unit-swatch {
+    background-image: linear-gradient(to bottom right, transparent 42%, currentColor 43% 57%, transparent 58%);
+}
+
+.unit-swatch {
+    flex: none;
+    width: 1rem;
+    height: .875rem;
+    border: 2px solid;
+    border-radius: .2rem;
+}
+
+.build-legend strong {
+    font-variant-numeric: tabular-nums;
+}

@@ -19,6 +19,7 @@ else if (positionedSpawn is not null)
 {
     <BuildChart @ref="buildChart"
                 @key="chartKey"
+                LegendState="LegendState"
                 Spawn="positionedSpawn"
                 Team="Team"
                 Cmdr="Cmdr"
@@ -50,6 +51,9 @@ else
 
     [Parameter, EditorRequired]
     public Lazy<Task<IJSObjectReference>> moduleTask { get; set; } = default!;
+
+    [Parameter]
+    public BuildLegendState LegendState { get; set; } = new();
 
     [Parameter]
     public IReadOnlyDictionary<string, ResolvedUnitRepresentation>? UnitDisplayInfo { get; set; }
@@ -111,9 +115,9 @@ else
         _ = LoadPositionedSpawn(version, ReplayDetails, GamePos, Breakpoint, loadCts.Token);
     }
 
-    public Task HighlightUnits(string unitName)
+    public Task HighlightUnits(ResolvedUnitRepresentation? unit)
     {
-        return buildChart?.HighlightUnits(unitName) ?? Task.CompletedTask;
+        return buildChart?.HighlightUnits(unit) ?? Task.CompletedTask;
     }
 
     public async Task UpdateChartAsync(

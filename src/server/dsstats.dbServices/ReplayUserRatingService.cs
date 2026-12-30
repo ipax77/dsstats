@@ -82,7 +82,7 @@ public sealed class ReplayUserRatingService(
         await using var context = await contextFactory.CreateDbContextAsync(token);
         var replayId = await context.ByReplayHash(replayHash).AsNoTracking()
             .Select(x => (int?)x.ReplayId)
-            .FirstOrDefaultAsync(token);
+            .SingleOrDefaultAsync(token);
 
         if (replayId is null)
         {
@@ -106,7 +106,7 @@ public sealed class ReplayUserRatingService(
         await using var context = await contextFactory.CreateDbContextAsync(token);
         var replayId = await context.ByReplayHash(replayHash).AsNoTracking()
             .Select(x => (int?)x.ReplayId)
-            .FirstOrDefaultAsync(token);
+            .SingleOrDefaultAsync(token);
 
         if (replayId is null)
         {

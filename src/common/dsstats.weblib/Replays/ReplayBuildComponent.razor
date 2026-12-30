@@ -119,6 +119,7 @@
                         {
                             <HydratedBuildChart @ref="buildChart"
                                                 @key="MapChartKey"
+                                                LegendState="legendState"
                                                 ReplayDetails="ReplayHelper.ReplayDetails"
                                                 GamePos="Player.GamePos"
                                                 Breakpoint="ReplayHelper.Breakpoint"
@@ -141,6 +142,7 @@
                     {
                     <HydratedBuildChart @ref="buildChart"
                                         @key="MapChartKey"
+                                        LegendState="legendState"
                                         ReplayDetails="ReplayHelper.ReplayDetails"
                                         GamePos="Player.GamePos"
                                         Breakpoint="ReplayHelper.Breakpoint"
@@ -187,7 +189,8 @@
                     @foreach (var unit in DisplayedSpawn.Units.OrderByDescending(o => o.Count))
                         {
                             var representation = GetUnitRepresentation(unit.Name);
-                            <tr @onmouseover="e => HighlightUnits(representation.FormLabel)">
+                            <tr @onmouseenter="() => HighlightUnits(representation)"
+                                @onmouseleave="() => HighlightUnits(null)">
                                 <td>
                                     <span class="unit-color-indicator" style="background-color: @($"{representation.Color}CC")"></span>
                                 </td>
@@ -292,6 +295,7 @@
     public Lazy<Task<IJSObjectReference>> moduleTask { get; set; } = default!;
 
     HydratedBuildChart? buildChart;
+    private readonly BuildLegendState legendState = new() { IsCompact = true };
     private bool showMap = false;
     private bool showGas = false;
     private bool showUpgrades = false;
@@ -399,13 +403,13 @@
         _unitDisplayInfo = representations;
     }
 
-    private async Task HighlightUnits(string name)
+    private async Task HighlightUnits(ResolvedUnitRepresentation? unit)
     {
         if (!showMap || buildChart is null)
         {
             return;
         }
-        await buildChart.HighlightUnits(name);
+        await buildChart.HighlightUnits(unit);
     }
 
     private async Task EnsureUnitLifeCostsLoaded()

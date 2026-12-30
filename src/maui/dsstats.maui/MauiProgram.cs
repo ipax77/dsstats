@@ -86,7 +86,7 @@ namespace dsstats.maui
 
             builder.Services.AddChartJs(options =>
             {
-                var version = "4.6.3";
+                var version = "4.6.4";
                 options.ChartJsLocation = $"/_content/dsstats.weblib/js/chart.umd.min.js?v={version}";
                 options.ChartJsPluginDatalabelsLocation = "/_content/dsstats.weblib/js/chartjs-plugin-datalabels.min.js";
                 options.ChartJsCallbacksModuleLocation = "/_content/dsstats.weblib/js/chartJsCallbacks.js?v=0.3";

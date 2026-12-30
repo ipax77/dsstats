@@ -573,7 +573,7 @@ public sealed class InHouseGameSessionService(
     {
         await using var context = await contextFactory.CreateDbContextAsync(token);
         return await ProjectReplayQuery(context.ByReplayHash(replayHash).AsNoTracking())
-            .FirstOrDefaultAsync(token);
+            .SingleOrDefaultAsync(token);
     }
 
     private async Task<List<ReplayRuntimeState>> LoadReplaysAsync(IReadOnlyCollection<int> replayIds, CancellationToken token)

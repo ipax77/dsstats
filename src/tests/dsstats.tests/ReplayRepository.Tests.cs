@@ -4,9 +4,12 @@ using dsstats.shared;
 using dsstats.weblib.Replays;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using System.Data.Common;
 
 namespace dsstats.tests;
 
@@ -110,6 +113,36 @@ public sealed class ReplayRepositoryTests
         Assert.AreEqual("1", replay.ReplayHash);
         Assert.HasCount(1, replay.CommandersTeam1);
         Assert.HasCount(1, replay.CommandersTeam2);
+    }
+
+    [TestMethod]
+    public async Task MySqlReplayLookupsDoNotSelectAnUnorderedFirstRow()
+    {
+        var options = new DbContextOptionsBuilder<DsstatsContext>()
+            .UseMySql("Server=localhost;Database=dsstats", new MySqlServerVersion(new Version(8, 4, 0)))
+            .ConfigureWarnings(w => w.Throw(CoreEventId.FirstWithoutOrderByAndFilterWarning))
+            .AddInterceptors(new StopBeforeConnection()).Options;
+        var factory = new TestDbContextFactory<DsstatsContext>(options);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var repository = new ReplayRepository(factory, cache, NullLogger<ReplayRepository>.Instance);
+        var ratings = new ReplayUserRatingService(factory, Options.Create(new ReplayUserRatingOptions()),
+            NullLogger<ReplayUserRatingService>.Instance);
+
+        await Assert.ThrowsExactlyAsync<QueryTranslatedException>(() => repository.GetReplayDetails("hash"));
+        await Assert.ThrowsExactlyAsync<QueryTranslatedException>(() => ratings.GetRatingAsync("hash", "ip"));
+        await Assert.ThrowsExactlyAsync<QueryTranslatedException>(() => repository.GetReplaySpawnPlayback("hash"));
+        await Assert.ThrowsExactlyAsync<QueryTranslatedException>(() => repository.GetNextReplay(true, "hash"));
+        await Assert.ThrowsExactlyAsync<QueryTranslatedException>(() => ratings.SubmitRatingAsync("hash", "ip", 5));
+    }
+
+    // Exercise MySQL's UNION translation without requiring a running MySQL server.
+    private sealed class QueryTranslatedException : Exception;
+
+    private sealed class StopBeforeConnection : DbConnectionInterceptor
+    {
+        public override ValueTask<InterceptionResult> ConnectionOpeningAsync(
+            DbConnection connection, ConnectionEventData eventData, InterceptionResult result,
+            CancellationToken cancellationToken = default) => throw new QueryTranslatedException();
     }
 
     [TestMethod]
