@@ -5,15 +5,22 @@
 @using pax.BlazorChartJs
 
 <div class="build-chart d-flex h-100 @(Team == 1 ? null : "flex-row-reverse")">
-    <div class="build-legend d-flex flex-column">
-        <HtmlLegend @ref="legend" ChartJsConfig="chartConfig" AriaLabel="@($"Team {Team} units")" Class="my-auto">
-            <ItemTemplate Context="item">
-                <span class="unit-swatch" aria-hidden="true"
-                      style="background-color: @item.FillStyle; border-color: @item.StrokeStyle;"></span>
-                <span class="text-start">@item.Text</span>
-                <strong class="ms-auto" title="Plotted units">@item.DataCount</strong>
-            </ItemTemplate>
-        </HtmlLegend>
+    <div class="build-legend d-flex flex-column @(LegendState.IsCompact ? "compact" : null)">
+        <button type="button" class="legend-toggle btn btn-sm btn-outline-secondary @(Team == 1 ? "align-self-start" : "align-self-end")"
+                title="@LegendAction" aria-label="@LegendAction" aria-expanded="@(LegendState.IsCompact ? "false" : "true")"
+                @onclick="() => LegendState.IsCompact = !LegendState.IsCompact">
+            <span class="bi @LegendChevron" aria-hidden="true"></span>
+        </button>
+        <div class="legend-items d-flex flex-column flex-grow-1">
+            <HtmlLegend @ref="legend" ChartJsConfig="chartConfig" AriaLabel="@($"Team {Team} units")" Class="my-auto">
+                <ItemTemplate Context="item">
+                    <span class="unit-swatch" aria-hidden="true" title="@($"{item.Text} — {item.DataCount} plotted")"
+                          style="background-color: @item.FillStyle; border-color: @item.StrokeStyle;"></span>
+                    <span class="@(LegendState.IsCompact ? "visually-hidden" : "text-start")">@item.Text</span>
+                    <strong class="@(LegendState.IsCompact ? "visually-hidden" : "ms-auto")" title="Plotted units">@item.DataCount</strong>
+                </ItemTemplate>
+            </HtmlLegend>
+        </div>
     </div>
     <div class="position-relative flex-grow-1" style="min-width: 0;">
         <ChartComponent ChartJsConfig="chartConfig" OnEventTriggered="ChartEventTriggered" />
@@ -37,7 +44,13 @@
     public Lazy<Task<IJSObjectReference>> moduleTask { get; set; } = default!;
 
     [Parameter]
+    public BuildLegendState LegendState { get; set; } = new();
+
+    [Parameter]
     public IReadOnlyDictionary<string, ResolvedUnitRepresentation>? UnitDisplayInfo { get; set; }
+
+    private string LegendAction => LegendState.IsCompact ? "Expand unit legend" : "Collapse unit legend";
+    private string LegendChevron => LegendState.IsCompact == (Team == 1) ? "bi-chevron-right" : "bi-chevron-left";
 
     private CustomChartJsConfig chartConfig = null!;
     private HtmlLegend? legend;

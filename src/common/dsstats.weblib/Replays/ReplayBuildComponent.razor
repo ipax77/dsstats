@@ -119,6 +119,7 @@
                         {
                             <HydratedBuildChart @ref="buildChart"
                                                 @key="MapChartKey"
+                                                LegendState="legendState"
                                                 ReplayDetails="ReplayHelper.ReplayDetails"
                                                 GamePos="Player.GamePos"
                                                 Breakpoint="ReplayHelper.Breakpoint"
@@ -141,6 +142,7 @@
                     {
                     <HydratedBuildChart @ref="buildChart"
                                         @key="MapChartKey"
+                                        LegendState="legendState"
                                         ReplayDetails="ReplayHelper.ReplayDetails"
                                         GamePos="Player.GamePos"
                                         Breakpoint="ReplayHelper.Breakpoint"
@@ -293,6 +295,7 @@
     public Lazy<Task<IJSObjectReference>> moduleTask { get; set; } = default!;
 
     HydratedBuildChart? buildChart;
+    private readonly BuildLegendState legendState = new() { IsCompact = true };
     private bool showMap = false;
     private bool showGas = false;
     private bool showUpgrades = false;
