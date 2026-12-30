@@ -51,7 +51,7 @@ public partial class ReplayRepository(
     private static async Task<ReplayDetails?> LoadReplayDetails(DsstatsContext context, string replayHash, CancellationToken token)
     {
         var replayEntity = await context.ByReplayHash(replayHash).AsNoTracking()
-            .FirstOrDefaultAsync(token);
+            .SingleOrDefaultAsync(token);
 
         if (replayEntity is null)
         {
@@ -217,7 +217,7 @@ public partial class ReplayRepository(
             .AsNoTracking()
             .Join(context.ReplayIdsForHash(replayHash), x => x.ReplayId, id => id, (x, _) => x)
             .Select(x => x.Payload)
-            .FirstOrDefaultAsync(token);
+            .SingleOrDefaultAsync(token);
     }
 
     public async Task<ReplaySpawnPositionsDto?> GetReplaySpawnPositions(string replayHash, CancellationToken token = default)
@@ -275,7 +275,7 @@ public partial class ReplayRepository(
         await using var context = await contextFactory.CreateDbContextAsync();
         var replayTime = await context.ByReplayHash(replayHash)
             .Select(s => s.Gametime)
-            .FirstOrDefaultAsync();
+            .SingleOrDefaultAsync();
         if (replayTime == default)
         {
             return null;
