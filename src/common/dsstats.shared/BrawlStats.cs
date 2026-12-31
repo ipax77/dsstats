@@ -91,7 +91,17 @@ public sealed record BrawlColumn(string Key, bool Exact, int Games, Dictionary<C
 }
 
 public sealed record BrawlSample(int Appearances, int Wins, int Replays, int Players,
-    int TopPlayerAppearances, double? AvgRating, double? AvgGain);
+    int TopPlayerAppearances, double? AvgRating, double? AvgGain)
+{
+    public static BrawlSupport GetSupport(int replays, int players) => replays switch
+    {
+        0 => BrawlSupport.NoData,
+        _ when replays < 10 || players < 3 => BrawlSupport.Insufficient,
+        < 50 => BrawlSupport.VerySparse,
+        < 200 => BrawlSupport.Preliminary,
+        _ => BrawlSupport.Supported
+    };
+}
 
 public sealed record BrawlCell(BrawlSample With, BrawlSample Without, double? Difference,
     double? AdjustedGain, double? AdjustedDifference, BrawlSupport StrengthSupport,

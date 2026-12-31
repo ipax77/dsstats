@@ -16,15 +16,16 @@ public partial class BrawlDashboard : IDisposable
     private StatsRequest request = new();
     private BrawlFocus focus = new("", false);
     private string? loadedKey, error;
-    private bool loading, improvement, history, disposed;
+    private BrawlMetric metric;
+    private bool loading, history, disposed;
     private CancellationTokenSource? pending;
     private int region;
     private bool decoded, leavers;
     private DateTime? from, through;
     private StatsFilter filter = new();
     private DateTime Today => DateTime.UtcNow.Date;
-    private BrawlColumn? Selected => focus.Key.Length == 0 ? data?.Columns.MaxBy(c => c.Games)
-        : data?.Columns.FirstOrDefault(c => c.Key == focus.Key && c.Exact == focus.Exact);
+    private BrawlColumn? Selected => data?.Columns.FirstOrDefault(c => c.Key == focus.Key && c.Exact == focus.Exact)
+        ?? (focus.Key.Length == 0 || metric == BrawlMetric.Overall ? data?.Columns.MaxBy(c => c.Games) : null);
 
     protected override Task OnInitializedAsync()
     {
@@ -56,7 +57,12 @@ public partial class BrawlDashboard : IDisposable
         through = Date("through");
         decoded = Get("decoded") == "1";
         leavers = Get("leavers") == "1";
-        improvement = Get("metric") == "difference";
+        metric = Get("metric") switch
+        {
+            "overall" => BrawlMetric.Overall,
+            "difference" => BrawlMetric.Difference,
+            _ => BrawlMetric.Strength
+        };
         history = Get("view") == "history";
         var applied = new StatsFilter
         {
@@ -76,7 +82,8 @@ public partial class BrawlDashboard : IDisposable
         var names = Get("mod").Split(',', StringSplitOptions.RemoveEmptyEntries);
         var commander = Enum.TryParse<Commander>(Get("cmdr"), out var c) && BrawlStatsOptions.IsCommander(c)
             ? c : Commander.None;
-        focus = new(BrawlStatsOptions.Key(names), Get("exact") == "1", commander, Get("detail") == "1");
+        focus = new(BrawlStatsOptions.Key(names), Get("exact") == "1",
+            metric == BrawlMetric.Overall ? Commander.None : commander, Get("detail") == "1");
         // A single presence column is already part of the unfiltered matrix.
         var extra = names.Length > 1 || focus.Exact;
         request = new StatsRequest
@@ -141,7 +148,10 @@ public partial class BrawlDashboard : IDisposable
             ("detail", null));
     }
 
+    private void ShowOverall() => Change(("metric", "overall"), ("cmdr", null), ("detail", null));
+
     private void Select(BrawlFocus selection) => Change(("mod", selection.Key), ("exact", selection.Exact ? 1 : null),
+        ("metric", metric == BrawlMetric.Difference ? "difference" : null),
         ("cmdr", selection.Commander == Commander.None ? null : selection.Commander.ToString()),
         ("view", null), ("detail", selection.Inspect ? 1 : null));
 

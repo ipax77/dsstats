@@ -39,7 +39,8 @@
 .brawl-page ::deep :is(button:not(:disabled):hover, select:hover) { border-color: var(--accent); color: white; }
 .brawl-page ::deep :focus-visible { outline: 2px solid #ffe29a; outline-offset: -2px; }
 .brawl-page ::deep button:disabled { opacity: .5; }
-.brawl-page nav { display: flex; }
+.brawl-page nav { display: flex; max-width: 100%; }
+.brawl-page nav button { border-radius: 0; }
 .brawl-page nav button:first-child { border-radius: .35rem 0 0 .35rem; }
 .brawl-page nav button:last-child { border-radius: 0 .35rem .35rem 0; }
 .brawl-page :is(button[aria-pressed=true], button.apply) {
@@ -110,6 +111,7 @@
 .brawl-page ::deep .example { border-top: 1px solid var(--edge); padding: .6rem 0; justify-content: space-between; }
 .brawl-page ::deep .mobile-only { display: none; }
 @media (max-width: 720px) {
+    .brawl-page nav button { padding: .32rem .4rem; }
     .brawl-page ::deep :is(.heat, .matrix-toggle) { display: none; }
     .brawl-page ::deep .mobile-only { display: block; }
     .brawl-page ::deep .panel { padding: .3rem .55rem; }

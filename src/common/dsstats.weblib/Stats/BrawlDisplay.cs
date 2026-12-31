@@ -67,4 +67,6 @@ internal static class BrawlDisplay
     };
 }
 
+public enum BrawlMetric { Strength, Difference, Overall }
+
 public sealed record BrawlFocus(string Key, bool Exact, Commander Commander = Commander.None, bool Inspect = false);

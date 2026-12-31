@@ -312,9 +312,62 @@ public sealed class BrawlStatsTests
         stats.VerifyAll();
     }
 
+    [TestMethod]
+    [DataRow("overall", "Raynor", "Alarak", "Abathur", "Nova")]
+    [DataRow("strength", "Abathur", "Alarak", "Raynor", "Nova")]
+    [DataRow("difference", "Alarak", "Raynor", "Abathur", "Nova")]
+    public async Task DashboardRanksHeatmapAndTableByLinkedMetric(string metric, params string[] order)
+    {
+        static BrawlSample Sample(int games, double gain) => new(games + 1, 5, games, 4, 2, 1200, gain);
+        static BrawlCell Cell(double strength, double difference) => new(Sample(12, 1), Sample(10, 0), 1,
+            strength, difference, BrawlSupport.VerySparse, BrawlSupport.VerySparse, 1, []);
+        var stats = new Mock<IStatsService>();
+        stats.Setup(s => s.GetStatsAsync<BrawlStatsResponse>(StatsType.Brawl, It.IsAny<StatsRequest>(),
+            It.IsAny<CancellationToken>())).ReturnsAsync(new BrawlStatsResponse
+            {
+                AsOfUtc = DateTime.UtcNow, Coverage = new() { Decoded = 100, Total = 100, Eligible = 80 },
+                History = [new("Aura", Date, Date, 30, 30, 30, 20, 1, 0)],
+                Baselines = new()
+                {
+                    [Commander.Abathur] = Sample(25, 2),
+                    [Commander.Alarak] = Sample(26, 2),
+                    [Commander.Nova] = Sample(9, 20),
+                    [Commander.Raynor] = Sample(24, 2.001)
+                },
+                Columns = [new("Aura", false, 30, new()
+                {
+                    [Commander.Abathur] = Cell(3, 1), [Commander.Alarak] = Cell(2, 3),
+                    [Commander.Raynor] = Cell(1, 2),
+                    [Commander.Nova] = BrawlAggregation.Score(Sample(4, 20), Sample(5, 20), 20, 1, [])
+                })]
+            });
+        await using var services = new ServiceCollection().AddLogging().AddSingleton(stats.Object)
+            .AddSingleton<NavigationManager>(new TestNavigation($"mod=Aura&metric={metric}")).BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+            WebUtility.HtmlDecode((await renderer.RenderComponentAsync<BrawlDashboard>()).ToHtmlString()));
+        var bodies = html.Split("<tbody").Skip(1).Select(part => part.Split("</tbody>")[0]).ToArray();
+        Assert.AreEqual(2, bodies.Length);
+        foreach (var body in bodies)
+        {
+            var names = System.Text.RegularExpressions.Regex.Matches(body, @">([A-Za-z]+)</button>")
+                .Select(match => match.Groups[1].Value).ToArray();
+            CollectionAssert.AreEqual(order, names);
+        }
+        if (metric == "overall")
+        {
+            StringAssert.Contains(html, "80 eligible games");
+            StringAssert.Contains(html, "Overall ↓");
+            StringAssert.Contains(html, "Appearances");
+            StringAssert.Contains(bodies[1], "Unranked");
+            StringAssert.Contains(html, "Too few games or players");
+            Assert.IsFalse(html.Contains("class=\"selection\""));
+        }
+    }
+
     private sealed class TestNavigation : NavigationManager
     {
-        public TestNavigation() => Initialize("https://localhost/",
-            "https://localhost/brawl?view=history&region=2&decoded=1&from=2025-01-05&through=2025-01-05");
+        public TestNavigation(string query = "view=history&region=2&decoded=1&from=2025-01-05&through=2025-01-05")
+            => Initialize("https://localhost/", $"https://localhost/brawl?{query}");
     }
 }

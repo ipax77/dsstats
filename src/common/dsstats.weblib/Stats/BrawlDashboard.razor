@@ -117,12 +117,15 @@
         }
         else if (Selected is { } column)
         {
-            <div class="selection" role="status">
-                @foreach (var (name, count) in column.Key.Split(',').CountBy(m => m))
-                {
-                    <div><strong>@Name(name)@(count > 1 ? $" ×{count}" : "")</strong> @Effect(name)</div>
-                }
-            </div>
+            @if (metric != BrawlMetric.Overall)
+            {
+                <div class="selection" role="status">
+                    @foreach (var (name, count) in column.Key.Split(',').CountBy(m => m))
+                    {
+                        <div><strong>@Name(name)@(count > 1 ? $" ×{count}" : "")</strong> @Effect(name)</div>
+                    }
+                </div>
+            }
             @if (focus.Inspect && column.Key == focus.Key && column.Cells.TryGetValue(focus.Commander, out var cell))
             {
                 <button class="link" @onclick='() => Change(("detail", null), ("cmdr", null))'>← Back to modifiers</button>
@@ -133,15 +136,17 @@
             {
                 <div class="toolbar">
                     <nav aria-label="Strength metric">
-                        <button aria-pressed="@((!improvement).ToString().ToLowerInvariant())" @onclick='() => Change(("metric", null))'>Strongest with</button>
-                        <button aria-pressed="@improvement.ToString().ToLowerInvariant()" @onclick='() => Change(("metric", "difference"))'>Improves most</button>
+                        <button aria-pressed="@((metric == BrawlMetric.Strength).ToString().ToLowerInvariant())" @onclick='() => Change(("metric", null))'>Strongest with</button>
+                        <button aria-pressed="@((metric == BrawlMetric.Difference).ToString().ToLowerInvariant())" @onclick='() => Change(("metric", "difference"))'>Improves most</button>
+                        <button aria-pressed="@((metric == BrawlMetric.Overall).ToString().ToLowerInvariant())" @onclick="ShowOverall">Overall</button>
                     </nav>
-                    <span>@(!improvement ? "Adjusted average rating gain per appearance" :
+                    <span>@(metric == BrawlMetric.Overall ? "Average rating gain across all eligible appearances. Ranking requires 10 games and 3 players." :
+                        metric == BrawlMetric.Strength ? "Adjusted average rating gain per appearance" :
                         column.CompareToOtherCombinations && focus.Commander != Commander.None ? "Compare modifiers vs. absence and combinations vs. all other combinations" :
                         column.CompareToOtherCombinations ? "Adjusted change vs. other combinations" :
                         "Adjusted change vs. games without the modifier")</span>
                 </div>
-                <BrawlMatrix Response="data" Selected="column" Commander="focus.Commander" Improvement="improvement" OnSelect="Select" />
+                <BrawlMatrix Response="data" Selected="column" Commander="focus.Commander" Metric="metric" OnSelect="Select" OnOverall="ShowOverall" />
             }
         }
         else

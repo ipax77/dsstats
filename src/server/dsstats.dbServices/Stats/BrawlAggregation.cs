@@ -208,11 +208,11 @@ internal static class BrawlAggregation
     internal static BrawlCell Score(BrawlSample target, BrawlSample reference, double baseline,
         int combinations, Dictionary<string, int> companions)
     {
-        var strength = Support(target.Replays, target.Players);
+        var strength = BrawlSample.GetSupport(target.Replays, target.Players);
         int n = Math.Min(target.Replays, reference.Replays);
         var difference = target.Replays == 0 ? BrawlSupport.NoData :
             reference.Replays == 0 ? BrawlSupport.NoAlternative :
-            Support(n, Math.Min(target.Players, reference.Players));
+            BrawlSample.GetSupport(n, Math.Min(target.Players, reference.Players));
         var delta = target.AvgGain - reference.AvgGain;
         return new(target, reference, delta,
             strength >= BrawlSupport.VerySparse ? baseline + Weight(target.Replays) * (target.AvgGain - baseline) : null,
@@ -220,13 +220,5 @@ internal static class BrawlAggregation
             strength, difference, combinations, companions);
 
         static double Weight(int n) => n / (n + 100d);
-        static BrawlSupport Support(int replays, int players) => replays switch
-        {
-            0 => BrawlSupport.NoData,
-            _ when replays < 10 || players < 3 => BrawlSupport.Insufficient,
-            < 50 => BrawlSupport.VerySparse,
-            < 200 => BrawlSupport.Preliminary,
-            _ => BrawlSupport.Supported
-        };
     }
 }
