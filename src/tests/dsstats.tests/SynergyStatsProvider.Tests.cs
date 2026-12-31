@@ -11,6 +11,45 @@ namespace dsstats.tests;
 public sealed class SynergyStatsProviderTests
 {
     [TestMethod]
+    public async Task BrawlStatsUseOnlyTheCommanderRatingWhenAllIsAlsoPresent()
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+        var db = fixture.Context;
+        var date = new DateTime(2026, 2, 15);
+        await SeedReplayAsync(db, 1, date, GameMode.BrawlCommanders, ratingType: RatingType.Brawl);
+        db.ReplayRatings.Add(new ReplayRating
+        {
+            ReplayId = 1,
+            RatingType = RatingType.All,
+            ReplayPlayerRatings = db.ReplayPlayers.Local.Select(p => new ReplayPlayerRating
+            {
+                ReplayPlayerId = p.ReplayPlayerId,
+                PlayerId = p.PlayerId,
+                RatingType = RatingType.All,
+                RatingDelta = 99
+            }).ToList()
+        });
+        db.Replays.Add(new Replay { GameMode = GameMode.BrawlStandard, PlayerCount = 6, Gametime = date });
+        await db.SaveChangesAsync();
+
+        var request = CreateRequest();
+        request.RatingType = RatingType.Brawl;
+        var counts = new CountStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var synergy = new SynergyStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var timeline = new TimelineStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var player = new ToonIdDto { Region = 1, Realm = 1, Id = 102 };
+
+        var result = await counts.GetStatsAsync(request);
+        Assert.AreEqual(1, result.Count);
+        Assert.AreEqual(6, result.CountEnts.Sum(x => x.Count));
+        Assert.AreEqual(1, (await counts.GetUserStatsAsync(request, player)).CountEnts.Single().Count);
+        Assert.AreEqual(6, (await synergy.GetStatsAsync(request)).SynergyEnts.Sum(x => x.Games));
+        Assert.AreEqual(20d, (await synergy.GetUserStatsAsync(request, player)).SynergyEnts.Single().AvgGain);
+        Assert.AreEqual(6, (await timeline.GetStatsAsync(request)).TimelineEnts.Count);
+        Assert.AreEqual(20d, (await timeline.GetUserStatsAsync(request, player)).TimelineEnts.Single().Steps.Single().AvgGain);
+    }
+
+    [TestMethod]
     public async Task GetStatsAsync_ShouldReturnGroupedCommanderTeammateStats()
     {
         await using var fixture = await TestFixture.CreateAsync();

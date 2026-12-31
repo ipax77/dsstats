@@ -14,6 +14,19 @@ namespace dsstats.tests;
 [TestClass]
 public class RatingsServiceTests
 {
+    [TestMethod]
+    [DataRow(GameMode.BrawlCommanders, 6, false, true)]
+    [DataRow(GameMode.BrawlCommanders, 6, true, true)]
+    [DataRow(GameMode.BrawlCommanders, 4, false, false)]
+    [DataRow(GameMode.BrawlStandard, 6, false, false)]
+    [DataRow(GameMode.BrawlStandard, 6, true, false)]
+    public void OnlySixPlayerBrawlCommandersAddsBrawlToAll(GameMode mode, int players, bool te, bool hasBrawl)
+    {
+        var types = RatingService.GetRatingTypes(new ReplayCalcDto { GameMode = mode, PlayerCount = players, TE = te });
+
+        Assert.IsTrue(types.SetEquals(hasBrawl ? [RatingType.All, RatingType.Brawl] : [RatingType.All]));
+    }
+
     private ServiceProvider BuildServiceProvider(out SqliteConnection connection)
     {
         var services = new ServiceCollection();

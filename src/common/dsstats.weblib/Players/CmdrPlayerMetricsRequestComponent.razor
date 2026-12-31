@@ -43,7 +43,7 @@
                             <option value="@cmdr">@cmdr</option>
                         }
                     }
-                    else if (Request.RatingType == RatingType.Commanders || Request.RatingType == RatingType.CommandersTE)
+                    else if (Request.RatingType is RatingType.Commanders or RatingType.CommandersTE or RatingType.Brawl)
                     {
                         @foreach (Commander cmdr in Enum.GetValues(typeof(Commander)))
                         {
@@ -96,7 +96,7 @@
     {
         if (e.FieldIdentifier.FieldName == nameof(CmdrStrenghtRequest.RatingType))
         {
-            if (Request.RatingType == RatingType.Commanders)
+            if (Request.RatingType is RatingType.Commanders or RatingType.Brawl)
             {
                 Request.Interest = Commander.Abathur;
             }

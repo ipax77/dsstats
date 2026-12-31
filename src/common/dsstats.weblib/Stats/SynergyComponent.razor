@@ -48,7 +48,7 @@
         </div>
         <div class="col-auto">
             <p class="text-warning bgchart2 p-2 border rounded" style="max-width: 520px;">
-                <strong>Synergy</strong> measures how effectively this commander performs alongside teammates in <strong>Commanders 3v3</strong>.
+                <strong>Synergy</strong> measures how effectively this commander performs alongside teammates in <strong>@StatsRequest.RatingType 3v3</strong>.
             </p>
             <div class="table-responsive" style="max-height: 70vh; max-width: 520px;">
                 <table class="tptable w-auto">
@@ -267,7 +267,8 @@
     {
         if (ReferenceEquals(previousRequest, StatsRequest)) return;
         previousRequest = StatsRequest;
-        StatsRequest.RatingType = RatingType.Commanders;
+        if (StatsRequest.RatingType != RatingType.Brawl)
+            StatsRequest.RatingType = RatingType.Commanders;
         _ = LoadData(notifyParent: false, resetSelection: true);
     }
 

@@ -130,7 +130,8 @@
     {
         if (ReferenceEquals(previousRequest, StatsRequest)) return;
         previousRequest = StatsRequest;
-        StatsRequest.RatingType = RatingType.Commanders;
+        if (StatsRequest.RatingType != RatingType.Brawl)
+            StatsRequest.RatingType = RatingType.Commanders;
         _ = LoadData(notifyParent: false, resetSelection: true);
     }
 

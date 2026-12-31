@@ -9,7 +9,17 @@ public static class ReplayRules
         {
             (GameMode.Standard, 6) => isTE ? RatingType.StandardTE : RatingType.Standard,
             (GameMode.Commanders, 6) => isTE ? RatingType.CommandersTE : RatingType.Commanders,
+            (GameMode.BrawlCommanders, 6) => RatingType.Brawl,
             _ => RatingType.All,
+        };
+
+    public static GameMode? GetRatingGameMode(RatingType type)
+        => type switch
+        {
+            RatingType.Standard or RatingType.StandardTE => GameMode.Standard,
+            RatingType.Commanders or RatingType.CommandersTE => GameMode.Commanders,
+            RatingType.Brawl => GameMode.BrawlCommanders,
+            _ => null,
         };
 
     public static bool IsLeaver(int replayDuration, int playerDuration)

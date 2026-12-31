@@ -9,6 +9,12 @@ public class CountStatsProvider(IDbContextFactory<DsstatsContext> contextFactory
 {
     public override StatsType StatsType => StatsType.Count;
 
+    // Counts include unrated replays, so their mode cannot be inferred from a rating row.
+    private static IQueryable<Replay> GetReplays(DsstatsContext context, RatingType type)
+        => type == RatingType.Brawl
+            ? context.Replays.Where(r => r.GameMode == GameMode.BrawlCommanders && r.PlayerCount == 6)
+            : context.Replays;
+
     public override async Task<CountResponse> GetStatsAsync(StatsRequest request, CancellationToken token = default)
     {
         var memKey = request.GetMemKey(StatsType);
@@ -39,13 +45,14 @@ public class CountStatsProvider(IDbContextFactory<DsstatsContext> contextFactory
         var f = StatsFilterResolver.Resolve(request);
 
         var query =
-            from r in context.Replays
+            from r in GetReplays(context, request.RatingType)
             from rp in r.Players
             join rr in context.Set<ReplayRating>()
                 on r.ReplayId equals rr.ReplayId into rrGrouping
             from grr in rrGrouping.DefaultIfEmpty()
             join rpr in context.Set<ReplayPlayerRating>()
-                on rp.ReplayPlayerId equals rpr.ReplayPlayerId into rprGrouping
+                on new { rp.ReplayPlayerId, grr.ReplayRatingId }
+                equals new { rpr.ReplayPlayerId, rpr.ReplayRatingId } into rprGrouping
             from grpr in rprGrouping.DefaultIfEmpty()
             where
                 r.Gametime >= f.FromDate &&
@@ -78,7 +85,7 @@ public class CountStatsProvider(IDbContextFactory<DsstatsContext> contextFactory
         var f = StatsFilterResolver.Resolve(request);
 
         var baseQuery =
-            from r in context.Replays
+            from r in GetReplays(context, request.RatingType)
             join rr in context.Set<ReplayRating>()
                 on r.ReplayId equals rr.ReplayId into rrGrouping
             from grr in rrGrouping.DefaultIfEmpty()
@@ -139,13 +146,14 @@ public class CountStatsProvider(IDbContextFactory<DsstatsContext> contextFactory
         if (playerId == 0) return new();
 
         var query =
-            from r in context.Replays
+            from r in GetReplays(context, request.RatingType)
             from rp in r.Players
             join rr in context.Set<ReplayRating>()
                 on r.ReplayId equals rr.ReplayId into rrGrouping
             from grr in rrGrouping.DefaultIfEmpty()
             join rpr in context.Set<ReplayPlayerRating>()
-                on rp.ReplayPlayerId equals rpr.ReplayPlayerId into rprGrouping
+                on new { rp.ReplayPlayerId, grr.ReplayRatingId }
+                equals new { rpr.ReplayPlayerId, rpr.ReplayRatingId } into rprGrouping
             from grpr in rprGrouping.DefaultIfEmpty()
             where
                 r.Gametime >= f.FromDate &&
@@ -172,7 +180,7 @@ public class CountStatsProvider(IDbContextFactory<DsstatsContext> contextFactory
         var ents = await query.ToListAsync(token);
 
         var baseQuery =
-            from r in context.Replays
+            from r in GetReplays(context, request.RatingType)
             from rp in r.Players
             join rr in context.Set<ReplayRating>()
                 on r.ReplayId equals rr.ReplayId into rrGrouping
@@ -221,8 +229,7 @@ public class CountStatsProvider(IDbContextFactory<DsstatsContext> contextFactory
         {
             RatingType.Standard => ents.Where(x => (int)x.Commander > 0 && (int)x.Commander <= 3),
             RatingType.StandardTE => ents.Where(x => (int)x.Commander > 0 && (int)x.Commander <= 3),
-            RatingType.Commanders => ents.Where(x => (int)x.Commander >= 10),
-            RatingType.CommandersTE => ents.Where(x => (int)x.Commander >= 10),
+            RatingType.Commanders or RatingType.CommandersTE or RatingType.Brawl => ents.Where(x => (int)x.Commander >= 10),
             _ => ents
         }).OrderByDescending(o => o.Count).ToList();
     }

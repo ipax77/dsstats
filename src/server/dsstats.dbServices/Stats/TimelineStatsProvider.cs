@@ -45,14 +45,8 @@ public sealed class TimelineStatsProvider(IDbContextFactory<DsstatsContext> cont
             .Select(s => s.PlayerId)
             .FirstOrDefaultAsync(token);
 
-        GameMode gameMode = request.RatingType switch
-        {
-            RatingType.Standard => GameMode.Standard,
-            RatingType.StandardTE => GameMode.Standard,
-            _ => GameMode.Commanders
-        };
-
-        bool isTE = request.RatingType == RatingType.StandardTE || request.RatingType == RatingType.CommandersTE ? true : false;
+        var gameMode = ReplayRules.GetRatingGameMode(request.RatingType) ?? GameMode.Commanders;
+        bool isTE = request.RatingType is RatingType.StandardTE or RatingType.CommandersTE;
 
         var query =
             from r in context.Replays
@@ -66,7 +60,7 @@ public sealed class TimelineStatsProvider(IDbContextFactory<DsstatsContext> cont
                 r.Gametime >= f.FromDate &&
                 (!f.HasToDate || r.Gametime < f.ToDate) &&
                 r.GameMode == gameMode &&
-                r.TE == isTE &&
+                (request.RatingType == RatingType.Brawl || r.TE == isTE) &&
                 r.PlayerCount == 6 &&
                 rr.RatingType == request.RatingType &&
                 (request.WithLeavers || rr.LeaverType == LeaverType.None) &&
@@ -132,6 +126,7 @@ public sealed class TimelineStatsProvider(IDbContextFactory<DsstatsContext> cont
     {
         await using var context = await contextFactory.CreateDbContextAsync(token);
         var f = StatsFilterResolver.Resolve(request);
+        var gameMode = request.RatingType == RatingType.Brawl ? GameMode.BrawlCommanders : GameMode.Commanders;
 
         var query =
             from r in context.Replays
@@ -144,7 +139,7 @@ public sealed class TimelineStatsProvider(IDbContextFactory<DsstatsContext> cont
             where
                 r.Gametime >= f.FromDate &&
                 (!f.HasToDate || r.Gametime < f.ToDate) &&
-                r.GameMode == GameMode.Commanders &&
+                r.GameMode == gameMode &&
                 r.PlayerCount == 6 &&
                 rr.RatingType == request.RatingType &&
                 (request.WithLeavers || rr.LeaverType == LeaverType.None) &&

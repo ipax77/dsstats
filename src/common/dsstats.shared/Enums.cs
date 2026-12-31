@@ -64,6 +64,7 @@ public enum RatingType
     Commanders = 2,
     StandardTE = 3,
     CommandersTE = 4,
+    Brawl = 5,
 }
 
 public enum LeaverType

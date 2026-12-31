@@ -28,6 +28,8 @@ public sealed class SessionProgressTests
     [DataRow(GameMode.Commanders, 6, "TE in the middle", RatingType.Commanders)]
     [DataRow(GameMode.Commanders, 6, "Direct Strike TE", RatingType.CommandersTE)]
     [DataRow(GameMode.CommandersHeroic, 6, "Direct Strike TE", RatingType.All)]
+    [DataRow(GameMode.BrawlCommanders, 6, "Direct Strike", RatingType.Brawl)]
+    [DataRow(GameMode.BrawlStandard, 6, "Direct Strike", RatingType.All)]
     [DataRow(GameMode.Standard, 5, "Direct Strike TE", RatingType.All)]
     public void DefaultRatingMatchesTheReplayRegardlessOfCollectionOrder(GameMode mode, int players,
         string title, RatingType expected)

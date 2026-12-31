@@ -156,12 +156,7 @@
 			{
 				TimePeriod = Request.TimePeriod,
 				TournamentEdition = Request.RatingType is RatingType.StandardTE or RatingType.CommandersTE,
-				GameModes = Request.RatingType switch
-				{
-					RatingType.Standard or RatingType.StandardTE => [GameMode.Standard],
-					RatingType.Commanders or RatingType.CommandersTE => [GameMode.Commanders],
-					_ => []
-				},
+				GameModes = ReplayRules.GetRatingGameMode(Request.RatingType) is { } mode ? [mode] : [],
 				PosFilters = selectedPlayerId is null ? [] : [new()
 				{
 					Commander = Request.Interest,

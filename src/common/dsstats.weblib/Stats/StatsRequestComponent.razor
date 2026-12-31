@@ -30,8 +30,8 @@
 
             <div class="col-12 col-md-2">
                 <label for="ratingselect" class="col-form-label">Rating Type</label>
-                <InputSelect id="ratingselect" class="form-select" disabled="@(Request.Type == StatsType.Synergy || Request.Type == StatsType.Timeline)" @bind-Value="Request.RatingType">
-                    @foreach (RatingType type in Enum.GetValues(typeof(RatingType)))
+                <InputSelect id="ratingselect" class="form-select" @bind-Value="Request.RatingType">
+                    @foreach (var type in RatingTypes)
                     {
                         <option value="@type">@type</option>
                     }
@@ -86,6 +86,10 @@
 
     [Parameter]
     public EventCallback OnRequestChanged { get; set; }
+
+    private RatingType[] RatingTypes => Request.Type is StatsType.Synergy or StatsType.Timeline
+        ? [RatingType.Commanders, RatingType.Brawl]
+        : Enum.GetValues<RatingType>();
 
     EditContext editContext = null!;
     StatsFilterModal? statsFilterModal;
