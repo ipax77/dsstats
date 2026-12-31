@@ -55,6 +55,7 @@ public sealed class StatsRequest
     public bool WithLeavers { get; set; }
     public StatsFilter? Filter { get; set; }
     public WinrateComparisonRequest? Comparison { get; set; }
+    public BrawlStatsOptions? Brawl { get; set; }
 }
 
 public sealed class UserStatsRequest
@@ -101,6 +102,8 @@ public sealed class FilterRange<T>
 
 public interface IStatsResponse { }
 
+public sealed record BrawlModifierCoverage(int Decoded, int Scheduled, int DecodedWithAura, int ScheduledWithAura);
+
 public sealed class CountResponse : IStatsResponse
 {
     public int Count { get; set; }
@@ -108,6 +111,7 @@ public sealed class CountResponse : IStatsResponse
     public int ReplaysWithoutRating { get; set; }
     public int NoResult { get; set; }
     public int Under5Min { get; set; }
+    public BrawlModifierCoverage? BrawlCoverage { get; init; }
     public List<CountEnt> CountEnts { get; set; } = [];
 }
 

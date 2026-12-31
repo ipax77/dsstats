@@ -1,6 +1,6 @@
 # Brawl stats implementation plan
 
-**Status — proposal.** All tasks are open. Production coverage, development database contents and sample sizes are unverified. Thresholds below are starting points to validate with data.
+**Status — Phases 0, 0.5 and 1A completed on 31 December 2026.** The modifier dashboard has been verified against local MySQL. The scoring thresholds are provisional. Individual Aura choices are planned for Phase 1B.
 
 Players should be able to answer two questions before starting a game.
 
@@ -14,6 +14,7 @@ Use **average Brawl rating gain per player appearance** as the unit of strength 
 | Phase | Deliverable | Ready when |
 | --- | --- | --- |
 | 0 | Development sample and coverage report | A repeatable local dataset exercises real modifier and Aura shapes, with rating provenance documented |
+| 0.5 | Dynamic schedule fallback for 2025 and 2026 | Missing weekly modifiers can be inferred separately from decoded evidence |
 | 1A | Brawl history and modifier matrix | A player can rank commanders for a modifier and see who improves most |
 | 1B | Commander and Aura matrix | A player can compare recorded choices at a fixed slot count and see how much evidence supports each result |
 | 2A | Stacks, builds and uncertainty | A player can compare mixes and repeated picks, with support for each comparison visible |
@@ -25,42 +26,95 @@ Ship 1A and 1B independently. Both use the same observations and scoring rules. 
 
 ## Phase 0 — Get representative games into development
 
-### 0.1 Measure what exists
+Use the existing local `dsstats10` database. Its replay history and player identities provide the context for a full rating recalculation. Production supplies Brawl replay data. Development computes its own ratings. Keep the two environments separate by verifying the server identities as well as the database names.
 
-- [ ] Check the local database first. Check an approved read-only production snapshot or replica next if local coverage is poor. Verify the [MySQL BrawlDetails migration](../src/server/dsstats.migrations.mysql/Migrations/20261221074112_BrawlDetails.cs) and confirm that the source rating job has actually published `RatingType.Brawl`. These are separate prerequisites.
-- [ ] For a bounded UTC game-time window, report distinct six-player Brawl Commanders replays, replays with modifier rows, final Brawl ratings, preliminary ratings, missing Brawl ratings, and the intersection of known modifiers with final ratings and no leavers. Count games before joining to picks.
-- [ ] Break coverage down by week, region, exact modifier combination and Aura slot count. Report complete, partial, missing, excess and unknown selections per player, unique players and the most prolific player's share. Check how often each modifier occurs with different companions.
-- [ ] Record the window, snapshot date, source schema version and aggregate counts. Older replays may gain metadata through backfill. Sampling only recent imports would miss those games.
+### 0.1 Refill procedure
 
-**Decision.** If the local data is adequate, use it. If production has metadata but no published Brawl ratings, use those games for catalog, pick and layout tests. Use deterministic synthetic rating fixtures for scoring tests until a rated snapshot is available. If desired, run the normal rating pipeline against a separate local copy with full relevant history. Label any ratings computed from a slice as synthetic. Never substitute `RatingType.All` or infer a delta from a win.
+- [x] Check [BrawlDetails](../src/server/dsstats.migrations.mysql/Migrations/20261221074112_BrawlDetails.cs) and migration parity. Read production through an encrypted, read-only transaction. Fix the list of replay IDs from `ReplayBrawlModifiers` across all game dates. Backfills include older games.
+- [x] Dry-run exact hash and alias checks, then compare nearby games with the same roster. Check players by ToonId, teams, positions, commanders, game times, seeds, winner and middle changes. Review alternate recordings and duplicates within the source before applying changes.
+- [x] For existing games preserve local IDs and replay contents. Append missing modifiers and compatible pick suffixes following [the merge rules](../src/server/dsstats.dbServices/ImportService.Brawl.cs). Check that picks fit the local recording. Skip conflicts.
+- [x] For missing games allocate local keys, resolve players by ToonId and units and upgrades by name. Carry over roster, spawns, upgrades, recording history, available playback, modifiers and ordered Aura picks. Set a fresh local import time so the combined replay job sees historical games. Keep credentials, raw data and identity mappings out of version control.
+- [x] Apply the additions in a local transaction under the replay identity lock. Check the inserted replay and child counts before commit. Retain a private journal of added keys. Repeat the read-only comparison and check ordinal continuity and pick times.
+- [x] Run [CreateRatings](../src/server/dsstats.ratings/RatingService.cs) over the complete development history. Verify both local connection strings before starting. Use the normal staging tables and atomic publication in the same schema. Keep MySQL redo logging enabled throughout. The standard [CSV loader](../src/server/dsstats.ratings/RatingService.Csv.cs) temporarily disables it instance-wide, so this run uses a temporary local loader with those statements omitted and row counts checked before publication.
+- [x] Verify final Brawl ratings, six matching player deltas per rated game, leaver exclusions, player count publication, staging cleanup and redo status. Report actual sample sizes for the first two views.
 
-### 0.2 Sample and transfer
+### 0.2 Refill record — 31 December 2026 UTC
 
-**Recommended target** — a separate local MySQL development schema such as `dsstats_brawl_dev`, using the normal migrations and a dedicated development connection profile. This preserves existing dev history, avoids conflicting replay and player IDs, and makes a refresh reversible. No new production endpoint is needed.
+Both databases were on `20261223020000_UnitBaseStatCorrections`. Production had 2,149 metadata-bearing games and 15,469 picks, with no Brawl ratings published. Development started with 141,922 Brawl Commanders games, including 109 with metadata and 2,289 picks.
 
-- [ ] Prefer a recent backup or replica. For a live source use a read-only account, a bounded consistent snapshot and a reviewed query plan. Avoid rating table publication during capture. Keep credentials, raw data and identity mappings outside the repository.
-- [ ] Start with all metadata-bearing games in the last 90 days by `Gametime`, capped initially at 5,000 replays. If above the cap, sample deterministically by replay within weeks in proportion to volume. Keep whole rosters. Record selection rules, counts and seed. Expand the window for sparse coverage.
-- [ ] Keep a separate edge-case set for rare combinations, duplicate slots, leavers, incomplete picks, missing metadata and preliminary ratings. Use synthetic cases where necessary. Keep deliberately oversampled cases out of prevalence and ranking checks.
-- [ ] Export a minimal relational snapshot in bounded batches using a fixed set of replay IDs. Use one consistent mapping per entity throughout the export. Preserve repeated appearances of the same player across games.
+| Source disposition | Games |
+| --- | ---: |
+| New games imported | 2,037 |
+| Existing dev games enriched | 85 |
+| Already covered in dev | 25 |
+| Duplicate production recording with identical Aura picks | 1 |
+| Conflict left unchanged | 1 |
+| Total source games reviewed | 2,149 |
 
-| Source | Fields and relationships to preserve |
-| --- | --- |
-| `Players` | One synthetic player per distinct source player, with a unique synthetic ToonId tuple and alias |
-| `Replays` | Local replay key, game time, mode, player count, TE, region, version/build, duration, winner and unique local replay hash |
-| `ReplayPlayers` | Local replay and player keys, local appearance key, actual and selected commander, opponent, team, position, duration and result |
-| `ReplayBrawlModifiers` | Replay key, ordinal, modifier ID and unknown name, including repeats |
-| `ReplayPlayerAuras` | Appearance key, ordinal, Aura ID, unknown name and game loop |
-| `ReplayRatings` | Brawl rows only, local rating and replay keys, leaver type, preliminary flag, average rating and expected win probability |
-| `ReplayPlayerRatings` | Matching Brawl rating, appearance and player keys, rating type, rating before, delta, expected delta and games |
+The conflict was a 300-second local recording of a game whose production recording lasted 1,075 seconds. A pick occurred at 818 seconds. Keep the local game unchanged unless a separate recording upgrade is reviewed. Repeating the comparison found no remaining safe inserts or enrichments.
 
-- [ ] Populate remaining required fields with valid local defaults. Replace names, clans, real ToonIds and identifying hashes before transfer. Omit file paths, replay files, playback, uploads, shares, unrelated account data and live player rating state. Treat even pseudonymised samples as private.
-- [ ] Verify the destination host and schema before writing. Load parents before children with constraints enabled, in a fresh schema. Use the published rating tables, never `*_tmp`. Keep import, matching and rating jobs off the sample. Use the development API against this schema and point the web app at that API.
-- [ ] Compare source and destination counts, slot and stack histograms, distinct players and sums of rating deltas by combination for the selected IDs. Verify six roster members per game, one matching rating per rated appearance, no orphan keys and intact ordinal sequences. Spot-check a repeated pick and a non-Aura game end to end.
-- [ ] Refresh by validating a replacement schema and switching the development profile. Switch back to roll back. Retire private samples when no longer needed. Record the procedure and aggregate validation results alongside the future tooling.
+The transaction created 51 players and added 38,206 spawns, 164,704 spawn unit rows, 181,609 upgrades and 1,980 playback records. Dev now has 143,959 Brawl Commanders games. Of these, 2,231 have metadata spanning 15 February 2020 through 31 December 2026, with 8,371 modifier rows, 96 distinct combinations and 17,052 picks. All picks had known Aura IDs, consecutive ordinals and valid game times.
 
-If the regular dev database already contains the games and only lacks metadata, consider a smaller enrichment pass instead. Dry-run an exact replay hash and unique full-roster identity match, map players by ToonId, and follow [the existing merge rules](../src/server/dsstats.dbServices/ImportService.Brawl.cs). Skip and report conflicts. Preserve existing picks and ratings, verify an idempotent second pass and retain a restorable backup before modifying existing data. The isolated snapshot is preferable when rated games are missing.
+Games with metadata span 137 calendar weeks. Region 1 accounts for 728 games and region 2 for 1,503. Before rating and leaver filters, 35 of the 96 combinations have fewer than ten games.
 
-**Exit check** — document which data is real, which is synthetic and which combinations are still missing. A developer can reproduce the sample without production writes. Automated tests remain independent of it.
+**Modifier catalog check** — 374 games included at least one modifier outside the current enum. Group `ModifierId = 0` by `UnknownName` to preserve `ExpandedArmaments` (322 games), `Overtime` (52) and `Shroud` (8). These counts overlap. Treat the three names as separate choices in filters and exact combinations.
+
+### 0.3 Verified development baseline
+
+The full calculation processed 9,819,619 combined records in 11.61 minutes. The staged CSV counts matched the loaded tables. Publication completed at 09:36 UTC with 503,520 player summaries, no leftover staging tables and redo logging enabled. Across all Brawl history the job published 121,893 final ratings and 731,358 matching player deltas for 62,336 players.
+
+The table covers only games with Brawl metadata. Every eligible game received a final Brawl rating and each rated game had six matching player deltas. The last column counts player appearances with a resolved commander and a complete set of known picks in rated games without leavers.
+
+| Aura slots | Games | Combinations | Rated | Rated without leavers | Usable Aura appearances |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 1,031 | 55 | 943 | 675 | — |
+| 1 | 622 | 26 | 597 | 443 | 2,585 |
+| 2 | 93 | 2 | 92 | 60 | 356 |
+| 3 | 183 | 6 | 178 | 131 | 769 |
+| 4 | 116 | 5 | 109 | 82 | 489 |
+| 6 | 186 | 2 | 167 | 132 | 784 |
+| **Total** | **2,231** | **96** | **2,086** | **1,523** | **4,983** |
+
+- The 1,523 rated games without leavers span 74 combinations and 4,740 players. One player accounts for 896 of the 9,138 appearances (9.8%). Show concentration alongside sample sizes.
+- The 848 games with Aura slots in that population yield 4,983 usable selections across 2,916 players, counting each complete build once. Exclusions were 93 missing selections, 10 partial builds and two unresolved commanders.
+- Among 193 observed commander × Aura pairs in single-slot games, 116 meet the proposed minimum of ten distinct games and three players before matching companion modifiers or testing support for the alternatives. The largest cell has 52 games. Expect fewer rankable comparisons after matching.
+
+**Remaining analysis** — check frequent companion modifiers and player concentration within individual cells before tuning thresholds. Keep automated tests independent of the private development data.
+
+## Phase 0.5 — Resolve missing modifiers from the 2025 and 2026 schedules
+
+The [shared resolver](../src/common/dsstats.shared/BrawlSchedule.cs) returns modifier names, their source and the number of Aura slots. Call it when reading Brawl Commanders games. Keep `ReplayDto.BrawlModifiers`, the parser, imports, metadata backfills, database rows and player picks unchanged. No migration or rating recalculation is needed.
+
+### Resolution rules
+
+1. **Decoded** — always take a nonempty recorded list in its original order, including repeated slots, unknown names and extras such as Superscan. Never fill gaps in a decoded list from the calendar.
+2. **Scheduled** — if the list is absent or empty and `includeScheduled` is enabled, use the game start. Prefer the stored start, then a valid recording length via `ReplayTiming.HeaderStart`, then `ReplayTiming.LegacyStart`. Some old games have only an estimated start. Avoid using the replay end date directly for games crossing a reset.
+3. **Unavailable** — leave missing data unresolved for unsupported modes, regions, years, absent timing or decoded-only requests. Exclude unresolved games from both sides of modifier comparisons.
+
+Use the 53 rows from the supplied 2025 calendar, checked against the map's `WeeklyBrawlMutations` slot order. Week 1 begins on January 1. Week 2 starts on Friday, January 3 in 2025 and Friday, January 2 in 2026. Advance every seven days through week 53 and restart on January 1. These are calendar rotations, not ISO week numbers.
+
+| Region | Assumed reset | Evidence and limitations |
+| --- | --- | --- |
+| EU (2) | Friday 00:00 UTC | Consistent with decoded samples in both years |
+| NA (1) | Friday 08:00 UTC | Ten games on 25 December 2026 still had six Aura slots through 07:59 UTC. The 2025 validation sample covers EU only |
+
+Use the same regional offset at the January boundary. Both UTC and regional start dates must be in 2025–2026. For example, NA at 07:59 UTC on 1 January 2026 is still in the last rotation of 2025. The offsets are provisional. The sample does not establish exact reset minutes or daylight-saving behaviour. Recheck boundary games when more decoded evidence arrives.
+
+### Implemented surfaces and checks
+
+- [x] [Replay details](../src/common/dsstats.weblib/Replays/ReplayBrawl.razor) labels scheduled modifiers and shows the available slots. It never infers selected Auras, bonuses or extra settings.
+- [x] The global [Brawl Count view](../src/common/dsstats.weblib/Stats/CountComponent.razor) shows modifier coverage and games with Aura slots. **Include scheduled modifiers** defaults on and only changes that summary. The [provider](../src/server/dsstats.dbServices/Stats/CountStatsProvider.cs) returns separate decoded and scheduled totals in the same cached response. Each replay contributes once, including games with repeated slots. A game with only an All rating is unrated for Brawl.
+- [x] Test both years, regions, cutoffs, missing data, repeated modifiers, decoded precedence, rendering and cache refresh after metadata enrichment. See [calendar tests](../src/tests/dsstats.tests/BrawlSchedule.Tests.cs) and [coverage tests](../src/tests/dsstats.tests/SynergyStatsProvider.Tests.cs).
+- [x] Validate against local MySQL in read-only mode. The calendar matched all 361 decoded games in 2025 and all 1,423 in 2026 across the observed regions, including every rotation in 2026. Compare names with multiplicity and ignore the extra Superscan setting for this check only.
+
+| Dev sample | Decoded | Additional scheduled | Combined |
+| --- | ---: | ---: | ---: |
+| Six-player games with modifiers, all dates | 2,212 | 26,241 | 28,453 |
+| Of those, games with Aura slots | 1,191 | 13,599 | 14,790 |
+| Final Brawl rating and no leavers | 1,523 | 18,502 | 20,025 |
+| Usable Aura appearances | 4,983 | 0 | 4,983 |
+
+The earlier estimate of 17,822 additional rated games without leavers excluded broad windows around resets. The implemented offsets include those windows and leave uncertainty near the boundaries. The validation checks agreement on available evidence and cannot establish the true modifiers of every missing game.
 
 ## Shared rules for phases 1 and 2
 
@@ -69,7 +123,7 @@ If the regular dev database already contains the games and only lacks metadata, 
 - Follow [ReplayRules](../src/common/dsstats.shared/ReplayRules.cs). Include `GameMode.BrawlCommanders`, six players and either TE value. Use `ReplayPlayer.Race` for the actual commander. Keep unresolved Random, unknown and standard races out of commander rankings and report exclusions.
 - Join replay to `ReplayRating` by replay ID and Brawl rating type. Join `ReplayPlayerRating` by **both** replay rating ID and replay player ID. Verify Brawl type and matching player. Exclude preliminary ratings and leaver games from rankings by default. Report their counts separately. Flag inconsistent or incomplete rating rosters.
 - Each eligible appearance contributes its signed `RatingDelta` once per relevant cell. Avoid multiplying gains by joining all modifier rows to all pick rows. Group modifiers by replay and picks by appearance first. Preserve per-appearance weighting for the mean and count distinct replays separately for uncertainty.
-- Derive the exact modifier key from sorted names with counts. Keep unknown names distinct. Preserve raw ordinals for diagnostics. A missing modifier list means unavailable metadata. Exclude it from both sides of any modifier comparison. A known list without Aura means zero Aura slots.
+- Resolve each game through Phase 0.5 before grouping. Derive the modifier key from sorted names with counts. Keep unknown names distinct and preserve raw ordinals for diagnostics. A resolved list without Aura means zero Aura slots. Only decoded games can contribute to player Aura analyses.
 - Count literal Aura modifier occurrences to determine available slots. For strength comparisons require a positive slot count and a complete, recognised pick list for that player. Keep incomplete, excess and unknown picks in coverage diagnostics. Their games can still contribute to modifier stats.
 - Apply date, region, rating and other selected common filters identically to both sides of a comparison. Use game time with an inclusive start and exclusive end. Preserve the unfiltered comparison population when selecting a target modifier or Aura.
 
@@ -83,34 +137,61 @@ If the regular dev database already contains the games and only lacks metadata, 
 | Adjusted difference | Weight × observed difference | Rank relative benefits with small samples discounted |
 | Pick rate | Eligible appearances containing the choice divided by all eligible appearances in that context | Observed usage. Available alternatives are unknown |
 
-- [ ] Start with `weight = n / (n + k)`. Use distinct target replays for absolute rankings and the smaller of the two distinct replay counts for differences as a conservative first approximation. Try `k = 100` for the pilot. Evaluate several values on later rotations before settling on a default. This is a ranking heuristic, not a confidence interval.
-- [ ] For absolute strength use the commander's overall eligible Brawl mean in the same period and common filters as baseline. For relative strength shrink towards zero. Show raw values alongside adjusted values. Never add win rate, player rating or pick rate to the score.
-- [ ] Initially leave cells with fewer than 10 distinct replays or 3 distinct players unranked. Require support on both sides for differences. Label 10–49 replays as very sparse and 50–199 as preliminary. Treat these as sample labels only. Show player concentration even for large samples.
-- [ ] Distinguish no data, insufficient support, no comparable alternative and measured zero. Allow counts and descriptive values in sparse details. Withhold recommendations when all choices are sparse. Sort by unrounded adjusted values, then replay count and name for stable ties.
-- [ ] Return appearances, wins, distinct replays and players, average pre-game rating, average gain, comparison counts, baseline, adjusted value and support status. Include the denominator of every percentage. Keep individual identities out of aggregate responses.
+- [x] Start with `weight = n / (n + k)`. Use distinct target replays for absolute rankings and the smaller of the two distinct replay counts for differences as a conservative first approximation. Try `k = 100` for the pilot. Evaluate several values on later rotations before settling on a default. This is a ranking heuristic, not a confidence interval.
+- [x] For absolute strength use the commander's overall eligible Brawl mean in the same period and common filters as baseline. For relative strength shrink towards zero. Show raw values alongside adjusted values. Never add win rate, player rating or pick rate to the score.
+- [x] Initially leave cells with fewer than 10 distinct replays or 3 distinct players unranked. Require support on both sides for differences. Label 10–49 replays as very sparse and 50–199 as preliminary. Treat these as sample labels only. Show player concentration even for large samples.
+- [x] Distinguish no data, insufficient support, no comparable alternative and measured zero. Allow counts and descriptive values in sparse details. Withhold recommendations when all choices are sparse. Sort by unrounded adjusted values, then replay count and name for stable ties.
+- [x] Return appearances, wins, distinct replays and players, average pre-game rating, average gain, comparison counts, baseline, adjusted value and support status. Include the denominator of every percentage. Keep individual identities out of aggregate responses.
 
 **Scoring fixture.** A commander averages +2 overall and +8 across 50 distinct target replays. With the pilot weight of 1/3, adjusted gain is +4. If games without the modifier average +1 across 150 replays, the observed difference is +7 and the adjusted difference is +2.33. These two rankings answer different questions.
 
 ### Shared implementation path
 
-- [ ] Add a new `StatsType.Brawl` without renumbering existing values, a Brawl options object on [StatsRequest](../src/common/dsstats.shared/StatsRequest.cs) and a typed `BrawlStatsResponse : IStatsResponse`. Define views for history, modifiers, Auras, stacks, builds and current combinations as they ship. Accept commander, modifier counts, Aura, slot count, region and existing common filters. Distinguish “contains” from “exact combination”.
-- [ ] Validate bounded dates, known views, counts, combinations and rating type server-side. Reject incompatible filters and unsupported comparison modes. Keep the public view global. Leave `api10/Stats/user` unsupported for Brawl until a personal view is specified. Implement the provider's required user method with an explicit unsupported result or exception and test the controller boundary.
-- [ ] Add `BrawlStatsProvider : StatsProviderBase<BrawlStatsResponse>` in [dbServices/Stats](../src/server/dsstats.dbServices/Stats/). Separate observation queries, scoring and view aggregation. Register through [AddStats](../src/server/dsstats.dbServices/Stats/StatsServiceExtensions.cs) and add typed dispatch to [StatsController](../src/server/dsstats.api/Controllers/StatsController.cs).
-- [ ] Exercise both [database dispatch](../src/server/dsstats.dbServices/Stats/StatsService.cs) and the [HTTP proxy](../src/server/dsstats.apiServices/StatsService.cs) through `IStatsService.GetStatsAsync<T>` and `POST api10/Stats`. The current generic proxy already serialises the request and response. Mirror any new interface operations in both services.
-- [ ] Use cancellable, no-tracking projections with bounded batches. Aggregate in SQL where practical. Check MySQL query plans against existing indexes before proposing migrations. Test that increasing replay count does not introduce per-replay queries.
-- [ ] Extend the cache key with canonical Brawl options, resolved time range and scoring version. Equivalent permutations must share a key. Different counts and filters must never collide. Start with the existing three-hour historical TTL and a shorter current-view TTL. Expose data freshness and refresh after rating publication or metadata backfill, via invalidation or expiry.
-- [ ] Add a dedicated `/brawl` page in `dsstats.web`, linked from navigation and Brawl-filtered Winrate. Put reusable tables, heatmaps and details in `dsstats.weblib/Stats`. Follow [WinratePage](../src/server/dsstats.web/Components/Pages/WinratePage.razor) for shareable query state. Keep database access in the API.
-- [ ] Ship tabs as they become available. Final order is **Current Brawl**, **Modifiers**, **Auras**, **Aura Builds**. Use a zero-centred colour scale, signed values, accessible support labels, keyboard selection and a sortable table on narrow screens. Expose loading, error, empty and stale states. Cancel superseded filter requests.
+- [x] Add `StatsType.Brawl` without renumbering existing values, a Brawl options object on [StatsRequest](../src/common/dsstats.shared/StatsRequest.cs) and a typed [BrawlStatsResponse](../src/common/dsstats.shared/BrawlStats.cs). The matrix includes history. Examples take a commander and page. Both support modifier counts, exact combinations, region and common filters. Extend the options for player picks in Phase 1B.
+- [x] Validate bounded dates, known views, counts, combinations and rating type server-side. Reject incompatible filters and unsupported comparison modes. Keep the public view global. Leave `api10/Stats/user` unsupported for Brawl until a personal view is specified. Implement the provider's required user method with an explicit unsupported result or exception and test the controller boundary.
+- [x] Add `BrawlStatsProvider : StatsProviderBase<BrawlStatsResponse>` in [dbServices/Stats](../src/server/dsstats.dbServices/Stats/). Separate observation queries, scoring and view aggregation. Register through [AddStats](../src/server/dsstats.dbServices/Stats/StatsServiceExtensions.cs) and add typed dispatch to [StatsController](../src/server/dsstats.api/Controllers/StatsController.cs).
+- [x] Exercise both [database dispatch](../src/server/dsstats.dbServices/Stats/StatsService.cs) and the [HTTP proxy](../src/server/dsstats.apiServices/StatsService.cs) through `IStatsService.GetStatsAsync<T>` and `POST api10/Stats`. The current generic proxy already serialises the request and response. Mirror any new interface operations in both services.
+- [x] Use cancellable, no-tracking projections with bounded batches. Aggregate in SQL where practical. Check MySQL query plans against existing indexes before proposing migrations. Test that increasing replay count does not introduce per-replay queries.
+- [x] Extend the cache key with canonical Brawl options, including the scheduled modifier flag for server-filtered rankings, resolved time range and scoring version. Equivalent permutations must share a key. Different counts and filters must never collide. Use the three-hour historical TTL. Phase 2B will need a shorter current-view TTL. Expose data freshness and refresh after rating publication or metadata backfill, via invalidation or expiry.
+- [x] Add a dedicated `/brawl` page in `dsstats.web`, linked from navigation and Brawl-filtered Winrate. Put reusable tables, heatmaps and details in `dsstats.weblib/Stats`. Follow [WinratePage](../src/server/dsstats.web/Components/Pages/WinratePage.razor) for shareable query state. Keep database access in the API.
+- [x] Ship tabs as they become available. Final order is **Current Brawl**, **Modifiers**, **Auras**, **Aura Builds**. Use a zero-centred colour scale, signed values, accessible support labels, keyboard selection and a sortable table on narrow screens. Expose loading, error, empty and stale states. Cancel superseded filter requests.
 
 ## Phase 1A — History and commander strength by modifier
 
-- [ ] Start with a coverage summary and history of exact combinations, showing first and last observed dates, distinct games, share of known games, available slots, rated coverage and player counts. A combination can recur after a gap. Keep separate observed runs when displaying history.
-- [ ] Build a commander × modifier heatmap. Default to adjusted gain. Selecting a column ranks commanders. Selecting a row shows that commander's best and worst contexts. Include an overall baseline column.
-- [ ] Offer **Strongest with** and **Improves most**. The second compares the same commander with the modifier present versus absent in known Brawls. Count repeated modifiers once for presence and expose multiplicity as a filter.
-- [ ] Show frequent companion modifiers and the number of distinct combinations behind each cell. Label this as an observed association. When two modifiers always occur together their individual effects cannot be separated.
-- [ ] Open a detail table with both sample sizes, gain, difference, adjusted score, player concentration, wins and links to matching replay examples. Use a bounded, paged detail request with the same eligibility rules. Avoid returning all replay IDs in the matrix.
+- [x] Start with a coverage summary and history of exact combinations, showing first and last observed dates, distinct games, share of known games, available slots, rated coverage and player counts. A combination can recur after a gap. Keep separate observed runs when displaying history.
+- [x] Build a commander × modifier heatmap. Default to adjusted gain. Selecting a column ranks commanders. Selecting a row shows that commander's best and worst contexts. Include an overall baseline column.
+- [x] Offer **Strongest with** and **Improves most**. The second compares the same commander with the modifier present versus absent in known Brawls. Count repeated modifiers once for presence and expose multiplicity as a filter.
+- [x] Show frequent companion modifiers and the number of distinct combinations behind each cell. Label this as an observed association. When two modifiers always occur together their individual effects cannot be separated.
+- [x] Open a detail table with both sample sizes, gain, difference, adjusted score, player concentration, wins and links to matching replay examples. Use a bounded, paged detail request with the same eligibility rules. Avoid returning all replay IDs in the matrix.
 
-**Exit check** — a replay with Aura ×4, Synergy and Bastion contributes once to each presence column per eligible appearance and once to history. An older replay without metadata cannot enter the “without Bastion” group. A commander can lead on adjusted gain while another leads on improvement.
+**Exit check** — a replay with Aura ×4, Synergy and Bastion contributes once to each presence column per eligible appearance and once to history. An unresolved replay cannot enter the “without Bastion” group. Switching to decoded-only removes scheduled games from both groups. A commander can lead on adjusted gain while another leads on improvement.
+
+### Phase 1A implementation and dev checks
+
+Open `/brawl` from the navigation or Brawl Winrate. The [dashboard](../src/common/dsstats.weblib/Stats/BrawlDashboard.razor) defaults to all dates, both modifier sources, no leavers and the most frequent eligible modifier. The **Through** date is inclusive in the browser. The API receives the following midnight as its exclusive UTC end. A link such as `/brawl?mod=Aura&cmdr=Raynor&metric=difference&decoded=1&detail=1` restores the selection and comparison. History groups the same exact combination into separate runs after more than seven days without an observation. Concurrent variants can overlap. Selecting a run compares its exact combination across all runs in the filtered period.
+
+The [provider](../src/server/dsstats.dbServices/Stats/BrawlStatsProvider.cs) uses a three-hour snapshot and caches up to 32 matrices per snapshot. [Aggregation](../src/server/dsstats.dbServices/Stats/BrawlAggregation.cs) groups appearances in memory. A minimum of four copies includes four or more and compares against zero copies. One to three copies stay in the overall baseline. Exact combinations compare against all other known combinations. History counts all observed players and final ratings, including leavers. Individual rating limits restrict eligible appearances. Examples use five distinct games per page, newest first.
+
+**Local MySQL verification on 31 December 2026** used the existing dev refill. There were 140,287 six-player commander Brawls, 28,453 with known modifiers across 169 observed runs and 20,025 eligible games. Decoded-only left 1,523 eligible games. Independent SQL grouped slots before joining players. The following checks matched the API.
+
+| Raynor sample | Appearances | Distinct games | Wins | Mean Brawl gain |
+| --- | ---: | ---: | ---: | ---: |
+| With Aura, both sources | 6,453 | 5,009 | 3,702 | +4.938 |
+| Without Aura, both sources | 5,384 | 4,281 | 2,969 | +3.839 |
+| At least four Aura slots, both sources | 1,885 | 1,401 | 1,111 | +5.970 |
+| With Aura, decoded only | 499 | 380 | 300 | +6.954 |
+| Without Aura, decoded only | 358 | 290 | 204 | +5.816 |
+
+Raynor led **Strongest with** Aura at +4.93 adjusted gain. Abathur led **Improves most** at +3.80 adjusted difference. The exact decoded Aura ×4, Bountiful and Synergy combination had 54 eligible games. These results concern available slots. Individual picks remain Phase 1B.
+
+| All-time request | First response | Cached repeat | JSON bytes | API working set after first response |
+| --- | ---: | ---: | ---: | ---: |
+| Default, cold process | 6.10 s | 20 ms | 345,854 | 250 MiB |
+| Include leavers, warm snapshot, 26,895 eligible | 871 ms | 19 ms | 347,322 | 262 MiB |
+
+Local debug measurements include serialization. The API started at 140 MiB. EF logged 29 batches of up to 5,000 replays plus 17 appearance queries for batches with known modifiers. Further filters and example pages reused the snapshot. MySQL `EXPLAIN ANALYZE` read 99,797 replay index entries for the first 5,000 qualifying rows. The joins used existing replay, modifier and rating indexes. The dev account cannot read statement digests, so total rows examined across batches were unavailable. Recheck cold scan costs and memory at production volume.
+
+[Phase 1A tests](../src/tests/dsstats.tests/BrawlStats.Tests.cs) cover scoring, eligibility, query counts, refresh after enrichment, paging, API validation, the HTTP proxy and a rendered deep link. The server built successfully and the full test suite passed with 1,184 passed and 20 skipped. Browser checks included keyboard selection, mobile sorting, history, decoded-only mode and opening matching replay details.
 
 ## Phase 1B — Best Auras for each commander
 

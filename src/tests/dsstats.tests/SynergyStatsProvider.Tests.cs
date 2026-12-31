@@ -3,6 +3,7 @@ using dsstats.dbServices.Stats;
 using dsstats.shared;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace dsstats.tests;
@@ -47,6 +48,38 @@ public sealed class SynergyStatsProviderTests
         Assert.AreEqual(20d, (await synergy.GetUserStatsAsync(request, player)).SynergyEnts.Single().AvgGain);
         Assert.AreEqual(6, (await timeline.GetStatsAsync(request)).TimelineEnts.Count);
         Assert.AreEqual(20d, (await timeline.GetUserStatsAsync(request, player)).TimelineEnts.Single().Steps.Single().AvgGain);
+    }
+
+    [TestMethod]
+    public async Task BrawlCountSeparatesDecodedScheduledAndUnavailableReplays()
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+        var db = fixture.Context;
+        var date = new DateTime(2026, 12, 20);
+        await SeedReplayAsync(db, 1, date, GameMode.BrawlCommanders, ratingType: RatingType.Brawl);
+        await SeedReplayAsync(db, 2, date, GameMode.BrawlCommanders, ratingType: RatingType.Brawl);
+        await SeedReplayAsync(db, 3, date.AddYears(-2), GameMode.BrawlCommanders, ratingType: RatingType.Brawl);
+        await SeedReplayAsync(db, 4, date, GameMode.BrawlCommanders, playerCount: 4, ratingType: RatingType.All);
+        await SeedReplayAsync(db, 5, new DateTime(2025, 1, 2), GameMode.BrawlCommanders, ratingType: RatingType.All);
+        db.ReplayBrawlModifiers.AddRange(
+            new ReplayBrawlModifier { ReplayId = 1, Ordinal = 0, ModifierId = BrawlModifier.Stockpile },
+            new ReplayBrawlModifier { ReplayId = 1, Ordinal = 1, ModifierId = BrawlModifier.Stockpile });
+        await db.SaveChangesAsync();
+
+        var request = new StatsRequest { RatingType = RatingType.Brawl, TimePeriod = TimePeriod.AllTime };
+        var provider = new CountStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var counts = await provider.GetStatsAsync(request);
+        Assert.AreEqual(4, counts.Count);
+        Assert.AreEqual(1, counts.ReplaysWithoutRating);
+        Assert.AreEqual(24, counts.CountEnts.Sum(x => x.Count));
+        Assert.AreEqual(new BrawlModifierCoverage(1, 2, 0, 1), counts.BrawlCoverage);
+        Assert.AreEqual(2, await db.ReplayBrawlModifiers.CountAsync());
+
+        db.ReplayBrawlModifiers.Add(new ReplayBrawlModifier { ReplayId = 2, ModifierId = BrawlModifier.Aura });
+        await db.SaveChangesAsync();
+        fixture.MemoryCache.Remove(request.GetMemKey(StatsType.Count));
+        counts = await provider.GetStatsAsync(request);
+        Assert.AreEqual(new BrawlModifierCoverage(2, 1, 1, 0), counts.BrawlCoverage);
     }
 
     [TestMethod]
@@ -173,7 +206,7 @@ public sealed class SynergyStatsProviderTests
         };
     }
 
-    private static async Task SeedReplayAsync(
+    internal static async Task SeedReplayAsync(
         DsstatsContext context,
         int replayId,
         DateTime gametime,
@@ -299,7 +332,7 @@ public sealed class SynergyStatsProviderTests
         await context.SaveChangesAsync();
     }
 
-    private sealed class TestFixture : IAsyncDisposable
+    internal sealed class TestFixture : IAsyncDisposable
     {
         private TestFixture(SqliteConnection connection, DsstatsContext context, IDbContextFactory<DsstatsContext> contextFactory, IMemoryCache memoryCache)
         {
@@ -314,12 +347,13 @@ public sealed class SynergyStatsProviderTests
         public IDbContextFactory<DsstatsContext> ContextFactory { get; }
         public IMemoryCache MemoryCache { get; }
 
-        public static async Task<TestFixture> CreateAsync()
+        public static async Task<TestFixture> CreateAsync(params IInterceptor[] interceptors)
         {
             var connection = new SqliteConnection("Filename=:memory:");
             await connection.OpenAsync();
 
             var options = new DbContextOptionsBuilder<DsstatsContext>()
+                .AddInterceptors(interceptors)
                 .UseSqlite(connection, o => o.MigrationsAssembly("dsstats.migrations.sqlite"))
                 .Options;
 

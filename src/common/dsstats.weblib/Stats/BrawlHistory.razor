@@ -1,0 +1,44 @@
+@using dsstats.shared
+@using static dsstats.weblib.Stats.BrawlDisplay
+
+<section class="panel">
+    <div class="toolbar">
+        <h2>Modifier history</h2>
+        <span>@Response.History.Count observed runs · dates in UTC</span>
+    </div>
+    <p>Select a combination to rank commanders across all its runs in this period. A gap longer than seven days starts a new run.</p>
+    <div class="scroll">
+        <table class="results">
+            <thead>
+                <tr>
+                    <th>First – last seen</th><th>Exact combination</th><th>Aura slots</th>
+                    <th>Games</th><th>Share of @Response.Coverage.Known.ToString("N0")</th>
+                    <th>Final ratings</th><th>Eligible</th><th>Players</th><th>Scheduled</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var run in Response.History.Skip(page * PageSize).Take(PageSize))
+                {
+                    <tr>
+                        <td>@run.First.ToString("dd MMM yyyy") – @run.Last.ToString("dd MMM yyyy")</td>
+                        <td class="combo"><button class="link" @onclick="() => OnSelect.InvokeAsync(new(run.Key, true))">@Label(run.Key)</button></td>
+                        <td>@run.AuraSlots</td><td>@run.Games</td><td>@Share(run.Games, Response.Coverage.Known)</td>
+                        <td>@run.Rated / @run.Games</td><td>@run.Eligible</td><td>@run.Players</td><td>@run.Scheduled</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="pager">
+        <button disabled="@(page == 0)" @onclick="() => page--">Previous</button>
+        <span>Page @(page + 1) of @((Response.History.Count + PageSize - 1) / PageSize)</span>
+        <button disabled="@((page + 1) * PageSize >= Response.History.Count)" @onclick="() => page++">Next</button>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public BrawlStatsResponse Response { get; set; } = null!;
+    [Parameter] public EventCallback<BrawlFocus> OnSelect { get; set; }
+    private const int PageSize = 15;
+    private int page;
+}

@@ -72,6 +72,28 @@
             </div>
         </div>
     </div>
+    @if (response.BrawlCoverage is { } coverage)
+    {
+        var known = coverage.Decoded + (includeScheduled ? coverage.Scheduled : 0);
+        var withAura = coverage.DecodedWithAura + (includeScheduled ? coverage.ScheduledWithAura : 0);
+        <section class="ms-1 my-2" aria-label="Brawl modifier coverage">
+            <div class="d-flex flex-wrap gap-3 align-items-center">
+                <strong>Brawl modifier coverage</strong>
+                <label class="d-flex align-items-center gap-2">
+                    <input type="checkbox" class="form-check-input mt-0" @bind="includeScheduled" />
+                    Include scheduled modifiers
+                </label>
+            </div>
+            <div aria-live="polite">
+                @Data.GetNumberString(known) of @Data.GetNumberString(response.Count) replays with modifiers
+                · @Data.GetNumberString(withAura) with Aura slots
+            </div>
+            <small class="text-body-secondary">
+                @Data.GetNumberString(coverage.Decoded) decoded · @Data.GetNumberString(coverage.Scheduled) inferred
+                from the 2025–2026 schedule. The schedule provides no individual Aura picks.
+            </small>
+        </section>
+    }
     <div class="row mt-1">
         <div class="col-auto">
             @if (response != null)
@@ -130,6 +152,7 @@
     CountChart? countChart;
     StatsRequestComponent? statsRequestComponent;
     bool isLoading = true;
+    private bool includeScheduled = true;
     private readonly CancellationTokenSource cts = new();
     private bool disposed;
 

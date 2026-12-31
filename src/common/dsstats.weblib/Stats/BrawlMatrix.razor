@@ -1,0 +1,191 @@
+@using dsstats.shared
+@using static dsstats.weblib.Stats.BrawlDisplay
+
+<section class="panel">
+    <div class="toolbar">
+        <label>Rank by
+            <select value="@ColumnId(Selected)" @onchange="SelectColumn" disabled="@(Commander != Commander.None)">
+                @foreach (var col in Columns)
+                {
+                    <option value="@ColumnId(col)">@(col.Exact ? "Exact · " : "")@Label(col.Key)</option>
+                }
+            </select>
+        </label>
+        @if (!Selected.CompareToOtherCombinations)
+        {
+            var name = Selected.Key.Split(',')[0];
+            var max = Response.History.Max(run => run.Key.Split(',').Count(m => m == name));
+            @if (max > 1 || Selected.Key.Contains(','))
+            {
+                <label>Minimum copies
+                    <select value="@Selected.Key.Split(',').Length" @onchange="e => Copies(name, e)">
+                        @for (int n = 1; n <= Math.Max(max, Selected.Key.Split(',').Length); n++)
+                        {
+                            <option value="@n">@n</option>
+                        }
+                    </select>
+                </label>
+            }
+        }
+        <label>Commander
+            <select value="@Commander" @onchange="SelectCommander">
+                <option value="@Commander.None">All commanders</option>
+                @foreach (var name in Response.Baselines.Keys.OrderBy(c => c.ToString()))
+                {
+                    <option value="@name">@name</option>
+                }
+            </select>
+        </label>
+        @if (Commander == Commander.None)
+        {
+            <span>@Selected.Games.ToString("N0") eligible games</span>
+            <button class="link matrix-toggle" @onclick="() => showTable = !showTable">@(showTable ? "Show heatmap" : "Show ranking table")</button>
+        }
+    </div>
+
+    @if (Commander != Commander.None && Response.Baselines.ContainsKey(Commander))
+    {
+        <div class="toolbar">
+            <strong>@Commander by modifier</strong>
+            <button class="link" @onclick="() => OnSelect.InvokeAsync(new(Selected.Key, Selected.Exact))">All commanders</button>
+        </div>
+    }
+    @if (!Rankings.Any(r => r.Cell.Score(Improvement).HasValue))
+    {
+        <p>No choices meet the ranking threshold. Select a row to inspect the available sample.</p>
+    }
+    @if (!showTable && Commander == Commander.None)
+    {
+        <div class="heat">
+            <div class="legend">
+                <span>−@Scale</span><i></i><span>+@Scale</span>
+                <span>· Below threshold</span><span>— No data</span><span>n/a No comparison</span>
+                <span>Select a commander or modifier to rank it. Select a score for details.</span>
+            </div>
+            <div @key="Selected" class="scroll grid-scroll" tabindex="0" aria-label="Scroll commander heatmap">
+                <table class="matrix">
+                    <thead>
+                        <tr>
+                            <th class="sticky">Commander</th>
+                            <th title="Average gain across all eligible appearances">Overall</th>
+                            @foreach (var col in Columns)
+                            {
+                                <th scope="col" class="@(col == Selected ? "active-column" : null)">
+                                    <button title="@Label(col.Key)" @onclick="() => Choose(col)">
+                                        @(col.Exact ? "Exact" : Label(col.Key)) @(col == Selected ? "↓" : "")
+                                    </button>
+                                </th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in DefaultOrder)
+                        {
+                            <tr @key="row.Commander">
+                                <th scope="row" class="sticky">
+                                    <button @onclick="() => OnSelect.InvokeAsync(new(Selected.Key, Selected.Exact, row.Commander))">
+                                        <span class="preload-@row.Commander.ToString().ToLowerInvariant()"></span>@row.Commander
+                                    </button>
+                                </th>
+                                <td>@Gain(Response.Baselines[row.Commander].AvgGain)</td>
+                                @foreach (var col in Columns)
+                                {
+                                    var cell = col.Cells[row.Commander];
+                                    var score = cell.Score(Improvement);
+                                    var label = $"{row.Commander} · {Label(col.Key)} · {Gain(score)} · {Support(cell.Support(Improvement))} · {cell.With.Replays} games · {cell.With.Players} players";
+                                    <td class="@(col == Selected ? "active-column" : null)">
+                                        <button style="@Color(score)" title="@label" aria-label="@label"
+                                                @onclick="() => Inspect(col, row.Commander)">
+                                            @(score.HasValue ? Gain(score) : Placeholder(cell.Support(Improvement)))
+                                        </button>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    <div class="scroll @(!showTable && Commander == Commander.None ? "mobile-only" : "")">
+        <table class="results">
+            <thead>
+                <tr>
+                    @foreach (var heading in new[] { Commander == Commander.None ? "Commander" : "Modifier", "Adjusted", "Avg gain", "Games", "Players" })
+                    {
+                        <th><button @onclick="() => Sort(heading)">@heading @(sort == heading ? descending ? "↓" : "↑" : "")</button></th>
+                    }
+                    <th>Sample</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Rankings)
+                {
+                    <tr @key="(row.Commander, row.Column.Key, row.Column.Exact)">
+                        <td><button class="link" @onclick="() => Inspect(row.Column, row.Commander)">@row.Name</button></td>
+                        <td style="@Color(row.Cell.Score(Improvement))">@Gain(row.Cell.Score(Improvement))</td>
+                        <td>@Gain(row.Cell.With.AvgGain)</td>
+                        <td>@row.Cell.With.Replays</td>
+                        <td>@row.Cell.With.Players</td>
+                        <td>@Support(row.Cell.Support(Improvement))</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public BrawlStatsResponse Response { get; set; } = null!;
+    [Parameter, EditorRequired] public BrawlColumn Selected { get; set; } = null!;
+    [Parameter] public Commander Commander { get; set; }
+    [Parameter] public bool Improvement { get; set; }
+    [Parameter] public EventCallback<BrawlFocus> OnSelect { get; set; }
+
+    private bool showTable;
+    private string sort = "Adjusted";
+    private bool descending = true;
+    private const int Scale = 12;
+    private sealed record Row(string Name, Commander Commander, BrawlColumn Column, BrawlCell Cell);
+    private IEnumerable<BrawlColumn> Columns => Response.Columns.OrderByDescending(c => c == Selected)
+        .ThenByDescending(c => c.Games).ThenBy(c => c.Key, StringComparer.Ordinal);
+    private IEnumerable<Row> Rows => Commander != Commander.None && Response.Baselines.ContainsKey(Commander)
+        ? Columns.Select(c => new Row((c.Exact ? "Exact · " : "") + Label(c.Key), Commander, c, c.Cells[Commander]))
+        : Selected.Cells.Select(x => new Row(x.Key.ToString(), x.Key, Selected, x.Value));
+
+    private IEnumerable<Row> DefaultOrder => Rows.OrderByDescending(x => x.Cell.Score(Improvement))
+        .ThenByDescending(x => x.Cell.With.Replays).ThenBy(x => x.Name, StringComparer.Ordinal);
+
+    private IEnumerable<Row> Rankings => sort switch
+    {
+        "Games" => Ordered(x => x.Cell.With.Replays),
+        "Players" => Ordered(x => x.Cell.With.Players),
+        "Avg gain" => Ordered(x => x.Cell.With.AvgGain),
+        "Adjusted" => descending ? DefaultOrder : Ordered(x => x.Cell.Score(Improvement)),
+        _ => Ordered(x => x.Name)
+    };
+
+    private IEnumerable<Row> Ordered<T>(Func<Row,T> key) =>
+        (descending ? Rows.OrderByDescending(key) : Rows.OrderBy(key)).ThenBy(x => x.Name, StringComparer.Ordinal);
+    private static string ColumnId(BrawlColumn col) => (col.Exact ? "=" : "") + col.Key;
+    private Task SelectColumn(ChangeEventArgs args) => Choose(Columns.First(c => ColumnId(c) == args.Value?.ToString()));
+    private Task SelectCommander(ChangeEventArgs args) =>
+        OnSelect.InvokeAsync(new(Selected.Key, Selected.Exact, Enum.Parse<Commander>(args.Value!.ToString()!)));
+    private Task Choose(BrawlColumn col) => OnSelect.InvokeAsync(new(col.Key, col.Exact));
+    private Task Inspect(BrawlColumn col, Commander cmdr) => OnSelect.InvokeAsync(new(col.Key, col.Exact, cmdr, true));
+    private Task Copies(string name, ChangeEventArgs args) =>
+        OnSelect.InvokeAsync(new(string.Join(",", Enumerable.Repeat(name, int.Parse(args.Value!.ToString()!))), false, Commander));
+    private void Sort(string column)
+    {
+        descending = column == sort ? !descending : column is not ("Commander" or "Modifier");
+        sort = column;
+    }
+    private static string Placeholder(BrawlSupport s) => s switch
+    {
+        BrawlSupport.NoData => "—", BrawlSupport.NoAlternative => "n/a", _ => "·"
+    };
+    private static string Color(double? value) => value.HasValue
+        ? FormattableString.Invariant($"background-color:rgba({(value >= 0 ? "14,136,117" : "176,60,74")},{Math.Min(1, Math.Abs(value.Value) / Scale):0.00})")
+        : "";
+}

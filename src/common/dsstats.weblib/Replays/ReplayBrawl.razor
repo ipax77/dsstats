@@ -1,22 +1,35 @@
 @using dsstats.shared
 
-@if (Replay.BrawlModifiers is not { Count: > 0 } modifiers)
+@{
+    var modifiers = BrawlSchedule.Resolve(Replay);
+}
+@if (modifiers.Source == BrawlModifierSource.Unavailable)
 {
     <p class="unavailable">Brawl information unavailable</p>
 }
 else
 {
-    var slots = modifiers.Count(m => m == "Aura");
-    var hasPicks = slots > 0 || Replay.Players.Any(p => p.AuraPicks is { Count: > 0 });
+    var slots = modifiers.AuraSlots;
+    var scheduled = modifiers.Source == BrawlModifierSource.Scheduled;
     <details class="brawl">
         <summary>
-            <strong>Brawl modifiers</strong>
-            @foreach (var group in modifiers.GroupBy(m => m))
+            <strong>@(scheduled ? "Scheduled Brawl modifiers" : "Brawl modifiers")</strong>
+            @foreach (var group in modifiers.Names.GroupBy(m => m))
             {
                 <span class="modifier">@ModifierName(group.Key)@(group.Count() > 1 ? $" ×{group.Count()}" : "")</span>
             }
         </summary>
-        @if (hasPicks)
+        @if (scheduled)
+        {
+            <p class="note">
+                Inferred from the weekly schedule using the region and game start time.
+                @if (slots > 0)
+                {
+                    <span>Individual Aura picks are unavailable.</span>
+                }
+            </p>
+        }
+        else if (slots > 0 || Replay.Players.Any(p => p.AuraPicks is { Count: > 0 }))
         {
             <div class="teams">
                 @foreach (var team in Replay.Players.OrderBy(p => p.TeamId).ThenBy(p => p.GamePos).GroupBy(p => p.TeamId))

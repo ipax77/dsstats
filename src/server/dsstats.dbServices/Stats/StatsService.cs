@@ -71,6 +71,11 @@ public static class StatsRequestExtensions
     private static string GetMemKey(this StatsRequest request, StatsType statsType, bool includeInterest)
     {
         var interestPart = includeInterest ? request.Interest.ToString() : "all";
+        if (statsType == StatsType.Brawl && request.Brawl is { } b)
+        {
+            var f = BrawlStatsProvider.ResolveFilter(request);
+            return FormattableString.Invariant($"Brawl:v1|{request.RatingType}|{interestPart}|{request.WithLeavers}|{f.FromDate:yyyyMMdd}|{f.ToDate:yyyyMMdd}|{f.RatingFrom}-{f.RatingTo}|{f.TeamRatingFrom}-{f.TeamRatingTo}|{f.DurationFrom}-{f.DurationTo}|{f.Exp2WinFrom}-{f.Exp2WinTo}|{b.View}|{b.RegionId}|{b.IncludeScheduled}|{b.Exact}|{BrawlStatsOptions.Key(b.Modifiers)}|{b.Page}");
+        }
 
         var comparisonPart = request.Comparison is null
             ? string.Empty

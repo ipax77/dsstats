@@ -30,6 +30,28 @@ public sealed class ReplayBrawlTests
     }
 
     [TestMethod]
+    public async Task LabelsScheduledModifiersAndLeavesSelectionsUnknown()
+    {
+        var replay = new ReplayDto
+        {
+            GameMode = GameMode.BrawlCommanders, RegionId = 1,
+            GameStartTime = new DateTime(2026, 12, 25, 7, 59, 0), Players = [new()]
+        };
+        var html = await Render(replay);
+        StringAssert.Contains(html, "Scheduled Brawl modifiers");
+        StringAssert.Contains(html, "Aura ×6");
+        StringAssert.Contains(html, "Individual Aura picks are unavailable");
+        Assert.IsFalse(html.Contains("Final bonuses"));
+        Assert.IsNull(replay.BrawlModifiers);
+
+        replay.BrawlModifiers = ["Superscan", "Bastion"];
+        html = await Render(replay);
+        Assert.IsFalse(html.Contains("Scheduled Brawl modifiers"));
+        Assert.IsFalse(html.Contains("Aura ×6"));
+        StringAssert.Contains(html, "Extra · Superscan");
+    }
+
+    [TestMethod]
     public async Task DistinguishesLegacyDataFromNonAuraBrawl()
     {
         var replay = new ReplayDto { GameMode = GameMode.BrawlCommanders };
