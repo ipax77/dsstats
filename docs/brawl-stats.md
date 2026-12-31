@@ -118,7 +118,7 @@ The earlier estimate of 17,822 additional rated games without leavers excluded b
 
 ## SC2Arcade ratings integration before Phase 1B — 31 December 2026
 
-**Implemented and verified offline.** The [nightly crawler](../src/server/sc2arcade.crawler/CrawlerService.cs) already requests these lobbies on both maps. Before this change the [converter](../src/server/sc2arcade.crawler/ArcadeReplayConverter.cs) dropped them and the local development database contained zero Arcade Brawls. Collection needs no additional API requests, S2GS files or schema change.
+The [nightly crawler](../src/server/sc2arcade.crawler/CrawlerService.cs) already requests these lobbies on both maps. Before this change the [converter](../src/server/sc2arcade.crawler/ArcadeReplayConverter.cs) dropped them and the local development database contained zero Arcade Brawls. Collection needs no additional API requests, S2GS files or schema change.
 
 ### How much rating history could this add?
 
@@ -137,12 +137,13 @@ All 10,774 had distinct match hashes. A read-only development check found 90 wit
 - The live v2 converter maps `Weekly Brawl Cmdrs` to `GameMode.BrawlCommanders` and skips `Weekly Brawl` (Standard). Replaying the saved API pages through the updated converter confirmed the table above and left the other 18,663 accepted games unchanged. Before matching against uploads, the 10,774 eligible games updated both player rating types for 8,032 players in memory.
 - Use [the v2 Brawl backfill](../src/tools/sc2arcade.backfill/README.md#seeded-brawl-commanders-v2) for older games. It requires a valid API seed and uses 13 December 2026 UTC as the starting date for the first collection. The seed requirement applies only to the backfill. Legacy v1 archives retain their original eligibility.
 - [Seed matching and fallback](../src/server/dsstats.ratings/RatingService.Arcade.Selection.cs) require the same mode and region for Brawl Commanders. Direct Strike TE is a separate map with mostly private lobbies and supports only Standard and Commanders. Reject inconsistent TE-tagged Brawl uploads as Arcade matches regardless of lobby visibility.
-- After deployment the [nightly job](../src/server/dsstats.api/Services/ArcadeJobService.cs) crawls from UTC midnight five days earlier, matches uploads and runs the [full rebuild](../src/server/dsstats.ratings/RatingService.cs). Older coverage requires a separate backfill. Unlinked games update both player ratings. Only `All` is saved as an Arcade per-game rating. Linked games use the uploaded replay for rating changes. Recheck published counts and cached comparisons after the first rebuild.
+- After deployment the [nightly job](../src/server/dsstats.api/Services/ArcadeJobService.cs) crawls from UTC midnight five days earlier, matches uploads and runs the [full rebuild](../src/server/dsstats.ratings/RatingService.cs). Older coverage requires a separate backfill.
+- Across all modes the rebuild keeps the identity link for coverage counts. An upload takes precedence only if it appears in `CombinedReplays` within the rebuild window and has players on both the winning and losing sides. Otherwise the eligible Arcade result updates player ratings. Each rebuild rechecks existing links so a corrected upload can take precedence later. Arcade Brawls update both `All` and `Brawl` player ratings. Only `All` is stored per Arcade game, including for linked games that contribute through the upload.
 - Keep [commander and Aura observations](../src/server/dsstats.dbServices/Stats/BrawlStatsProvider.cs) upload-only. The response gives SC2 race, teams and results. It lacks Direct Strike commander, modifiers and Aura picks. If showing separate Arcade volume by rotation, label modifiers **Scheduled** and use [BrawlSchedule](../src/common/dsstats.shared/BrawlSchedule.cs) for supported dates and regions only. Estimate game start from match end minus simulation duration where available, with lobby close as a fallback. Using lobby creation instead changed the inferred rotation for three games in this sample.
 
-### Seeded v2 backfill prepared on 31 December 2026
+### Seeded v2 backfill on development — 31 December 2026
 
-The development run covered lobby creation times from 13 December 00:00 through 31 December 11:09 UTC. Both regions reached the cutoff. The local archive stays outside version control. The read-only preview against development `dsstats10` found all 51,187 eligible Arcade keys missing. No import, linking or rating publication was performed.
+The development run covered lobby creation times from 13 December 00:00 through 31 December 11:09 UTC. Both regions reached the cutoff. The local archive stays outside version control. The import added 51,187 games and 677 new players to development `dsstats10`. A second read-only preview found all games present with no summary changes.
 
 | Region | Pages | Seeded Brawls for import | Over 300 seconds before matching |
 | --- | ---: | ---: | ---: |
@@ -150,7 +151,9 @@ The development run covered lobby creation times from 13 December 00:00 through 
 | EU | 1,672 | 24,113 | 23,605 |
 | **Total** | **3,001** | **51,187** | **50,008** |
 
-All 51,187 match hashes were distinct. Only 51,185 seeds were distinct, so keep using lobby keys for deduplication. Of the 50,008 games above the rating cutoff, 49,749 had no local Brawl upload with the same six ToonIds within 12 hours. The other 259 each had one candidate. Seeds agreed for 253 and six uploads lacked a seed. Among the 253 confirmed pairs, 17 uploads failed the duration or winner check. Review these pairs before publication because linking suppresses the Arcade rating contribution even when the upload is unrated.
+All 51,187 match hashes were distinct. Only 51,185 seeds were distinct, so keep using lobby keys for deduplication. Of the 50,008 games above the rating cutoff, 49,749 had no matching upload. The other 259 each had one match. Seeds agreed for 253 and six uploads lacked a seed. Among the 253 confirmed pairs, eight uploads lasted at most 300 seconds, two had no winner and seven failed both checks. Those 17 games use the Arcade result. The other 242 linked games count through their uploads.
+
+The full development rebuild published at 17:07 UTC with MySQL redo logging enabled. It processed 9,869,627 records. Brawl ratings now cover **171,659 games** (121,893 uploads and 49,766 Arcade results) and **65,552 players** (up from 62,336). The Arcade results reached 12,713 players, including 3,216 with no rated Brawl upload. An independent tally of each player's games by source and wins matched every published Brawl rating. Across all modes, the `All` rating gained 65,890 games, including 16,124 previously linked Arcade results with ineligible uploads outside this backfill.
 
 ### S2GS follow-up — lobby commander coverage
 

@@ -76,6 +76,8 @@ public partial class ArcadeMatchDb
         var matcher = (RatingService)services.GetRequiredService<IRatingService>();
         Assert.IsEmpty(await matcher.GetArcadeMatches());
         await importer.InsertReplays([upload]);
+        await using var db = await services.GetRequiredService<IDbContextFactory<DsstatsContext>>().CreateDbContextAsync();
+        await StageRatingUploads(db);
         var matched = await matcher.GetArcadeMatches();
         var link = (await GetOrderdReplayMatches(services)).Single();
         Assert.AreEqual(2L, link.ArcadeReplay.BnetRecordId);

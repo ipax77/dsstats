@@ -17,6 +17,7 @@ public partial class RatingService(
     ILogger<RatingService> logger) : IRatingService
 {
     private readonly SemaphoreSlim ratingLock = new(1, 1);
+    private static readonly DateTime RatingStart = new(2021, 2, 1);
     public async Task CreateRatings()
     {
         await ratingLock.WaitAsync();
@@ -26,13 +27,11 @@ public partial class RatingService(
             await ClearRatings();
             await BatchImportCombinedReplays();
 
-            var arcadeMatches = await GetArcadeMatches();
+            var ratedByUpload = await GetArcadeMatches();
             await StagePlayerReplayCounts();
             int processed = 0;
 
-            // DateTime fromTime = DateTime.MinValue;
-            DateTime fromTime = new DateTime(2021, 2, 1);
-            // DateTime fromTime = new DateTime(2025, 10, 1);
+            DateTime fromTime = RatingStart;
             int take = 50_000;
 
             var playerRatingsStore = new PlayerRatingsStore();
@@ -55,7 +54,7 @@ public partial class RatingService(
                 processed += replays.Count;
                 foreach (var replay in replays)
                 {
-                    bool applyChanges = !(replay.IsArcade && arcadeMatches.Contains(replay.ReplayId));
+                    bool applyChanges = !(replay.IsArcade && ratedByUpload.Contains(replay.ReplayId));
 
                     var ratingTypes = GetRatingTypes(replay);
                     foreach (var ratingType in ratingTypes)
@@ -352,14 +351,21 @@ public partial class RatingService(
 
     internal async Task<HashSet<int>> GetArcadeMatches()
     {
-        await using var context = await contextFactory.CreateDbContextAsync();
         // Daily work follows import time, including newly uploaded historical
         // games. Full historical matching remains an explicit recovery operation.
         await MatchNewDsstatsReplays();
-        var data = await context.ReplayArcadeMatches
-            .Select(s => s.ArcadeReplayId)
-            .ToListAsync();
-        return data.ToHashSet();
+
+        // Keep every identity link for coverage. Suppress the Arcade result only when
+        // this rebuild includes the upload and GetCalcData can form both teams.
+        await using var context = await contextFactory.CreateDbContextAsync();
+        context.Database.SetCommandTimeout(TimeSpan.FromMinutes(20));
+        var ratedByUpload = from link in context.ReplayArcadeMatches
+                            join upload in context.CombinedReplays on link.ReplayId equals upload.ReplayId
+                            where upload.Gametime >= RatingStart
+                               && context.ReplayPlayers.Any(p => p.ReplayId == link.ReplayId && p.TeamId == upload.WinnerTeam)
+                               && context.ReplayPlayers.Any(p => p.ReplayId == link.ReplayId && p.TeamId != upload.WinnerTeam)
+                            select link.ArcadeReplayId;
+        return await ratedByUpload.ToHashSetAsync();
     }
 
     private async Task BatchImportCombinedReplays()
