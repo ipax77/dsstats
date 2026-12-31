@@ -54,6 +54,30 @@ internal static class BrawlDisplay
     internal static string Label(string key) => string.Join(" · ", key.Split(',').CountBy(x => x)
         .Select(g => Name(g.Key) + (g.Value > 1 ? $" ×{g.Value}" : "")));
 
+    internal const int Scale = 12;
+    internal static string Placeholder(BrawlSupport s) => s switch
+    {
+        BrawlSupport.NoData => "—", BrawlSupport.NoAlternative => "n/a", _ => "·"
+    };
+    internal static string Color(double? value, int scale = Scale) => value.HasValue
+        ? FormattableString.Invariant($"background-color:rgba({(value >= 0 ? "14,136,117" : "176,60,74")},{Math.Min(1, Math.Abs(value.Value) / scale):0.00})")
+        : "";
+
+    internal static string Describe(AuraBonus b)
+    {
+        List<string> parts = [];
+        if (b.Range > 0) parts.Add($"+{b.Range} ranged weapon range");
+        if (b.MoveSpeed > 0) parts.Add($"+{b.MoveSpeed} movement speed");
+        if (b.Life > 0) parts.Add($"+{b.Life} life");
+        if (b.Armor > 0) parts.Add($"+{b.Armor} armor (life and shields)");
+        if (b.Damage > 0) parts.Add($"+{b.Damage} damage");
+        if (b.LifeRegen > 0) parts.Add($"+{b.LifeRegen} life/s");
+        if (b.EnergyRegen > 0) parts.Add($"+{b.EnergyRegen}% energy regeneration");
+        if (b.AttackSpeed > 0) parts.Add($"+{b.AttackSpeed}% attack speed");
+        if (b.CooldownSpeed > 0) parts.Add($"+{b.CooldownSpeed}% cooldown and charge recovery speed");
+        return parts.Count == 0 ? "Effect unavailable" : string.Join(" · ", parts);
+    }
+
     internal static string Gain(double? value) => value?.ToString("+0.00;-0.00;0.00") ?? "—";
     internal static string Share(int count, int total) => total == 0 ? "—" : $"{(double)count / total:P1}";
     internal static string Support(BrawlSupport support) => support switch
@@ -70,3 +94,5 @@ internal static class BrawlDisplay
 public enum BrawlMetric { Strength, Difference, Overall }
 
 public sealed record BrawlFocus(string Key, bool Exact, Commander Commander = Commander.None, bool Inspect = false);
+
+public sealed record BrawlAuraFocus(int? Slots, string Key, Commander Commander, BrawlAura Aura, bool Inspect = false);

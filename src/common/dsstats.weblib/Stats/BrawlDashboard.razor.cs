@@ -17,8 +17,10 @@ public partial class BrawlDashboard : IDisposable
     private BrawlFocus focus = new("", false);
     private string? loadedKey, error;
     private BrawlMetric metric;
-    private bool loading, history, disposed;
+    private bool loading, history, auras, disposed;
+    private BrawlAura aura;
     private CancellationTokenSource? pending;
+    private readonly HashSet<string> submittedFilters = [];
     private int region;
     private bool decoded, leavers;
     private DateTime? from, through;
@@ -52,11 +54,11 @@ public partial class BrawlDashboard : IDisposable
                 (range.From, range.To) = (min, max);
         }
 
-        region = int.TryParse(Get("region"), out var id) ? id : 0;
-        from = Date("from");
-        through = Date("through");
-        decoded = Get("decoded") == "1";
-        leavers = Get("leavers") == "1";
+        var appliedRegion = int.TryParse(Get("region"), out var id) ? id : 0;
+        var start = Date("from");
+        var end = Date("through");
+        var decodedOnly = Get("decoded") == "1";
+        var includeLeavers = Get("leavers") == "1";
         metric = Get("metric") switch
         {
             "overall" => BrawlMetric.Overall,
@@ -64,33 +66,46 @@ public partial class BrawlDashboard : IDisposable
             _ => BrawlMetric.Strength
         };
         history = Get("view") == "history";
+        auras = Get("view") == "auras";
+        aura = Enum.TryParse<BrawlAura>(Get("aura"), out var choice) && Enum.IsDefined(choice)
+            ? choice : BrawlAura.Unknown;
+        int? slots = null;
+        if (auras && query["slots"] != null) slots = int.TryParse(Get("slots"), out var n) ? n : 0;
         var applied = new StatsFilter
         {
-            DateRange = new() { From = from ?? new DateTime(2010, 1, 1), To = (through ?? Today).Date.AddDays(through == DateTime.MaxValue.Date ? 0 : 1) }
+            DateRange = new() { From = start ?? new DateTime(2010, 1, 1), To = (end ?? Today).Date.AddDays(end == DateTime.MaxValue.Date ? 0 : 1) }
         };
         Range("rating", applied.RatingRange);
         Range("team", applied.TeamRatingRange);
         Range("duration", applied.DurationRange);
         Range("expectation", applied.Exp2WinRange);
-        // Editing the next filter must not affect paging through the current results.
-        static FilterRange<int> Copy(FilterRange<int> r) => new() { From = r.From, To = r.To };
-        filter = new StatsFilter
+        // A previous Apply can finish navigating while the user is editing the next filter.
+        if (!submittedFilters.Remove(Navigation.Uri))
         {
-            RatingRange = Copy(applied.RatingRange), TeamRatingRange = Copy(applied.TeamRatingRange),
-            DurationRange = Copy(applied.DurationRange), Exp2WinRange = Copy(applied.Exp2WinRange)
-        };
-        var names = Get("mod").Split(',', StringSplitOptions.RemoveEmptyEntries);
+            (region, from, through, decoded, leavers) = (appliedRegion, start, end, decodedOnly, includeLeavers);
+            static FilterRange<int> Copy(FilterRange<int> r) => new() { From = r.From, To = r.To };
+            filter = new StatsFilter
+            {
+                RatingRange = Copy(applied.RatingRange), TeamRatingRange = Copy(applied.TeamRatingRange),
+                DurationRange = Copy(applied.DurationRange), Exp2WinRange = Copy(applied.Exp2WinRange)
+            };
+        }
+        var names = Get(auras ? "combo" : "mod").Split(',', StringSplitOptions.RemoveEmptyEntries);
         var commander = Enum.TryParse<Commander>(Get("cmdr"), out var c) && BrawlStatsOptions.IsCommander(c)
             ? c : Commander.None;
-        focus = new(BrawlStatsOptions.Key(names), Get("exact") == "1",
-            metric == BrawlMetric.Overall ? Commander.None : commander, Get("detail") == "1");
+        focus = new(BrawlStatsOptions.Key(names), auras ? names.Length > 0 : Get("exact") == "1",
+            !auras && metric == BrawlMetric.Overall ? Commander.None : commander, Get("detail") == "1");
         // A single presence column is already part of the unfiltered matrix.
         var extra = names.Length > 1 || focus.Exact;
         request = new StatsRequest
         {
-            Type = StatsType.Brawl, RatingType = RatingType.Brawl, WithLeavers = leavers,
+            Type = StatsType.Brawl, RatingType = RatingType.Brawl, WithLeavers = includeLeavers,
             TimePeriod = TimePeriod.AllTime, Filter = applied,
-            Brawl = new() { IncludeScheduled = !decoded, RegionId = region, Modifiers = extra ? names : [], Exact = focus.Exact }
+            Brawl = new()
+            {
+                View = auras ? BrawlStatsView.Auras : BrawlStatsView.Matrix, AuraSlots = slots,
+                IncludeScheduled = !auras && !decodedOnly, RegionId = appliedRegion, Modifiers = extra ? names : [], Exact = focus.Exact
+            }
         };
         error = BrawlStatsOptions.Validate(request);
         var key = System.Text.Json.JsonSerializer.Serialize(request);
@@ -129,9 +144,12 @@ public partial class BrawlDashboard : IDisposable
         }
     }
 
-    private void Change(params (string Name, object? Value)[] changes)
+    private void Change(params (string Name, object? Value)[] changes) => Navigate(false, changes);
+
+    private void Navigate(bool applyingFilters, params (string Name, object? Value)[] changes)
     {
         var url = Navigation.GetUriWithQueryParameters(changes.ToDictionary(x => x.Name, x => x.Value));
+        if (applyingFilters) submittedFilters.Add(url);
         if (url == Navigation.Uri) _ = Load();
         else Navigation.NavigateTo(url);
     }
@@ -141,7 +159,7 @@ public partial class BrawlDashboard : IDisposable
         static string? Values(FilterRange<int> r, FilterRange<int> defaults) =>
             r.From == defaults.From && r.To == defaults.To ? null : $"{r.From}-{r.To}";
         var d = new StatsFilter();
-        Change(("from", from?.ToString("yyyy-MM-dd")), ("through", through?.ToString("yyyy-MM-dd")),
+        Navigate(true, ("from", from?.ToString("yyyy-MM-dd")), ("through", through?.ToString("yyyy-MM-dd")),
             ("region", region == 0 ? null : region), ("decoded", decoded ? 1 : null), ("leavers", leavers ? 1 : null),
             ("rating", Values(filter.RatingRange, d.RatingRange)), ("team", Values(filter.TeamRatingRange, d.TeamRatingRange)),
             ("duration", Values(filter.DurationRange, d.DurationRange)), ("expectation", Values(filter.Exp2WinRange, d.Exp2WinRange)),
@@ -149,6 +167,12 @@ public partial class BrawlDashboard : IDisposable
     }
 
     private void ShowOverall() => Change(("metric", "overall"), ("cmdr", null), ("detail", null));
+
+    private void SelectAura(BrawlAuraFocus selection) => Change(("slots", selection.Slots),
+        ("combo", selection.Key.Length == 0 ? null : selection.Key),
+        ("cmdr", selection.Commander == Commander.None ? null : selection.Commander.ToString()),
+        ("aura", selection.Aura == BrawlAura.Unknown ? null : selection.Aura.ToString()),
+        ("detail", selection.Inspect ? 1 : null));
 
     private void Select(BrawlFocus selection) => Change(("mod", selection.Key), ("exact", selection.Exact ? 1 : null),
         ("metric", metric == BrawlMetric.Difference ? "difference" : null),

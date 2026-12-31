@@ -29,7 +29,7 @@ public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory
         if (snapshot.Responses.TryGetValue(key, out BrawlStatsResponse? hit)) return hit!;
 
         var response = BrawlAggregation.Calculate(snapshot.Games, snapshot.AsOf, request, ResolveFilter(request), token);
-        if (request.Brawl!.View == BrawlStatsView.Matrix)
+        if (request.Brawl!.View is BrawlStatsView.Matrix or BrawlStatsView.Auras)
             snapshot.Responses.Set(key, response, new MemoryCacheEntryOptions().SetSize(1));
         return response;
     }
@@ -122,11 +122,16 @@ public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory
                     from d in deltas.DefaultIfEmpty()
                     select new
                     {
-                        p.ReplayId,
+                        p.ReplayId, p.ReplayPlayerId,
                         Player = new BrawlAppearance(p.PlayerId, p.Race, p.Result == PlayerResult.Win,
                             (int?)d.ReplayRatingId, (double?)d.RatingBefore, (double?)d.RatingDelta)
                     }).ToListAsync(token);
-                var byGame = players.ToLookup(x => x.ReplayId, x => x.Player);
+                var auraGames = known.Where(g => g.Source == BrawlModifierSource.Decoded && g.Combo!.Slots > 0)
+                    .Select(g => g.Id).ToHashSet();
+                var playerIds = players.Where(p => auraGames.Contains(p.ReplayId)).Select(p => p.ReplayPlayerId).ToArray();
+                var picks = await LoadPicks(db, playerIds, token);
+                var byGame = players.ToLookup(x => x.ReplayId,
+                    x => x.Player with { Picks = picks.GetValueOrDefault(x.ReplayPlayerId) });
                 foreach (var game in known) game.Players = byGame[game.Id].ToArray();
             }
 
@@ -135,6 +140,15 @@ public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory
         }
         games.Sort((a, b) => a.Time != b.Time ? a.Time.CompareTo(b.Time) : a.Id.CompareTo(b.Id));
         return games;
+    }
+
+    private static async Task<Dictionary<int, BrawlPick[]>> LoadPicks(DsstatsContext db, int[] ids, CancellationToken token)
+    {
+        if (ids.Length == 0) return [];
+        var rows = await db.ReplayPlayerAuras.AsNoTracking().Where(a => ids.Contains(a.ReplayPlayerId))
+            .Select(a => new { a.ReplayPlayerId, a.Ordinal, a.AuraId, a.UnknownName }).ToListAsync(token);
+        return rows.GroupBy(a => a.ReplayPlayerId).ToDictionary(g => g.Key, g => g.OrderBy(a => a.Ordinal)
+            .Select(a => new BrawlPick(a.Ordinal, a.UnknownName == null ? a.AuraId : BrawlAura.Unknown)).ToArray());
     }
 }
 
@@ -154,4 +168,6 @@ internal sealed record BrawlGame(int Id, DateTime Time, int Region, int Duration
 }
 
 internal readonly record struct BrawlAppearance(int Player, Commander Commander, bool Win,
-    int? RatingId, double? Rating, double? Gain);
+    int? RatingId, double? Rating, double? Gain, BrawlPick[]? Picks = null);
+
+internal readonly record struct BrawlPick(int Ordinal, BrawlAura Aura);

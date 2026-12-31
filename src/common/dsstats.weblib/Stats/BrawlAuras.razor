@@ -1,0 +1,242 @@
+@using dsstats.shared
+@using static dsstats.weblib.Stats.BrawlDisplay
+
+<section class="panel">
+    <div class="toolbar aura-filters">
+        <h2>@(Matrix.Slots is int n ? $"{n} Aura slot{(n == 1 ? "" : "s")}" : "Aura choices")</h2>
+        <label>Slots · selections
+            <select value="@Matrix.Slots" @onchange="ChangeSlots">
+                @foreach (var slots in Matrix.CompleteBySlots.Keys.Append(Matrix.Slots ?? 0).Where(s => s > 0).Distinct().Order())
+                {
+                    <option value="@slots">@slots · @Matrix.CompleteBySlots.GetValueOrDefault(slots).ToString("N0")</option>
+                }
+            </select>
+        </label>
+        <label class="aura-combo">Exact combination
+            <select value="@Focus.Key" @onchange='e => Choose(Current with { Key = e.Value?.ToString() ?? "", Inspect = Focus.Inspect })'>
+                <option value="">All combinations</option>
+                @foreach (var key in Matrix.Combinations.Keys.Append(Focus.Key).Where(k => k.Length > 0).Distinct()
+                    .OrderByDescending(k => Matrix.Combinations.GetValueOrDefault(k)).ThenBy(k => k))
+                {
+                    <option value="@key">@Label(key) · @Matrix.Combinations.GetValueOrDefault(key)</option>
+                }
+            </select>
+        </label>
+        <label>Commander
+            <select value="@Focus.Commander" @onchange="ChangeCommander">
+                <option value="@Commander.None">All commanders</option>
+                @foreach (var cmdr in Matrix.Cells.Keys.Append(Focus.Commander).Where(c => c != Commander.None).Distinct().OrderBy(c => c.ToString()))
+                {
+                    <option value="@cmdr">@cmdr</option>
+                }
+            </select>
+        </label>
+        @if (All)
+        {
+            <label>Rank by
+                <select value="@Selected" @onchange="ChangeAura">
+                    @foreach (var aura in Choices)
+                    {
+                        <option value="@aura">@aura</option>
+                    }
+                </select>
+            </label>
+        }
+    </div>
+    <details>
+        <summary>@Matrix.Picks.Complete.ToString("N0") complete selections · Decoded only · Pick coverage</summary>
+        <p>Among eligible appearances for these slots and modifiers, @Matrix.Picks.Missing have no picks,
+            @Matrix.Picks.Partial are partial, @Matrix.Picks.Excess have extra picks, @Matrix.Picks.Unknown contain unknown Auras
+            and @Matrix.Picks.InvalidOrder have gaps in pick order. Flags may overlap.</p>
+    </details>
+    @if (Matrix.Cells.Count == 0 || !All && !Matrix.Cells.ContainsKey(Focus.Commander))
+    {
+        <p role="status">No complete recorded selections for these filters. Try another commander, combination or slot count.</p>
+    }
+    else
+    {
+        <p>Adjusted difference in Brawl rating points per appearance.
+            @(Matrix.Slots == 1 ? "Each Aura is compared with all other recorded choices." :
+                "Builds with at least one copy are compared with builds without it. Each build counts once per Aura, so pick rates can total more than 100%.")</p>
+        <details>
+            <summary>How matching works</summary>
+            <p>We compare the same commander and slot count within each exact modifier combination.
+                Only combinations with both groups count. The smaller appearance count weights both means in each combination.
+                Adjusted differences shrink toward zero using the smaller matched game count.</p>
+            <p>Different Auras can match different combinations. Select one combination for a direct comparison.
+                Opponents, teammates, player preferences and the alternatives offered remain uncontrolled.</p>
+        </details>
+        @if (!All && Focus.Inspect && Aura != BrawlAura.Unknown)
+        {
+            <button class="link" @onclick="() => Choose(Current)">← All @Focus.Commander choices</button>
+            <BrawlAuraDetail @key="(Response, Focus.Commander, Aura)" Request="Request" Response="Response"
+                             Commander="Focus.Commander" Aura="Aura" OnCombination="key => Choose(Current with { Key = key, Inspect = true })" />
+        }
+        else
+        {
+            @if (All)
+            {
+                <div class="toolbar">
+                    <strong>@Selected · @Describe(AuraEffects.For(Selected.ToString()))</strong>
+                    <button class="link matrix-toggle" @onclick="() => table = !table">@(table ? "Show heatmap" : "Show ranking table")</button>
+                </div>
+                @if (!table)
+                {
+                    <div class="heat">
+                        <div class="legend">
+                            <span>−@AuraScale</span><i></i><span>+@AuraScale</span>
+                            <span>· Below threshold</span><span>— No data</span><span>n/a No comparison</span>
+                            <span>Select a commander for all choices or a score for matching replays.</span>
+                        </div>
+                        <div class="scroll grid-scroll" tabindex="0" aria-label="Scroll Aura heatmap">
+                            <table class="matrix aura-matrix">
+                                <thead>
+                                    <tr>
+                                        <th class="sticky">Commander</th>
+                                        @foreach (var aura in Choices)
+                                        {
+                                            <th scope="col" class="@(Selected == aura ? "active-column" : null)" aria-sort="@(Selected == aura ? "descending" : null)">
+                                                <button title="@Describe(AuraEffects.For(aura.ToString()))" @onclick="() => Rank(aura)">@aura @(Selected == aura ? "↓" : "")</button>
+                                            </th>
+                                        }
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var row in Ranked)
+                                    {
+                                        <tr @key="row.Commander">
+                                            <th scope="row" class="sticky">
+                                                <button @onclick="() => Choose(Current with { Commander = row.Commander })">
+                                                    <span class="preload-@row.Name.ToLowerInvariant()"></span>@row.Name
+                                                </button>
+                                            </th>
+                                            @foreach (var aura in Choices)
+                                            {
+                                                var cell = Matrix.Cells[row.Commander][aura];
+                                                var label = $"{row.Name} · {aura} · {Gain(cell.AdjustedDifference)} · {Support(cell.Support)} · {cell.MatchedWith.Replays} vs {cell.MatchedWithout.Replays} matched games";
+                                                <td class="@(Selected == aura ? "active-column" : null)">
+                                                    <button style="@Color(cell.AdjustedDifference, AuraScale)" title="@label" aria-label="@label"
+                                                            @onclick="() => Inspect(row.Commander, aura)">
+                                                        @(cell.AdjustedDifference.HasValue ? Gain(cell.AdjustedDifference) : Placeholder(cell.Support))
+                                                    </button>
+                                                </td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                }
+            }
+            else
+            {
+                var popular = Rows.OrderByDescending(r => r.Cell.With.Appearances).ThenBy(r => r.Name).First();
+                var strongest = Ranked.FirstOrDefault(r => r.Cell.Support >= BrawlSupport.Preliminary);
+                <div class="toolbar">
+                    <h2>@Focus.Commander · Aura choices</h2>
+                    <button class="link" @onclick="() => Choose(Current with { Commander = Commander.None })">All commanders</button>
+                </div>
+                <div class="coverage">
+                    <div>Most popular <b>@popular.Name</b> · @popular.Cell.With.Appearances / @popular.Total</div>
+                    @if (strongest != null)
+                    {
+                        <div>Highest adjusted difference with 50+ games per side <b>@strongest.Name @Gain(strongest.Cell.AdjustedDifference)</b> · @Support(strongest.Cell.Support)</div>
+                    }
+                    else
+                    {
+                        <div>No recommendation. All comparisons are very sparse or unranked.</div>
+                    }
+                    <div>Overall mean gain <b>@Gain(Response.Baselines[Focus.Commander].AvgGain)</b> · unadjusted</div>
+                </div>
+            }
+            <div class="scroll @(All && !table ? "mobile-only" : "")">
+                <table class="results">
+                    <thead>
+                        <tr>
+                            @foreach (var heading in new[] { All ? "Commander" : "Aura", "Adjusted", "Pick rate", "Avg gain", "Difference" })
+                            {
+                                <th><button @onclick="() => Sort(heading)">@heading @(sort == heading ? descending ? "↓" : "↑" : "")</button></th>
+                            }
+                            <th>Matched games</th><th>Matched players</th><th>Combinations matched</th><th>Sample</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in Sorted)
+                        {
+                            var cell = row.Cell;
+                            <tr @key="row.Name">
+                                <td><button class="link" @onclick="() => Inspect(row.Commander, row.Aura)">@row.Name</button></td>
+                                <td style="@Color(cell.AdjustedDifference, AuraScale)">@Gain(cell.AdjustedDifference)</td>
+                                <td>@Share(cell.With.Appearances, row.Total) · @cell.With.Appearances / @row.Total</td>
+                                <td>@Gain(cell.With.AvgGain)</td>
+                                <td>@Gain(cell.Difference)</td>
+                                <td>@cell.MatchedWith.Replays / @cell.MatchedWithout.Replays</td>
+                                <td>@cell.MatchedWith.Players / @cell.MatchedWithout.Players</td>
+                                <td>@cell.MatchedContexts / @(cell.MatchedContexts + cell.ExcludedContexts)</td>
+                                <td>@Support(cell.Support)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <small>Average gain includes all uses. Matched counts show games and players with / without the Aura. Select a row for details.</small>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public BrawlStatsResponse Response { get; set; } = null!;
+    [Parameter, EditorRequired] public StatsRequest Request { get; set; } = null!;
+    [Parameter, EditorRequired] public BrawlFocus Focus { get; set; } = null!;
+    [Parameter] public BrawlAura Aura { get; set; }
+    [Parameter] public EventCallback<BrawlAuraFocus> OnSelect { get; set; }
+    private const int AuraScale = 4;
+    private static readonly BrawlAura[] Choices = Enum.GetValues<BrawlAura>().Where(a => a != BrawlAura.Unknown).ToArray();
+    private BrawlAuraMatrix Matrix => Response.Auras!;
+    private bool All => Focus.Commander == Commander.None;
+    private BrawlAura Selected;
+    private bool table, descending = true;
+    private string sort = "Adjusted";
+    private BrawlAuraFocus Current => new(Matrix.Slots, Focus.Key, Focus.Commander, Selected);
+
+    protected override void OnParametersSet()
+    {
+        Selected = Aura != BrawlAura.Unknown ? Aura :
+            Choices.MaxBy(a => Matrix.Cells.Values.Sum(c => c[a].With.Appearances));
+    }
+
+    private Task Choose(BrawlAuraFocus next)
+    {
+        sort = "Adjusted";
+        descending = true;
+        return OnSelect.InvokeAsync(next);
+    }
+    private Task Rank(BrawlAura aura) => Choose(Current with { Aura = aura });
+    private Task ChangeSlots(ChangeEventArgs e) => Choose(Current with { Slots = int.Parse(e.Value!.ToString()!), Key = "" });
+    private Task ChangeAura(ChangeEventArgs e) => Rank(Enum.Parse<BrawlAura>(e.Value!.ToString()!));
+    private Task ChangeCommander(ChangeEventArgs e) => Choose(Current with { Commander = Enum.Parse<Commander>(e.Value!.ToString()!) });
+    private Task Inspect(Commander commander, BrawlAura aura) => Choose(Current with { Commander = commander, Aura = aura, Inspect = true });
+
+    private sealed record Row(string Name, Commander Commander, BrawlAura Aura, BrawlAuraCell Cell, int Total);
+    private IEnumerable<Row> Rows => All
+        ? Matrix.Cells.Select(c => new Row(c.Key.ToString(), c.Key, Selected, c.Value[Selected], Response.Baselines[c.Key].Appearances))
+        : Matrix.Cells[Focus.Commander].Select(a => new Row(a.Key.ToString(), Focus.Commander, a.Key, a.Value, Response.Baselines[Focus.Commander].Appearances));
+    private IEnumerable<Row> Ranked => Order(r => r.Cell.AdjustedDifference, true);
+    private IEnumerable<Row> Sorted => sort switch
+    {
+        "Adjusted" => Order(r => r.Cell.AdjustedDifference, descending),
+        "Difference" => Order(r => r.Cell.Difference, descending),
+        "Avg gain" => Order(r => r.Cell.With.AvgGain, descending),
+        "Pick rate" => Order(r => (double)r.Cell.With.Appearances / r.Total, descending),
+        _ => descending ? Rows.OrderByDescending(r => r.Name) : Rows.OrderBy(r => r.Name)
+    };
+    private IEnumerable<Row> Order(Func<Row, double?> value, bool desc) => Rows.OrderBy(r => value(r) == null)
+        .ThenBy(r => desc ? -value(r) : value(r)).ThenByDescending(r => r.Cell.MatchedWith.Replays)
+        .ThenBy(r => r.Name, StringComparer.Ordinal);
+    private void Sort(string heading)
+    {
+        descending = heading == sort ? !descending : heading is not ("Commander" or "Aura");
+        sort = heading;
+    }
+}

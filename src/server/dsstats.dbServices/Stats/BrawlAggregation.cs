@@ -2,7 +2,7 @@ using dsstats.shared;
 
 namespace dsstats.dbServices.Stats;
 
-internal static class BrawlAggregation
+internal static partial class BrawlAggregation
 {
     private sealed record Observation(BrawlGame Game, BrawlAppearance[] Players);
 
@@ -12,7 +12,8 @@ internal static class BrawlAggregation
         var options = request.Brawl!;
         var coverage = new BrawlCoverage();
         var known = new List<Observation>();
-        var isDetail = options.View == BrawlStatsView.Examples;
+        var auras = options.View is BrawlStatsView.Auras or BrawlStatsView.AuraExamples;
+        var isDetail = options.View is BrawlStatsView.Examples or BrawlStatsView.AuraExamples;
         var selection = new Selection(options.Modifiers, options.Exact);
         foreach (var g in games)
         {
@@ -24,7 +25,8 @@ internal static class BrawlAggregation
                 !InRange(rating?.ExpectedWinProbability, f.Exp2WinFrom, f.Exp2WinTo)) continue;
 
             coverage.Total++;
-            if (g.Combo == null || !options.IncludeScheduled && g.Source == BrawlModifierSource.Scheduled) continue;
+            if (g.Combo == null || (!options.IncludeScheduled || auras) && g.Source == BrawlModifierSource.Scheduled) continue;
+            if (auras && (g.Combo.Slots == 0 || isDetail && g.Combo.Slots != options.AuraSlots)) continue;
             if (isDetail && !selection.Matches(g.Combo)) continue;
             if (g.Source == BrawlModifierSource.Decoded) coverage.Decoded++;
             else coverage.Scheduled++;
@@ -52,7 +54,9 @@ internal static class BrawlAggregation
             {
                 coverage.ExcludedCommanders += g.Players.Count(p => !BrawlStatsOptions.IsCommander(p.Commander));
                 players = g.Players.Where(p => BrawlStatsOptions.IsCommander(p.Commander)
-                    && InRange(p.Rating, f.RatingFrom, f.RatingTo) && (!isDetail || p.Commander == request.Interest)).ToArray();
+                    && InRange(p.Rating, f.RatingFrom, f.RatingTo) && (!isDetail || p.Commander == request.Interest)
+                    && (options.View != BrawlStatsView.AuraExamples ||
+                        Complete(p.Picks, g.Combo.Slots, null) && p.Picks!.Any(a => a.Aura == options.Aura))).ToArray();
                 if (players.Length > 0) coverage.Eligible++;
             }
             if (!isDetail || players.Length > 0) known.Add(new(g, players));
@@ -72,6 +76,7 @@ internal static class BrawlAggregation
         }
 
         var eligibleGames = known.Where(x => x.Players.Length != 0).ToArray();
+        if (auras) return AuraMatrix(eligibleGames, asOf, coverage, options, selection, token);
         var baselines = new Dictionary<Commander, Sample>();
         foreach (var row in eligibleGames)
         {
@@ -209,16 +214,22 @@ internal static class BrawlAggregation
         int combinations, Dictionary<string, int> companions)
     {
         var strength = BrawlSample.GetSupport(target.Replays, target.Players);
-        int n = Math.Min(target.Replays, reference.Replays);
-        var difference = target.Replays == 0 ? BrawlSupport.NoData :
-            reference.Replays == 0 ? BrawlSupport.NoAlternative :
-            BrawlSample.GetSupport(n, Math.Min(target.Players, reference.Players));
         var delta = target.AvgGain - reference.AvgGain;
+        var (difference, adjusted) = AdjustDifference(target, reference, delta);
         return new(target, reference, delta,
             strength >= BrawlSupport.VerySparse ? baseline + Weight(target.Replays) * (target.AvgGain - baseline) : null,
-            difference >= BrawlSupport.VerySparse ? Weight(n) * delta : null,
-            strength, difference, combinations, companions);
+            adjusted, strength, difference, combinations, companions);
+    }
 
-        static double Weight(int n) => n / (n + 100d);
+    private static double Weight(int n) => n / (n + 100d);
+
+    private static (BrawlSupport Support, double? Adjusted) AdjustDifference(BrawlSample target,
+        BrawlSample reference, double? delta)
+    {
+        int n = Math.Min(target.Replays, reference.Replays);
+        var support = target.Replays == 0 ? BrawlSupport.NoData :
+            reference.Replays == 0 ? BrawlSupport.NoAlternative :
+            BrawlSample.GetSupport(n, Math.Min(target.Players, reference.Players));
+        return (support, support >= BrawlSupport.VerySparse ? Weight(n) * delta : null);
     }
 }

@@ -20,7 +20,7 @@ using static dsstats.tests.SynergyStatsProviderTests;
 namespace dsstats.tests;
 
 [TestClass]
-public sealed class BrawlStatsTests
+public sealed partial class BrawlStatsTests
 {
     private static readonly DateTime Date = new(2025, 1, 5, 12, 0, 0);
     private static StatsRequest Request(params string[] modifiers) => new()
@@ -232,7 +232,12 @@ public sealed class BrawlStatsTests
         {
             null, new() { View = (BrawlStatsView)42 }, new() { View = BrawlStatsView.Examples },
             new() { Exact = true }, new() { RegionId = 5 }, new() { Modifiers = ["Aura,Aura"] },
-            new() { Page = 1 }, new() { Modifiers = Enumerable.Repeat("Aura", 33).ToArray() }
+            new() { Page = 1 }, new() { Modifiers = Enumerable.Repeat("Aura", 33).ToArray() },
+            new() { AuraSlots = 1 }, new() { View = BrawlStatsView.Auras, AuraSlots = 0 },
+            new() { View = BrawlStatsView.Auras, AuraSlots = 33 },
+            new() { View = BrawlStatsView.Auras, AuraSlots = 1, Modifiers = ["Aura"] },
+            new() { View = BrawlStatsView.Auras, AuraSlots = 2, Modifiers = ["Aura"], Exact = true },
+            new() { View = BrawlStatsView.Auras, Aura = BrawlAura.Ice }
         })
         {
             request.Brawl = options;
@@ -253,6 +258,7 @@ public sealed class BrawlStatsTests
         await using var fixture = await TestFixture.CreateAsync();
         await SeedReplayAsync(fixture.Context, 1, Date, GameMode.BrawlCommanders, ratingType: RatingType.Brawl);
         Add(fixture.Context, 1, BrawlModifier.Aura, BrawlModifier.Bastion, BrawlModifier.Aura);
+        Picks(fixture.Context, 1001, BrawlAura.Ice, BrawlAura.Ice);
         await fixture.Context.SaveChangesAsync();
         var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
         var controller = new StatsController(new StatsService([provider]), Mock.Of<IDashboardStatsService>());
@@ -272,6 +278,10 @@ public sealed class BrawlStatsTests
         Assert.AreEqual(0, (await provider.GetStatsAsync(request)).Columns[0].Games);
         request.Brawl = request.Brawl with { Exact = false };
         Assert.AreEqual(1, (await provider.GetStatsAsync(request)).Columns[0].Games);
+        request.Brawl = new() { View = BrawlStatsView.Auras };
+        var choices = await proxy.GetStatsAsync<BrawlStatsResponse>(StatsType.Brawl, request);
+        Assert.AreEqual(1, choices.Auras!.CompleteBySlots[2]);
+        Assert.AreEqual(2, choices.Auras.Cells[Commander.Abathur][BrawlAura.Ice].Copies);
     }
 
     private sealed class StatsHandler(StatsController controller) : HttpMessageHandler

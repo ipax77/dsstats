@@ -1,6 +1,6 @@
 # Brawl stats implementation plan
 
-**Status — Phases 0, 0.5 and 1A completed on 31 December 2026.** The modifier dashboard has been verified against local MySQL. The scoring thresholds are provisional. Individual Aura choices are planned for Phase 1B.
+**Status — Phases 0, 0.5, 1A and 1B completed on 31 December 2026.** The modifier and Aura dashboards have been verified against local MySQL. The scoring thresholds are provisional.
 
 Players should be able to answer two questions before starting a game.
 
@@ -202,7 +202,7 @@ Keep S2GS fetching optional and separate from the rating import. A future study 
 
 ### Shared implementation path
 
-- [x] Add `StatsType.Brawl` without renumbering existing values, a Brawl options object on [StatsRequest](../src/common/dsstats.shared/StatsRequest.cs) and a typed [BrawlStatsResponse](../src/common/dsstats.shared/BrawlStats.cs). The matrix includes history. Examples take a commander and page. Both support modifier counts, exact combinations, region and common filters. Extend the options for player picks in Phase 1B.
+- [x] Add `StatsType.Brawl` without renumbering existing values, a Brawl options object on [StatsRequest](../src/common/dsstats.shared/StatsRequest.cs) and a typed [BrawlStatsResponse](../src/common/dsstats.shared/BrawlStats.cs). The matrix includes history. Examples take a commander and page. Both support modifier counts, exact combinations, region and common filters. Aura views also accept a fixed slot count and an optional exact combination.
 - [x] Validate bounded dates, known views, counts, combinations and rating type server-side. Reject incompatible filters and unsupported comparison modes. Keep the public view global. Leave `api10/Stats/user` unsupported for Brawl until a personal view is specified. Implement the provider's required user method with an explicit unsupported result or exception and test the controller boundary.
 - [x] Add `BrawlStatsProvider : StatsProviderBase<BrawlStatsResponse>` in [dbServices/Stats](../src/server/dsstats.dbServices/Stats/). Separate observation queries, scoring and view aggregation. Register through [AddStats](../src/server/dsstats.dbServices/Stats/StatsServiceExtensions.cs) and add typed dispatch to [StatsController](../src/server/dsstats.api/Controllers/StatsController.cs).
 - [x] Exercise both [database dispatch](../src/server/dsstats.dbServices/Stats/StatsService.cs) and the [HTTP proxy](../src/server/dsstats.apiServices/StatsService.cs) through `IStatsService.GetStatsAsync<T>` and `POST api10/Stats`. The current generic proxy already serialises the request and response. Mirror any new interface operations in both services.
@@ -238,7 +238,7 @@ The [provider](../src/server/dsstats.dbServices/Stats/BrawlStatsProvider.cs) use
 | With Aura, decoded only | 499 | 380 | 300 | +6.954 |
 | Without Aura, decoded only | 358 | 290 | 204 | +5.816 |
 
-Raynor led **Strongest with** Aura at +4.93 adjusted gain. Abathur led **Improves most** at +3.80 adjusted difference. The exact decoded Aura ×4, Bountiful and Synergy combination had 54 eligible games. These results concern available slots. Individual picks remain Phase 1B.
+Raynor led **Strongest with** Aura at +4.93 adjusted gain. Abathur led **Improves most** at +3.80 adjusted difference. The exact decoded Aura ×4, Bountiful and Synergy combination had 54 eligible games. These results concern available slots. See Phase 1B for individual picks.
 
 | All-time request | First response | Cached repeat | JSON bytes | API working set after first response |
 | --- | ---: | ---: | ---: | ---: |
@@ -251,13 +251,37 @@ Local debug measurements include serialization. The API started at 140 MiB. EF l
 
 ## Phase 1B — Best Auras for each commander
 
-- [ ] Show a commander × Aura matrix, with a commander detail table sorted by adjusted difference. Default to one-slot games when available. Otherwise open the most represented positive slot count and display that selection prominently. Never silently pool slot counts.
-- [ ] For one slot compare each Aura with all other recorded choices for that commander. For multiple slots compare builds containing at least one copy with builds containing none. Use complete selections on both sides. A multi-slot presence rate can sum to more than 100% across Auras.
-- [ ] Compare within the same commander, slot count and exact companion modifier combination. For a pooled view compute differences only where both groups occur, then average the within-combination differences weighted by the smaller appearance count in each pair. Show matched coverage, excluded contexts and both sample counts. Use the same weights for displayed matched means. Keep the unadjusted overall mean separately labelled.
-- [ ] If no context overlaps, show descriptive usage and gain only. When the matched contexts vary across choices, let players select a single combination for a direct comparison. Explain that opponents, teammates, player preferences and offered alternatives remain uncontrolled.
-- [ ] Reuse [AuraEffects](../src/common/dsstats.shared/Brawl.cs) for bonus descriptions and [ReplayBrawl](../src/common/dsstats.weblib/Replays/ReplayBrawl.razor) for pick timing and order on drill-down. Include a selected commander's most popular choices alongside the strongest supported ones.
+- [x] Show a commander × Aura matrix, with a commander detail table sorted by adjusted difference. Default to one-slot games when available. Otherwise open the most represented positive slot count and display that selection prominently. Never silently pool slot counts.
+- [x] For one slot compare each Aura with all other recorded choices for that commander. For multiple slots compare builds containing at least one copy with builds containing none. Use complete selections on both sides. A multi-slot presence rate can sum to more than 100% across Auras.
+- [x] Compare within the same commander, slot count and exact companion modifier combination. For a pooled view compute differences only where both groups occur, then average the within-combination differences weighted by the smaller appearance count in each pair. Show matched coverage, excluded contexts and both sample counts. Use the same weights for displayed matched means. Keep the unadjusted overall mean separately labelled.
+- [x] If no context overlaps, show descriptive usage and gain only. When the matched contexts vary across choices, let players select a single combination for a direct comparison. Explain that opponents, teammates, player preferences and offered alternatives remain uncontrolled.
+- [x] Reuse [AuraEffects](../src/common/dsstats.shared/Brawl.cs) for bonus descriptions and [ReplayBrawl](../src/common/dsstats.weblib/Replays/ReplayBrawl.razor) for pick timing and order on drill-down. Include a selected commander's most popular choices alongside the strongest supported ones.
 
 **Exit check** — Ice, Force, Water, Ice in a four-slot game contributes one Ice presence, two Ice stacks and one complete build. A three-pick record in the same game contributes to neither side of the Aura comparison. Test a case where pooling across companion modifiers reverses the within-combination ranking.
+
+### Phase 1B implementation and dev checks
+
+Open **Auras** at `/brawl?view=auras`. [The dashboard](../src/common/dsstats.weblib/Stats/BrawlAuras.razor) starts with one slot if there are complete selections. Otherwise it chooses the slot count with the most complete appearances, preferring fewer slots on ties. An explicit selection stays fixed even when a filter leaves it empty. The dropdown counts cover all commanders. Select a commander to rank Auras, or open a cell such as `/brawl?view=auras&slots=1&cmdr=Raynor&aura=Ice&detail=1`. Select a matched or excluded combination to inspect it directly. Replay links cover all complete uses in the selection, including unmatched contexts.
+
+The [aggregation](../src/server/dsstats.dbServices/Stats/BrawlAggregation.Auras.cs) groups complete recorded builds by commander and exact modifier key. A repeat adds copies but no extra appearances. Missing, partial, excess, unknown and nonconsecutive picks are reported separately. The displayed matched means use the smaller appearance count in each overlapping combination as a common weight. Shrinkage then uses the smaller distinct replay count across the two matched samples. Both sides need 10 games and 3 players to rank. The commander summary highlights the top adjusted difference only when both sides have at least 50 games. The heatmap saturates at ±4 points. The underlying scores remain unrounded for sorting.
+
+**Local MySQL verification on 31 December 2026** found 848 eligible games and 4,983 complete selections across the five positive slot counts, matching the Phase 0 totals. Independent read-only SQL grouped modifier and pick rows separately and matched the following Raynor comparisons for Ice.
+
+| Slots | Complete selections | Ice appearances | Copies | Matched with / without | Matched means with / without | Adjusted difference |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 232 | 25 | 25 | 25 / 131 | +7.254 / +4.991 | +0.393 |
+| 4 | 54 | 15 | 17 | 15 / 39 | +18.046 / +8.062 | +1.302 |
+
+The single-slot comparison matched 10 of 20 combinations and the four-slot comparison matched all four. Both comparisons were very sparse. The four-slot Ice result used 15 distinct games with Ice and 30 without.
+
+| All-time request | First response | Cached repeat | JSON bytes | API working set after first response |
+| --- | ---: | ---: | ---: | ---: |
+| Default, cold process | 4.62 s | 16 ms | 183,029 | 224 MiB |
+| Include leavers, warm snapshot | 56 ms | 9 ms | 193,270 | 224 MiB |
+
+Local debug measurements include serialization. EF logged 29 replay batches, 17 appearance queries and 13 pick queries for batches with decoded Aura slots. Subsequent requests reused the snapshot. A sample MySQL `EXPLAIN ANALYZE` for the pick lookup used a primary key range scan. Total rows examined across batches were unavailable. Recheck costs at production volume.
+
+[Phase 1B tests](../src/tests/dsstats.tests/BrawlStats.Auras.Tests.cs) cover repeated picks, incomplete selections, filtered mirrors, fallback, exact combinations, replay paging, cache refresh, rendered links and a reversal between pooled and matched results. Browser checks included keyboard selection, mobile sorting, rapid region changes, exact comparisons and replay pick timing.
 
 ## Phase 2A — Stacking, builds and uncertainty
 

@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace dsstats.shared;
 
-public enum BrawlStatsView { Matrix, Examples }
+public enum BrawlStatsView { Matrix, Examples, Auras, AuraExamples }
 public enum BrawlSupport { NoData, NoAlternative, Insufficient, VerySparse, Preliminary, Supported }
 
 public sealed record BrawlStatsOptions
@@ -14,6 +14,9 @@ public sealed record BrawlStatsOptions
     // A name repeated N times requires at least N slots. Exact also excludes any extra slots.
     public string[] Modifiers { get; init; } = [];
     public bool Exact { get; init; }
+    // Omit for automatic selection. Aura comparisons always use exactly one slot count.
+    public int? AuraSlots { get; init; }
+    public BrawlAura Aura { get; init; }
     public int Page { get; init; }
 
     public static string Key(IEnumerable<string> names) => string.Join(",", names.Order(StringComparer.Ordinal));
@@ -30,10 +33,24 @@ public sealed record BrawlStatsOptions
             names.Any(n => n is not { Length: > 0 and <= 80 } || !char.IsAsciiLetter(n[0])
                 || n.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_') || n == "Commanders"))
             return "Invalid region or modifier list.";
-        if (options.View == BrawlStatsView.Examples)
+        if (options.View is BrawlStatsView.Auras or BrawlStatsView.AuraExamples)
         {
-            if (names.Length == 0 || !IsCommander(request.Interest) || options.Page is < 0 or > 9999)
-                return "Examples require a commander, modifier and valid page.";
+            if (options.AuraSlots is < 1 or > 32 || options.Exact != (names.Length > 0) ||
+                options.Exact && names.Count(n => n == "Aura") != options.AuraSlots)
+                return "Choose a positive slot count and optionally an exact combination with that many Aura slots.";
+            if (options.View == BrawlStatsView.AuraExamples &&
+                (options.AuraSlots == null || options.Aura == BrawlAura.Unknown || !Enum.IsDefined(options.Aura)))
+                return "Aura examples require a known Aura and a slot count.";
+        }
+        else if (options.AuraSlots != null)
+            return "Slot counts apply only to Aura views.";
+        if (options.View != BrawlStatsView.AuraExamples && options.Aura != BrawlAura.Unknown)
+            return "Only Aura examples accept an individual Aura.";
+        if (options.View is BrawlStatsView.Examples or BrawlStatsView.AuraExamples)
+        {
+            if (options.View == BrawlStatsView.Examples && names.Length == 0 ||
+                !IsCommander(request.Interest) || options.Page is < 0 or > 9999)
+                return "Examples require a commander, selection and valid page.";
         }
         else if (options.Page != 0 || request.Interest != Commander.None || options.Exact && names.Length == 0)
             return "Choose a combination for exact filtering. Only examples accept a commander and page.";
@@ -64,8 +81,32 @@ public sealed class BrawlStatsResponse : IStatsResponse
     public List<BrawlRun> History { get; init; } = [];
     public List<BrawlColumn> Columns { get; init; } = [];
     public Dictionary<Commander, BrawlSample> Baselines { get; init; } = [];
+    public BrawlAuraMatrix? Auras { get; init; }
     public List<BrawlExample> Examples { get; init; } = [];
     public int ExampleCount { get; init; }
+}
+
+public sealed record BrawlAuraMatrix(int? Slots, Dictionary<int, int> CompleteBySlots,
+    Dictionary<string, int> Combinations, BrawlPickCoverage Picks,
+    Dictionary<Commander, string[]> Contexts,
+    Dictionary<Commander, Dictionary<BrawlAura, BrawlAuraCell>> Cells);
+
+public sealed class BrawlPickCoverage
+{
+    public int Complete { get; set; }
+    public int Missing { get; set; }
+    public int Partial { get; set; }
+    public int Excess { get; set; }
+    public int Unknown { get; set; }
+    public int InvalidOrder { get; set; }
+}
+
+// With includes unmatched contexts. The two matched means use identical context weights.
+public sealed record BrawlAuraCell(BrawlSample With, int Copies, BrawlSample MatchedWith,
+    BrawlSample MatchedWithout, double? WithMean, double? WithoutMean, double? Difference,
+    double? AdjustedDifference, BrawlSupport Support, string[] MatchedKeys, int ExcludedContexts)
+{
+    [JsonIgnore] public int MatchedContexts => MatchedKeys.Length;
 }
 
 public sealed class BrawlCoverage

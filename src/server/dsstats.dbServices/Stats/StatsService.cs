@@ -74,7 +74,7 @@ public static class StatsRequestExtensions
         if (statsType == StatsType.Brawl && request.Brawl is { } b)
         {
             var f = BrawlStatsProvider.ResolveFilter(request);
-            return FormattableString.Invariant($"Brawl:v1|{request.RatingType}|{interestPart}|{request.WithLeavers}|{f.FromDate:yyyyMMdd}|{f.ToDate:yyyyMMdd}|{f.RatingFrom}-{f.RatingTo}|{f.TeamRatingFrom}-{f.TeamRatingTo}|{f.DurationFrom}-{f.DurationTo}|{f.Exp2WinFrom}-{f.Exp2WinTo}|{b.View}|{b.RegionId}|{b.IncludeScheduled}|{b.Exact}|{BrawlStatsOptions.Key(b.Modifiers)}|{b.Page}");
+            return FormattableString.Invariant($"Brawl:v2|{request.RatingType}|{interestPart}|{request.WithLeavers}|{f.FromDate:yyyyMMdd}|{f.ToDate:yyyyMMdd}|{f.RatingFrom}-{f.RatingTo}|{f.TeamRatingFrom}-{f.TeamRatingTo}|{f.DurationFrom}-{f.DurationTo}|{f.Exp2WinFrom}-{f.Exp2WinTo}|{b.View}|{b.RegionId}|{b.IncludeScheduled}|{b.Exact}|{BrawlStatsOptions.Key(b.Modifiers)}|{b.AuraSlots}|{b.Aura}|{b.Page}");
         }
 
         var comparisonPart = request.Comparison is null

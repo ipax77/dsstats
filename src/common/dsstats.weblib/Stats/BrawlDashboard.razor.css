@@ -98,6 +98,10 @@
 }
 .brawl-page ::deep .matrix tbody button { min-height: 2.15rem; }
 .brawl-page ::deep .matrix thead button { writing-mode: vertical-rl; transform: rotate(180deg); text-align: left; }
+.brawl-page ::deep .aura-matrix thead button { writing-mode: horizontal-tb; transform: none; text-align: center; }
+.brawl-page ::deep .aura-filters label { display: grid; gap: .2rem; }
+.brawl-page ::deep .aura-filters select { min-width: 0; }
+.brawl-page ::deep .aura-combo { flex: 1 1 19rem; min-width: 0; }
 .brawl-page ::deep .matrix .active-column { box-shadow: inset 0 0 0 1px #73d5ff88; color: white; }
 .brawl-page ::deep .matrix th.active-column { background: #205072; }
 .brawl-page ::deep .matrix button:hover { box-shadow: inset 0 0 0 2px var(--accent); }

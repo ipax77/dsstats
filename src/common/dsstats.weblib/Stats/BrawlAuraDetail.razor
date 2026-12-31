@@ -1,0 +1,87 @@
+@using dsstats.shared
+@using static dsstats.weblib.Stats.BrawlDisplay
+
+@{
+    var matrix = Response.Auras!;
+    var cell = matrix.Cells[Commander][Aura];
+    var overall = Response.Baselines[Commander];
+    var matched = cell.MatchedWith.Appearances + cell.MatchedWithout.Appearances;
+    var examples = Request.Brawl! with { View = BrawlStatsView.AuraExamples, AuraSlots = matrix.Slots, Aura = Aura };
+}
+<div class="toolbar">
+    <h2>@Commander · @Aura</h2>
+    <span>@Describe(AuraEffects.For(Aura.ToString()))</span>
+</div>
+<div class="coverage">
+    <div><b>@Share(cell.With.Appearances, overall.Appearances)</b> pick rate · @cell.With.Appearances / @overall.Appearances selections · @cell.Copies copies</div>
+    <div><b>@Gain(cell.With.AvgGain)</b> unadjusted gain with @Aura</div>
+    <div><b>@Gain(overall.AvgGain)</b> unadjusted overall mean</div>
+</div>
+@if (matched > 0)
+{
+    <div class="coverage">
+        <div><b>@Gain(cell.AdjustedDifference)</b> adjusted difference · @Support(cell.Support)</div>
+        <div><b>@Gain(cell.Difference)</b> observed difference</div>
+        <div>Matched means · <b>@Gain(cell.WithMean)</b> with / <b>@Gain(cell.WithoutMean)</b> without</div>
+    </div>
+}
+else
+{
+    <p>@(cell.With.Appearances == 0 ? "No recorded use of this Aura." : "No comparable alternative in the same combination.")</p>
+}
+<p>@matched / @overall.Appearances appearances matched across @cell.MatchedContexts @(cell.MatchedContexts == 1 ? "combination" : "combinations").
+    @if (cell.ExcludedContexts > 0)
+    {
+        <span>@cell.ExcludedContexts @(cell.ExcludedContexts == 1 ? "combination" : "combinations") excluded because one group is missing.</span>
+    }
+</p>
+@if (!Request.Brawl!.Exact && matrix.Contexts[Commander].Length > 1)
+{
+    <details>
+        <summary>Matched and excluded combinations</summary>
+        @foreach (var key in matrix.Contexts[Commander].OrderByDescending(k => cell.MatchedKeys.Contains(k)).ThenBy(k => k))
+        {
+            <div>
+                <span class="tag">@(cell.MatchedKeys.Contains(key) ? "Matched" : "Excluded")</span>
+                <button class="link" @onclick="() => OnCombination.InvokeAsync(key)">@Label(key)</button>
+            </div>
+        }
+    </details>
+}
+<div class="scroll">
+    <table class="results">
+        <thead>
+            <tr><th>Sample</th><th>Appearances</th><th>Games</th><th>Players</th><th>Wins / appearances</th>
+                <th>Avg rating before</th><th>Top player share</th></tr>
+        </thead>
+        <tbody>
+            @Sample($"All with {Aura}", cell.With)
+            @if (matched > 0)
+            {
+                @Sample("Matched with", cell.MatchedWith)
+                @Sample("Matched without", cell.MatchedWithout)
+            }
+            @Sample("Overall", overall)
+        </tbody>
+    </table>
+</div>
+@if (cell.With.Appearances > 0)
+{
+    <p>Examples include all complete selections with @Aura. Open a replay and expand Brawl modifiers for pick order and timing.</p>
+    <BrawlExamples Request="Request" Commander="Commander" Options="examples" SnapshotTime="Response.AsOfUtc" />
+}
+
+@code {
+    [Parameter, EditorRequired] public StatsRequest Request { get; set; } = null!;
+    [Parameter, EditorRequired] public BrawlStatsResponse Response { get; set; } = null!;
+    [Parameter] public Commander Commander { get; set; }
+    [Parameter] public BrawlAura Aura { get; set; }
+    [Parameter] public EventCallback<string> OnCombination { get; set; }
+
+    private RenderFragment Sample(string title, BrawlSample s) => @<tr>
+        <th>@title</th><td>@s.Appearances</td><td>@s.Replays</td><td>@s.Players</td>
+        <td>@s.Wins / @s.Appearances · @Share(s.Wins, s.Appearances)</td>
+        <td>@(s.AvgRating?.ToString("N0") ?? "—")</td>
+        <td>@s.TopPlayerAppearances / @s.Appearances · @Share(s.TopPlayerAppearances, s.Appearances)</td>
+    </tr>;
+}

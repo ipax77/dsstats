@@ -82,7 +82,7 @@ else
                 {
                     <div class="bonuses" role="status">
                         <strong>@selected.Name · Final bonuses</strong>
-                        <span>@(selected.AuraPicks is { Count: > 0 } known ? Describe(AuraEffects.Total(known)) : "No picks recorded")</span>
+                        <span>@(selected.AuraPicks is { Count: > 0 } known ? BrawlDisplay.Describe(AuraEffects.Total(known)) : "No picks recorded")</span>
                         @if (selected.AuraPicks?.Any(p => AuraEffects.For(p.Name) == default) == true)
                         {
                             <small>Unknown effects are excluded.</small>
@@ -119,7 +119,7 @@ else
     }
 
     private static string PickLabel(AuraPick pick) =>
-        $"{pick.Name} · {ReplayHelper.FormatDuration((int)(pick.GameLoop / 22.4))} · {Describe(AuraEffects.For(pick.Name))}";
+        $"{pick.Name} · {ReplayHelper.FormatDuration((int)(pick.GameLoop / 22.4))} · {BrawlDisplay.Describe(AuraEffects.For(pick.Name))}";
 
     private static string ModifierName(string name) => name switch
     {
@@ -127,19 +127,4 @@ else
         "Rescue" => "Rescue",
         _ => BrawlDisplay.Name(name)
     };
-
-    private static string Describe(AuraBonus b)
-    {
-        List<string> parts = [];
-        if (b.Range > 0) parts.Add($"+{b.Range} ranged weapon range");
-        if (b.MoveSpeed > 0) parts.Add($"+{b.MoveSpeed} movement speed");
-        if (b.Life > 0) parts.Add($"+{b.Life} life");
-        if (b.Armor > 0) parts.Add($"+{b.Armor} armor (life and shields)");
-        if (b.Damage > 0) parts.Add($"+{b.Damage} damage");
-        if (b.LifeRegen > 0) parts.Add($"+{b.LifeRegen} life/s");
-        if (b.EnergyRegen > 0) parts.Add($"+{b.EnergyRegen}% energy regeneration");
-        if (b.AttackSpeed > 0) parts.Add($"+{b.AttackSpeed}% attack speed");
-        if (b.CooldownSpeed > 0) parts.Add($"+{b.CooldownSpeed}% cooldown and charge recovery speed");
-        return parts.Count == 0 ? "Effect unavailable" : string.Join(" · ", parts);
-    }
 }

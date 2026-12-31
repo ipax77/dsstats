@@ -171,7 +171,6 @@
         descending = true;
     }
 
-    private const int Scale = 12;
     private sealed record Row(string Name, Commander Commander, BrawlColumn? Column, BrawlSample Sample, double? Score, BrawlSupport Support);
     private IEnumerable<BrawlColumn> Columns => Response.Columns.OrderByDescending(c => !Overall && c == Selected)
         .ThenByDescending(c => c.Games).ThenBy(c => c.Key, StringComparer.Ordinal);
@@ -225,11 +224,4 @@
         descending = column == sort ? !descending : column is not ("Commander" or "Modifier");
         sort = column;
     }
-    private static string Placeholder(BrawlSupport s) => s switch
-    {
-        BrawlSupport.NoData => "—", BrawlSupport.NoAlternative => "n/a", _ => "·"
-    };
-    private static string Color(double? value) => value.HasValue
-        ? FormattableString.Invariant($"background-color:rgba({(value >= 0 ? "14,136,117" : "176,60,74")},{Math.Min(1, Math.Abs(value.Value) / Scale):0.00})")
-        : "";
 }

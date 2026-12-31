@@ -1,0 +1,78 @@
+@using dsstats.shared
+@using dsstats.shared.Interfaces
+@using static dsstats.weblib.Stats.BrawlDisplay
+@implements IDisposable
+@inject IStatsService Stats
+
+<h3>Matching replays</h3>
+@if (failed)
+{
+    <p role="alert">Could not load examples. <button class="link" @onclick="() => Load(page)">Retry</button></p>
+}
+else if (examples == null)
+{
+    <p role="status">Loading examples…</p>
+}
+else if (examples.AsOfUtc != SnapshotTime)
+{
+    <p>The data has refreshed. Reload the page for matching samples.</p>
+}
+else if (examples.Examples.Count == 0)
+{
+    <p>No matching replays.</p>
+}
+else
+{
+    @foreach (var game in examples.Examples)
+    {
+        <div class="example">
+            <a href="@($"/replays?Replay={Uri.EscapeDataString(game.ReplayHash)}")">@game.Gametime.ToString("dd MMM yyyy HH:mm") UTC ↗</a>
+            <span>@Data.GetRegionString(game.RegionId) · @game.Source</span>
+            <span>@Label(game.Key)</span>
+            <span>@game.Wins / @game.Appearances wins · @Gain(game.AvgGain) avg gain</span>
+        </div>
+    }
+    <div class="pager">
+        <button disabled="@(page == 0)" @onclick="() => Load(page - 1)">Previous</button>
+        <span>@(page * BrawlStatsOptions.PageSize + 1)–@(page * BrawlStatsOptions.PageSize + examples.Examples.Count) of @examples.ExampleCount</span>
+        <button disabled="@((page + 1) * BrawlStatsOptions.PageSize >= examples.ExampleCount)" @onclick="() => Load(page + 1)">Next</button>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public StatsRequest Request { get; set; } = null!;
+    [Parameter] public Commander Commander { get; set; }
+    [Parameter, EditorRequired] public BrawlStatsOptions Options { get; set; } = null!;
+    [Parameter] public DateTime SnapshotTime { get; set; }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private BrawlStatsResponse? examples;
+    private int page;
+    private bool failed;
+
+    protected override Task OnInitializedAsync() => Load(0);
+    private async Task Load(int index)
+    {
+        page = index;
+        examples = null;
+        failed = false;
+        try
+        {
+            var detail = new StatsRequest
+            {
+                Type = StatsType.Brawl, RatingType = RatingType.Brawl, TimePeriod = Request.TimePeriod, Filter = Request.Filter,
+                Interest = Commander, WithLeavers = Request.WithLeavers,
+                Brawl = Options with { Page = page }
+            };
+            examples = await Stats.GetStatsAsync<BrawlStatsResponse>(StatsType.Brawl, detail, lifetime.Token);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception) { failed = true; }
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

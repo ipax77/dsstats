@@ -5,7 +5,8 @@
     <header>
         <h1>Brawl stats</h1>
         <nav aria-label="Brawl views">
-            <button aria-pressed="@((!history).ToString().ToLowerInvariant())" @onclick='() => Change(("view", null), ("detail", null))'>Modifiers</button>
+            <button aria-pressed="@((!history && !auras).ToString().ToLowerInvariant())" @onclick='() => Change(("view", null), ("detail", null))'>Modifiers</button>
+            <button aria-pressed="@auras.ToString().ToLowerInvariant()" @onclick='() => Change(("view", "auras"), ("detail", null))'>Auras</button>
             <button aria-pressed="@history.ToString().ToLowerInvariant()" @onclick='() => Change(("view", "history"), ("detail", null))'>History</button>
         </nav>
         @if (data != null && !loading)
@@ -33,15 +34,18 @@
                         }
                     </select>
                 </label>
-                <label>Modifiers
-                    <select value="@(decoded ? "decoded" : "both")" @onchange='e => decoded = e.Value?.ToString() == "decoded"'>
-                        <option value="both">Decoded + scheduled</option>
-                        <option value="decoded">Decoded only</option>
-                    </select>
-                </label>
+                @if (!auras)
+                {
+                    <label>Modifiers
+                        <select value="@(decoded ? "decoded" : "both")" @onchange='e => decoded = e.Value?.ToString() == "decoded"'>
+                            <option value="both">Decoded + scheduled</option>
+                            <option value="decoded">Decoded only</option>
+                        </select>
+                    </label>
+                }
                 <label class="check"><input type="checkbox" @bind="leavers" /> Include leavers</label>
                 <button class="apply" type="submit">Apply</button>
-                <a href="brawl">Reset</a>
+                <a href="@ResetUrl">Reset</a>
             </div>
             <details>
                 <summary>Rating and duration filters</summary>
@@ -58,20 +62,30 @@
         @if (!loading && error == null && data?.Coverage is { } coverage)
         {
             <div class="coverage">
-                <div><b>@coverage.Eligible.ToString("N0")</b> eligible games</div>
-                <div><b>@coverage.Known.ToString("N0")</b> with modifiers</div>
-                <div><b>@coverage.Decoded.ToString("N0")</b> decoded</div>
-                <div><b>@coverage.Scheduled.ToString("N0")</b> scheduled</div>
+                <div><b>@coverage.Eligible.ToString("N0")</b> eligible games@(auras ? " across all slot counts" : "")</div>
+                @if (auras)
+                {
+                    <div><b>@coverage.Decoded.ToString("N0")</b> decoded games with Aura slots</div>
+                }
+                else
+                {
+                    <div><b>@coverage.Known.ToString("N0")</b> with modifiers</div>
+                    <div><b>@coverage.Decoded.ToString("N0")</b> decoded</div>
+                    <div><b>@coverage.Scheduled.ToString("N0")</b> scheduled</div>
+                }
                 <div><b>@coverage.Total.ToString("N0")</b> total Brawls</div>
             </div>
             <details>
                 <summary>Eligibility and scoring</summary>
-                <p>Among games with modifiers, @coverage.Unrated.ToString("N0") lack Brawl ratings, @coverage.Preliminary have preliminary ratings,
+                <p>Among @(auras ? "decoded games with Aura slots" : "games with modifiers"), @coverage.Unrated.ToString("N0") lack Brawl ratings, @coverage.Preliminary have preliminary ratings,
                     @coverage.Leavers.ToString("N0") have leavers and @coverage.InvalidRosters have incomplete or inconsistent rating rosters.
                     Flags may overlap. @coverage.ExcludedCommanders appearances had no resolved commander.</p>
-                <p>Scheduled modifiers are inferred for EU and NA in 2025–2026. Recorded modifiers always take priority.
-                    Each eligible appearance contributes its signed Brawl rating change once. To limit small samples,
-                    adjusted gain moves the observed average towards the commander’s overall average. Adjusted improvement moves the difference towards zero.</p>
+                @if (!auras)
+                {
+                    <p>Scheduled modifiers are inferred for EU and NA in 2025–2026. Recorded modifiers always take priority.
+                        Each eligible appearance contributes its signed Brawl rating change once. To limit small samples,
+                        adjusted gain moves the observed average towards the commander’s overall average. Adjusted improvement moves the difference towards zero.</p>
+                }
                 <p>The observed weight is n / (n + 100), using distinct games or the smaller comparison group.
                     Rankings require 10 games and 3 players per required group. Very sparse means 10–49 games and preliminary means 50–199.
                     These are observed associations. Other modifiers and player preferences can influence them.</p>
@@ -93,11 +107,15 @@
     }
     else if (error != null)
     {
-        <p class="panel" role="alert">@error <button class="link" @onclick="Retry">Retry</button> · <a href="brawl">Reset filters</a></p>
+        <p class="panel" role="alert">@error <button class="link" @onclick="Retry">Retry</button> · <a href="@ResetUrl">Reset filters</a></p>
     }
     else if (data != null)
     {
-        @if (data.Coverage.Known == 0)
+        @if (auras)
+        {
+            <BrawlAuras Response="data" Request="request" Focus="focus" Aura="aura" OnSelect="SelectAura" />
+        }
+        else if (data.Coverage.Known == 0)
         {
             <p class="panel">No Brawls with known modifiers for these filters. Try a wider date range or include scheduled modifiers.</p>
         }
@@ -159,6 +177,8 @@
 </div>
 
 @code {
+    private string ResetUrl => auras ? "brawl?view=auras" : "brawl";
+
     private Task Retry()
     {
         loadedKey = null;
