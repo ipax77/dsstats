@@ -11,12 +11,17 @@ public sealed record ArchiveConfiguration(int Version, DateTimeOffset StartedAt,
         1, now, cutoff.ToUniversalTime(), "https://sc2arcade.com/api/", 3,
         "2-S2-1-226401", 200, [new(1, 208271), new(2, 140436)]);
 
+    // Archive version 2 pins both the v2 endpoint and the seeded Brawl selection.
+    public static ArchiveConfiguration SeededBrawl(DateTimeOffset now, DateTimeOffset cutoff) => new(
+        2, now, cutoff.ToUniversalTime(), "https://sc2arcade.com/api/v2/", 3,
+        "", 50, [new(1, 208271), new(2, 140436)]);
+
     public void Validate()
     {
-        var expected = Create(StartedAt, Cutoff);
-        if (Version != 1 || Cutoff.Offset != TimeSpan.Zero || Cutoff > StartedAt
+        var expected = Version == 2 ? SeededBrawl(StartedAt, Cutoff) : Create(StartedAt, Cutoff);
+        if (Version != expected.Version || Cutoff.Offset != TimeSpan.Zero || Cutoff > StartedAt
             || ApiBase != expected.ApiBase || MinimumDelaySeconds != 3
-            || ProfileHandle != expected.ProfileHandle || PageSize != 200
+            || ProfileHandle != expected.ProfileHandle || PageSize != expected.PageSize
             || Regions is null || !Regions.SequenceEqual(expected.Regions))
             throw new InvalidDataException("Unsupported or incompatible archive configuration.");
     }

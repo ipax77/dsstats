@@ -116,6 +116,58 @@ Use the same regional offset at the January boundary. Both UTC and regional star
 
 The earlier estimate of 17,822 additional rated games without leavers excluded broad windows around resets. The implemented offsets include those windows and leave uncertainty near the boundaries. The validation checks agreement on available evidence and cannot establish the true modifiers of every missing game.
 
+## SC2Arcade ratings integration before Phase 1B — 31 December 2026
+
+**Implemented and verified offline.** The [nightly crawler](../src/server/sc2arcade.crawler/CrawlerService.cs) already requests these lobbies on both maps. Before this change the [converter](../src/server/sc2arcade.crawler/ArcadeReplayConverter.cs) dropped them and the local development database contained zero Arcade Brawls. Collection needs no additional API requests, S2GS files or schema change.
+
+### How much rating history could this add?
+
+Replayed the [saved v2 sample](../src/tools/sc2arcade.v2test/README.md) from 10 December 2026 00:00 through 15 December 09:40 UTC. The dry run passed `Weekly Brawl Cmdrs` through the same six-human, roster and winner checks as 3v3 Commanders. The final column uses the [combined replay procedure](../src/server/dsstats.migrations.mysql/Migrations/20250827151815_CombinedReplays.cs) duration measured from lobby close to match end.
+
+| Region | Concluded lobbies | Importable | Over 300 seconds |
+| --- | ---: | ---: | ---: |
+| NA | 6,703 | 5,826 | 5,799 |
+| EU | 5,868 | 4,996 | 4,975 |
+| **Total** | **12,571** | **10,822** | **10,774** |
+
+All 10,774 had distinct match hashes. A read-only development check found 90 with a possible upload counterpart using the same six ToonIds within 12 hours. One had two candidates. All 25 pairs with seeds on both sides agreed. Setting aside all 90, the [rating engine](../src/server/dsstats.ratings/RatingService.Calc.cs) processed 10,684 games for 8,010 players in memory under both `All` and `Brawl`. In 98 of 99 eligible local Brawl uploads ending in the sample window, at least one player had finished an earlier game in that set (450 of 594 appearances). This measures coverage in one window. Rating accuracy still needs validation, particularly because Arcade lacks reliable leaver information.
+
+### Integration and rollout
+
+- The live v2 converter maps `Weekly Brawl Cmdrs` to `GameMode.BrawlCommanders` and skips `Weekly Brawl` (Standard). Replaying the saved API pages through the updated converter confirmed the table above and left the other 18,663 accepted games unchanged. Before matching against uploads, the 10,774 eligible games updated both player rating types for 8,032 players in memory.
+- Use [the v2 Brawl backfill](../src/tools/sc2arcade.backfill/README.md#seeded-brawl-commanders-v2) for older games. It requires a valid API seed and uses 13 December 2026 UTC as the starting date for the first collection. The seed requirement applies only to the backfill. Legacy v1 archives retain their original eligibility.
+- [Seed matching and fallback](../src/server/dsstats.ratings/RatingService.Arcade.Selection.cs) require the same mode and region for Brawl Commanders. Direct Strike TE is a separate map with mostly private lobbies and supports only Standard and Commanders. Reject inconsistent TE-tagged Brawl uploads as Arcade matches regardless of lobby visibility.
+- After deployment the [nightly job](../src/server/dsstats.api/Services/ArcadeJobService.cs) crawls from UTC midnight five days earlier, matches uploads and runs the [full rebuild](../src/server/dsstats.ratings/RatingService.cs). Older coverage requires a separate backfill. Unlinked games update both player ratings. Only `All` is saved as an Arcade per-game rating. Linked games use the uploaded replay for rating changes. Recheck published counts and cached comparisons after the first rebuild.
+- Keep [commander and Aura observations](../src/server/dsstats.dbServices/Stats/BrawlStatsProvider.cs) upload-only. The response gives SC2 race, teams and results. It lacks Direct Strike commander, modifiers and Aura picks. If showing separate Arcade volume by rotation, label modifiers **Scheduled** and use [BrawlSchedule](../src/common/dsstats.shared/BrawlSchedule.cs) for supported dates and regions only. Estimate game start from match end minus simulation duration where available, with lobby close as a fallback. Using lobby creation instead changed the inferred rotation for three games in this sample.
+
+### Seeded v2 backfill prepared on 31 December 2026
+
+The development run covered lobby creation times from 13 December 00:00 through 31 December 11:09 UTC. Both regions reached the cutoff. The local archive stays outside version control. The read-only preview against development `dsstats10` found all 51,187 eligible Arcade keys missing. No import, linking or rating publication was performed.
+
+| Region | Pages | Seeded Brawls for import | Over 300 seconds before matching |
+| --- | ---: | ---: | ---: |
+| NA | 1,329 | 27,074 | 26,403 |
+| EU | 1,672 | 24,113 | 23,605 |
+| **Total** | **3,001** | **51,187** | **50,008** |
+
+All 51,187 match hashes were distinct. Only 51,185 seeds were distinct, so keep using lobby keys for deduplication. Of the 50,008 games above the rating cutoff, 49,749 had no local Brawl upload with the same six ToonIds within 12 hours. The other 259 each had one candidate. Seeds agreed for 253 and six uploads lacked a seed. Among the 253 confirmed pairs, 17 uploads failed the duration or winner check. Review these pairs before publication because linking suppresses the Arcade rating contribution even when the upload is unrated.
+
+### S2GS follow-up — lobby commander coverage
+
+[Sc2Depot](https://github.com/ipax77/Sc2Depot.NET) can read **explicit lobby selections** from Direct Strike summaries. For the 25 Brawl pairs with matching seeds and six matching ToonIds above, we downloaded the S2GS files from Blizzard's depot and verified each SHA-256 against its SC2Arcade match hash. We checked variant 7 and the seed in each file, resolved labels from the map's hash-verified English S2ML table, then compared by ToonId against `ReplayPlayer.Race`.
+
+| Map | Games | Named pick | Select | Random |
+| --- | ---: | ---: | ---: | ---: |
+| NA 208271 v2.96 | 16 | 33 | 40 | 23 |
+| EU 140436 v2.82 | 9 | 21 | 24 | 9 |
+| **Total** | **25** | **54** | **64** | **32** |
+
+All 54 named choices agreed with the replay across 44 players and 16 commanders. That covers **36% of appearances** in this small paired sample. No game had six named picks. For the remaining 96 appearances the lobby records `Select` or `Random`. The standard `m_game.gameSC2.m_commander` field was empty for all 150 players. We found no build orders or populated map-specific score statistics that revealed later choices. Even players who picked Raynor had all three SC2 race codes across the sample.
+
+To reproduce with `GameSummaryParser.Parse`, join root 0's `m_definitionList` to `m_workingSet.m_instances` by namespace and ID. The Commander attribute was ID 3 in namespace 246347 (NA) or 172033 (EU). Use the player's original `m_scope` to read `m_data.slot[scope].m_index`, then resolve that entry in the definition's `m_table`. Validate the attribute and option labels against the map version. Codes `0005` and `0014` meant Select and Random respectively. Table indices are local to the definition, independent of the dsstats commander enum.
+
+Keep S2GS fetching optional and separate from the rating import. A future study could compare explicit picks against replay results over more rotations and versions. Preserve lobby choice provenance, prefer replay evidence, and leave unresolved slots unknown. Mixing only preselected commanders into the matrix could bias comparisons. The current Arcade ratings table also stores only `All` deltas, and Arcade lacks the leaver evidence used by the dashboard.
+
 ## Shared rules for phases 1 and 2
 
 ### Define the observation once

@@ -80,15 +80,11 @@ public static class ImportCommand
         int summaryChanges = 0;
         List<ArcadeReplayDto> batch = [];
         int existing = 0, inserted = 0, missing = 0, newPlayers = 0, batches = 0;
-        foreach (var record in archive.Records.Where(r => r.Kind == "Response" && r.Outcome == "Page"))
+        foreach (var replay in BackfillState.ImportCandidates(archive))
         {
             token.ThrowIfCancellationRequested();
-            foreach (var lobby in BackfillState.ParsePage(record.Body!, record.RegionId).Results)
-            {
-                if (lobby.CreatedAt < archive.Configuration.Cutoff.UtcDateTime) continue;
-                if (ArcadeReplayConverter.Convert(lobby).Replay is { } replay) batch.Add(replay);
-                if (batch.Count >= 500) await Flush();
-            }
+            batch.Add(replay);
+            if (batch.Count >= 500) await Flush();
         }
         if (batch.Count > 0) await Flush();
         Console.WriteLine($"Import summary: existing={existing}, inserted={inserted}, missing={missing}, newPlayers={newPlayers}, summaryChanges={summaryChanges}.");
