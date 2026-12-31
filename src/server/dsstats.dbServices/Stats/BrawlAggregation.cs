@@ -7,17 +7,25 @@ internal static partial class BrawlAggregation
     private sealed record Observation(BrawlGame Game, BrawlAppearance[] Players);
 
     public static BrawlStatsResponse Calculate(List<BrawlGame> games, DateTime asOf, StatsRequest request,
-        ResolvedStatsFilter f, CancellationToken token)
+        ResolvedStatsFilter f, CancellationToken token, BrawlCurrent? current = null, DateTime? recentAsOf = null)
     {
         var options = request.Brawl!;
         var coverage = new BrawlCoverage();
         var known = new List<Observation>();
-        var auras = options.View is BrawlStatsView.Auras or BrawlStatsView.AuraExamples;
-        var isDetail = options.View is BrawlStatsView.Examples or BrawlStatsView.AuraExamples;
+        if (current?.Selected is string key)
+            options = options with { Exact = true, Modifiers = key.Split(',') };
+        var auras = options.View is BrawlStatsView.Auras or BrawlStatsView.AuraExamples
+            or BrawlStatsView.Builds or BrawlStatsView.BuildExamples;
+        var isDetail = options.View is BrawlStatsView.Examples or BrawlStatsView.AuraExamples or BrawlStatsView.BuildExamples;
         var selection = new Selection(options.Modifiers, options.Exact);
+        var buildKey = BrawlStatsOptions.BuildKey(options.Build);
+        // Establish run boundaries before rating, date or commander filters. Never search backwards
+        // for an older run just because this one has no published ratings yet.
+        var latest = current != null || options.LatestRun ? Latest(games, selection.Key, options) : null;
         foreach (var g in games)
         {
             token.ThrowIfCancellationRequested();
+            if (options.LatestRun && (latest == null || g.Time < latest.First || g.Time > latest.Last)) continue;
             var rating = g.Rating;
             if (g.Time < f.FromDate || g.Time >= f.ToDate || options.RegionId != 0 && g.Region != options.RegionId ||
                 g.Duration < f.DurationFrom || g.Duration > f.DurationTo ||
@@ -56,7 +64,9 @@ internal static partial class BrawlAggregation
                 players = g.Players.Where(p => BrawlStatsOptions.IsCommander(p.Commander)
                     && InRange(p.Rating, f.RatingFrom, f.RatingTo) && (!isDetail || p.Commander == request.Interest)
                     && (options.View != BrawlStatsView.AuraExamples ||
-                        Complete(p.Picks, g.Combo.Slots, null) && p.Picks!.Any(a => a.Aura == options.Aura))).ToArray();
+                        Complete(p.Picks, g.Combo.Slots, null) && p.Picks!.Any(a => a.Aura == options.Aura))
+                    && (options.View != BrawlStatsView.BuildExamples ||
+                        Complete(p.Picks, g.Combo.Slots, null) && BuildKey(p) == buildKey)).ToArray();
                 if (players.Length > 0) coverage.Eligible++;
             }
             if (!isDetail || players.Length > 0) known.Add(new(g, players));
@@ -66,7 +76,7 @@ internal static partial class BrawlAggregation
         {
             return new()
             {
-                AsOfUtc = asOf, ExampleCount = known.Count,
+                AsOfUtc = asOf, RecentAsOfUtc = recentAsOf, ExampleCount = known.Count,
                 Examples = known.AsEnumerable().Reverse().Skip(options.Page * BrawlStatsOptions.PageSize)
                     .Take(BrawlStatsOptions.PageSize)
                     .Select(x => new BrawlExample(x.Game.Hash, x.Game.Time, x.Game.Region, x.Game.Combo!.Key,
@@ -76,6 +86,12 @@ internal static partial class BrawlAggregation
         }
 
         var eligibleGames = known.Where(x => x.Players.Length != 0).ToArray();
+        if (options.View == BrawlStatsView.Builds)
+            return new()
+            {
+                AsOfUtc = asOf, RecentAsOfUtc = recentAsOf, Coverage = coverage, Latest = latest,
+                Builds = BuildReport(eligibleGames, request.Interest, options, selection, token)
+            };
         if (auras) return AuraMatrix(eligibleGames, asOf, coverage, options, selection, token);
         var baselines = new Dictionary<Commander, Sample>();
         foreach (var row in eligibleGames)
@@ -87,10 +103,35 @@ internal static partial class BrawlAggregation
                 sample.Add(row.Game, player);
             }
         }
+        var summaries = baselines.ToDictionary(x => x.Key, x => x.Value.Summarize());
+        if (current != null)
+        {
+            var matches = known.Where(x => selection.Matches(x.Game.Combo!)).ToList();
+            var slots = options.Modifiers.Count(n => n == "Aura");
+            var exact = matches.Where(x => x.Game.Source == BrawlModifierSource.Decoded)
+                .Select(x => new Observation(x.Game, x.Players.Where(p => p.Commander == request.Interest).ToArray()))
+                .Where(x => x.Players.Length > 0).ToArray();
+            var choices = slots > 0 && request.Interest != Commander.None;
+            var pickOptions = options with { AuraSlots = slots, RankBuilds = true };
+            return new()
+            {
+                AsOfUtc = asOf, RecentAsOfUtc = recentAsOf, Latest = latest, Coverage = coverage,
+                Current = current with
+                {
+                    LastRated = matches.LastOrDefault(x => x.Game.Rating is { IsPreRating: false })?.Game.Time,
+                    ModifierNames = current.ModifierNames.Concat(games.Where(g => g.Combo != null)
+                        .SelectMany(g => g.Combo!.Names)).Distinct().Order(StringComparer.Ordinal).ToArray()
+                },
+                History = History(matches), Baselines = summaries,
+                Columns = [Column(selection, eligibleGames, summaries, token)],
+                Auras = choices ? AuraMatrix(exact, asOf, coverage, pickOptions, selection, token).Auras : null,
+                Builds = choices ? BuildReport(exact, request.Interest, pickOptions, selection, token) : null
+            };
+        }
         var result = new BrawlStatsResponse
         {
             AsOfUtc = asOf, Coverage = coverage, History = History(known),
-            Baselines = baselines.ToDictionary(x => x.Key, x => x.Value.Summarize())
+            Baselines = summaries
         };
         var names = known.SelectMany(x => x.Game.Combo!.Names).Distinct().Order(StringComparer.Ordinal).ToList();
         if (options.Modifiers.Length != 0 && (options.Exact || options.Modifiers.Length > 1 || !names.Contains(selection.Key)))
@@ -102,6 +143,19 @@ internal static partial class BrawlAggregation
 
     private static bool InRange(double? value, double? min, double? max) =>
         (min == null || value >= min) && (max == null || value <= max);
+
+    private static BrawlPeriod? Latest(List<BrawlGame> games, string key, BrawlStatsOptions options)
+    {
+        BrawlPeriod? period = null;
+        foreach (var g in games.AsEnumerable().Reverse())
+        {
+            if (g.Combo?.Key != key || options.RegionId != 0 && g.Region != options.RegionId ||
+                !options.IncludeScheduled && g.Source == BrawlModifierSource.Scheduled) continue;
+            if (period != null && period.First - g.Time > TimeSpan.FromDays(7)) break;
+            period = new(g.Time, period?.Last ?? g.Time);
+        }
+        return period;
+    }
 
     // Keep recurring combinations in separate runs. Concurrent variants (e.g. Superscan) can overlap.
     private static List<BrawlRun> History(List<Observation> rows)

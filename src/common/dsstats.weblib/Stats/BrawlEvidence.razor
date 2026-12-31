@@ -1,0 +1,44 @@
+@using dsstats.shared
+@using static dsstats.weblib.Stats.BrawlDisplay
+
+<div class="coverage">
+    <div><b>@Gain(Value.Sample.AvgGain)</b> gain · 95% interval @Range(Value.GainInterval)</div>
+    <div>Games @Value.Sample.Replays · Players @Value.Sample.Players · Appearances @Value.Sample.Appearances</div>
+    <div>Top player @Value.Sample.TopPlayerAppearances / @Value.Sample.Appearances · @Share(Value.Sample.TopPlayerAppearances, Value.Sample.Appearances)</div>
+    <div>Wins @Value.Sample.Wins / @Value.Sample.Appearances · @Share(Value.Sample.Wins, Value.Sample.Appearances)</div>
+    <div>Avg rating before @(Value.Sample.AvgRating?.ToString("N0") ?? "—")</div>
+</div>
+@if (Reference != null)
+{
+    @if (Value.Difference.HasValue)
+    {
+        <p>Difference vs @Reference <b>@Gain(Value.Difference)</b> · 95% interval @Range(Value.DifferenceInterval).
+            Matched @Value.Matched.Appearances / @Value.Reference.Appearances appearances,
+            @Value.Matched.Replays / @Value.Reference.Replays games and @Value.Matched.Players / @Value.Reference.Players players
+            across @Value.MatchedContexts exact @(Value.MatchedContexts == 1 ? "combination" : "combinations").</p>
+    }
+    else
+    {
+        <p>No matched comparison with @Reference.</p>
+    }
+}
+<div class="scroll">
+    <table class="results">
+        <thead><tr><th>Weighting</th><th>Avg gain</th><th>Difference</th></tr></thead>
+        <tbody>
+            <tr><th>Each appearance</th><td>@Gain(Value.Sample.AvgGain)</td><td>@Gain(Value.Difference)</td></tr>
+            <tr><th>Each player equally</th><td>@Gain(Value.EqualPlayerGain)</td><td>@Gain(Value.EqualPlayerDifference)</td></tr>
+            <tr><th>Without top player</th><td>@Gain(Value.WithoutTopGain)</td><td>@Gain(Value.WithoutTopDifference)</td></tr>
+        </tbody>
+    </table>
+</div>
+@if (Value.Unstable)
+{
+    <p class="text-warning">Unstable · A rank or sign changes, or a sample disappears in the player checks.</p>
+}
+<p>@TimingLabel(Value.Timing)</p>
+
+@code {
+    [Parameter, EditorRequired] public BrawlEstimate Value { get; set; } = null!;
+    [Parameter] public string? Reference { get; set; }
+}

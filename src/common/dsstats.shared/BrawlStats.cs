@@ -2,12 +2,13 @@ using System.Text.Json.Serialization;
 
 namespace dsstats.shared;
 
-public enum BrawlStatsView { Matrix, Examples, Auras, AuraExamples }
+public enum BrawlStatsView { Matrix, Examples, Auras, AuraExamples, Builds, BuildExamples, Current }
 public enum BrawlSupport { NoData, NoAlternative, Insufficient, VerySparse, Preliminary, Supported }
 
 public sealed record BrawlStatsOptions
 {
     public const int PageSize = 5;
+    public const int BuildsPerPage = 10;
     public BrawlStatsView View { get; init; }
     public bool IncludeScheduled { get; init; } = true;
     public int RegionId { get; init; }
@@ -17,9 +18,18 @@ public sealed record BrawlStatsOptions
     // Omit for automatic selection. Aura comparisons always use exactly one slot count.
     public int? AuraSlots { get; init; }
     public BrawlAura Aura { get; init; }
+    public BrawlAura[] Build { get; init; } = [];
+    public bool RankBuilds { get; init; }
+    private bool? latestRun;
+    public bool LatestRun
+    {
+        get => latestRun ?? View == BrawlStatsView.Current;
+        init => latestRun = value;
+    }
     public int Page { get; init; }
 
     public static string Key(IEnumerable<string> names) => string.Join(",", names.Order(StringComparer.Ordinal));
+    public static string BuildKey(IEnumerable<BrawlAura> picks) => Key(picks.Select(a => a.ToString()));
 
     public static bool IsCommander(Commander commander) =>
         commander is >= Commander.Abathur and < Commander.Random && Enum.IsDefined(commander);
@@ -33,27 +43,45 @@ public sealed record BrawlStatsOptions
             names.Any(n => n is not { Length: > 0 and <= 80 } || !char.IsAsciiLetter(n[0])
                 || n.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_') || n == "Commanders"))
             return "Invalid region or modifier list.";
-        if (options.View is BrawlStatsView.Auras or BrawlStatsView.AuraExamples)
+        var view = options.View;
+        bool builds = view is BrawlStatsView.Builds or BrawlStatsView.BuildExamples;
+        if (options.Page is < 0 or > 9999 || options.RankBuilds && view != BrawlStatsView.Builds ||
+            options.LatestRun && view != BrawlStatsView.Current && !(builds && options.Exact))
+            return "Invalid page, build order or run selection.";
+        if (options.Build is not { Length: <= 32 } build ||
+            (view == BrawlStatsView.BuildExamples
+                ? !options.Exact || build.Length != options.AuraSlots || build.Any(a => a == BrawlAura.Unknown || !Enum.IsDefined(a))
+                : build.Length != 0))
+            return "Build examples require a complete known build and an exact modifier combination.";
+        if (builds || view is BrawlStatsView.Auras or BrawlStatsView.AuraExamples)
         {
-            if (options.AuraSlots is < 1 or > 32 || options.Exact != (names.Length > 0) ||
+            if (options.AuraSlots is < 1 or > 32 || builds && options.AuraSlots == null ||
+                options.Exact != (names.Length > 0) ||
                 options.Exact && names.Count(n => n == "Aura") != options.AuraSlots)
                 return "Choose a positive slot count and optionally an exact combination with that many Aura slots.";
-            if (options.View == BrawlStatsView.AuraExamples &&
-                (options.AuraSlots == null || options.Aura == BrawlAura.Unknown || !Enum.IsDefined(options.Aura)))
-                return "Aura examples require a known Aura and a slot count.";
         }
         else if (options.AuraSlots != null)
             return "Slot counts apply only to Aura views.";
-        if (options.View != BrawlStatsView.AuraExamples && options.Aura != BrawlAura.Unknown)
-            return "Only Aura examples accept an individual Aura.";
-        if (options.View is BrawlStatsView.Examples or BrawlStatsView.AuraExamples)
+        if (view is BrawlStatsView.AuraExamples or BrawlStatsView.Builds)
         {
-            if (options.View == BrawlStatsView.Examples && names.Length == 0 ||
-                !IsCommander(request.Interest) || options.Page is < 0 or > 9999)
-                return "Examples require a commander, selection and valid page.";
+            if (options.AuraSlots == null || options.Aura == BrawlAura.Unknown || !Enum.IsDefined(options.Aura))
+                return "Choose a known Aura and a slot count.";
+        }
+        else if (options.Aura != BrawlAura.Unknown)
+            return "This view does not accept an individual Aura.";
+        if (view == BrawlStatsView.Current)
+        {
+            if (options.Exact != (names.Length > 0) || options.Page != 0 ||
+                request.Interest != Commander.None && !IsCommander(request.Interest))
+                return "Choose automatic detection or an exact combination and an optional commander.";
+        }
+        else if (builds || view is BrawlStatsView.Examples or BrawlStatsView.AuraExamples)
+        {
+            if (view == BrawlStatsView.Examples && names.Length == 0 || !IsCommander(request.Interest))
+                return "Choose a commander and a valid selection.";
         }
         else if (options.Page != 0 || request.Interest != Commander.None || options.Exact && names.Length == 0)
-            return "Choose a combination for exact filtering. Only examples accept a commander and page.";
+            return "Choose a combination for exact filtering. Matrix views do not accept a commander or page.";
 
         if (request.Filter is { } f)
         {
@@ -82,6 +110,10 @@ public sealed class BrawlStatsResponse : IStatsResponse
     public List<BrawlColumn> Columns { get; init; } = [];
     public Dictionary<Commander, BrawlSample> Baselines { get; init; } = [];
     public BrawlAuraMatrix? Auras { get; init; }
+    public BrawlBuildReport? Builds { get; init; }
+    public BrawlCurrent? Current { get; init; }
+    public BrawlPeriod? Latest { get; init; }
+    public DateTime? RecentAsOfUtc { get; init; }
     public List<BrawlExample> Examples { get; init; } = [];
     public int ExampleCount { get; init; }
 }

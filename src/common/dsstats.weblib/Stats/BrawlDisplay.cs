@@ -1,10 +1,34 @@
 using dsstats.shared;
+using Microsoft.AspNetCore.Components;
 using System.Text.RegularExpressions;
 
 namespace dsstats.weblib.Stats;
 
 internal static class BrawlDisplay
 {
+    // Keep the common filters, while dropping selections that belong to a different view.
+    internal static string ViewUrl(NavigationManager nav, string? view, params (string Key, object? Value)[] values)
+    {
+        var query = new Dictionary<string, object?>
+        {
+            ["view"] = view, ["mod"] = null, ["exact"] = null, ["metric"] = null, ["detail"] = null,
+            ["combo"] = null, ["cmdr"] = null, ["slots"] = null, ["aura"] = null, ["run"] = null,
+            ["page"] = null, ["order"] = null
+        };
+        foreach (var (key, value) in values) query[key] = value;
+        return nav.GetUriWithQueryParameters(query);
+    }
+
+    internal static string Range(BrawlInterval? interval) => interval == null
+        ? "—" : $"{Gain(interval.Low)} to {Gain(interval.High)}";
+
+    internal static string TimingLabel(BrawlTiming timing) => timing.FirstSeconds == null ? "No recorded timing." :
+        $"Mean first / last pick {timing.FirstSeconds:F0}s / {timing.LastSeconds:F0}s. " +
+        $"Completed by {BrawlTiming.EarlySeconds}s · {Gain(timing.Early.AvgGain)} gain ({timing.Early.Appearances}). " +
+        $"Later · {Gain(timing.Late.AvgGain)} gain ({timing.Late.Appearances}).";
+
+    internal static string BuildBonuses(string key) =>
+        Describe(AuraEffects.Total(key.Split(',').Select(a => new AuraPick(a, 0))));
     internal static readonly IReadOnlyDictionary<string, string> ModifierEffects = new Dictionary<string, string>
     {
         ["Accord"] = "Controlling the middle no longer grants bonus income.",

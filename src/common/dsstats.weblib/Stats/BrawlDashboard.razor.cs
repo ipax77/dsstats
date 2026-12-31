@@ -17,7 +17,7 @@ public partial class BrawlDashboard : IDisposable
     private BrawlFocus focus = new("", false);
     private string? loadedKey, error;
     private BrawlMetric metric;
-    private bool loading, history, auras, disposed;
+    private bool loading, history, auras, current, builds, disposed;
     private BrawlAura aura;
     private CancellationTokenSource? pending;
     private readonly HashSet<string> submittedFilters = [];
@@ -67,10 +67,12 @@ public partial class BrawlDashboard : IDisposable
         };
         history = Get("view") == "history";
         auras = Get("view") == "auras";
+        builds = Get("view") == "builds";
+        current = Get("view") == "current";
         aura = Enum.TryParse<BrawlAura>(Get("aura"), out var choice) && Enum.IsDefined(choice)
             ? choice : BrawlAura.Unknown;
         int? slots = null;
-        if (auras && query["slots"] != null) slots = int.TryParse(Get("slots"), out var n) ? n : 0;
+        if ((auras || builds) && query["slots"] != null) slots = int.TryParse(Get("slots"), out var n) ? n : 0;
         var applied = new StatsFilter
         {
             DateRange = new() { From = start ?? new DateTime(2010, 1, 1), To = (end ?? Today).Date.AddDays(end == DateTime.MaxValue.Date ? 0 : 1) }
@@ -90,27 +92,41 @@ public partial class BrawlDashboard : IDisposable
                 DurationRange = Copy(applied.DurationRange), Exp2WinRange = Copy(applied.Exp2WinRange)
             };
         }
-        var names = Get(auras ? "combo" : "mod").Split(',', StringSplitOptions.RemoveEmptyEntries);
+        var exactView = auras || builds || current;
+        var names = Get(exactView ? "combo" : "mod").Split(',', StringSplitOptions.RemoveEmptyEntries);
         var commander = Enum.TryParse<Commander>(Get("cmdr"), out var c) && BrawlStatsOptions.IsCommander(c)
             ? c : Commander.None;
-        focus = new(BrawlStatsOptions.Key(names), auras ? names.Length > 0 : Get("exact") == "1",
-            !auras && metric == BrawlMetric.Overall ? Commander.None : commander, Get("detail") == "1");
+        if (builds)
+        {
+            if (query["cmdr"] == null) commander = Commander.Raynor;
+            if (query["aura"] == null) aura = BrawlAura.Ice;
+            slots ??= 4;
+        }
+        focus = new(BrawlStatsOptions.Key(names), exactView ? names.Length > 0 : Get("exact") == "1",
+            !exactView && metric == BrawlMetric.Overall ? Commander.None : commander, Get("detail") == "1");
         // A single presence column is already part of the unfiltered matrix.
         var extra = names.Length > 1 || focus.Exact;
         request = new StatsRequest
         {
             Type = StatsType.Brawl, RatingType = RatingType.Brawl, WithLeavers = includeLeavers,
+            Interest = builds || current ? commander : Commander.None,
             TimePeriod = TimePeriod.AllTime, Filter = applied,
             Brawl = new()
             {
-                View = auras ? BrawlStatsView.Auras : BrawlStatsView.Matrix, AuraSlots = slots,
+                View = current ? BrawlStatsView.Current : builds ? BrawlStatsView.Builds :
+                    auras ? BrawlStatsView.Auras : BrawlStatsView.Matrix,
+                AuraSlots = slots, Aura = builds ? aura : BrawlAura.Unknown,
+                LatestRun = current ? Get("run") != "all" : builds && Get("run") == "latest",
+                RankBuilds = builds && Get("order") == "gain",
+                Page = builds && int.TryParse(Get("page"), out var page) ? page : 0,
                 IncludeScheduled = !auras && !decodedOnly, RegionId = appliedRegion, Modifiers = extra ? names : [], Exact = focus.Exact
             }
         };
         error = BrawlStatsOptions.Validate(request);
         var key = System.Text.Json.JsonSerializer.Serialize(request);
         loading = false;
-        if (error != null || key == loadedKey && data != null && DateTime.UtcNow - data.AsOfUtc < TimeSpan.FromHours(3))
+        if (error != null || key == loadedKey && data != null && DateTime.UtcNow - data.AsOfUtc < TimeSpan.FromHours(3)
+            && (data.RecentAsOfUtc is not DateTime recent || DateTime.UtcNow - recent < BrawlCurrent.CacheDuration))
         {
             StateHasChanged();
             return;
@@ -163,7 +179,7 @@ public partial class BrawlDashboard : IDisposable
             ("region", region == 0 ? null : region), ("decoded", decoded ? 1 : null), ("leavers", leavers ? 1 : null),
             ("rating", Values(filter.RatingRange, d.RatingRange)), ("team", Values(filter.TeamRatingRange, d.TeamRatingRange)),
             ("duration", Values(filter.DurationRange, d.DurationRange)), ("expectation", Values(filter.Exp2WinRange, d.Exp2WinRange)),
-            ("detail", null));
+            ("detail", null), ("page", null));
     }
 
     private void ShowOverall() => Change(("metric", "overall"), ("cmdr", null), ("detail", null));

@@ -5,7 +5,7 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace dsstats.dbServices.Stats;
 
-public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory, IMemoryCache cache)
+public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory, IMemoryCache cache, TimeProvider? clock = null)
     : StatsProviderBase<BrawlStatsResponse>
 {
     public override StatsType StatsType => StatsType.Brawl;
@@ -15,6 +15,9 @@ public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory
 
     // A single compact snapshot avoids repeating the historical scan for every filter or example page.
     private static readonly SemaphoreSlim Refresh = new(1, 1);
+    private static readonly SemaphoreSlim RefreshRecent = new(1, 1);
+    private DateTime Now => (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+    private sealed record Recent(DateTime From, Snapshot Snapshot, List<BrawlRegion> Regions);
     private sealed record Snapshot(DateTime AsOf, List<BrawlGame> Games)
     {
         public MemoryCache Responses { get; } = new(new MemoryCacheOptions { SizeLimit = 32 });
@@ -24,13 +27,32 @@ public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory
     {
         token.ThrowIfCancellationRequested();
         if (BrawlStatsOptions.Validate(request) is { } error) throw new ArgumentException(error);
-        var snapshot = await GetSnapshot(token);
         var key = request.GetMemKey(StatsType);
-        if (snapshot.Responses.TryGetValue(key, out BrawlStatsResponse? hit)) return hit!;
+        var options = request.Brawl!;
+        Recent? recent = null;
+        BrawlCurrent? current = null;
+        if (options.View == BrawlStatsView.Current || options.LatestRun)
+        {
+            recent = await GetRecent(token);
+            if (options.View == BrawlStatsView.Current)
+            {
+                current = BrawlDetection.Select(recent.Regions, recent.Snapshot.AsOf, options);
+                if (current.Selected == null) return new()
+                    { AsOfUtc = recent.Snapshot.AsOf, RecentAsOfUtc = recent.Snapshot.AsOf, Current = current };
+            }
+        }
 
-        var response = BrawlAggregation.Calculate(snapshot.Games, snapshot.AsOf, request, ResolveFilter(request), token);
-        if (request.Brawl!.View is BrawlStatsView.Matrix or BrawlStatsView.Auras)
-            snapshot.Responses.Set(key, response, new MemoryCacheEntryOptions().SetSize(1));
+        var snapshot = await GetSnapshot(token);
+        var responses = recent?.Snapshot.Responses ?? snapshot.Responses;
+        if (recent != null) key += $"|{snapshot.AsOf.Ticks}";
+        if (responses.TryGetValue(key, out BrawlStatsResponse? hit)) return hit!;
+        // Replace the recent tail, including unranked games, so a new rotation cannot inherit an old run.
+        var games = recent == null ? snapshot.Games : snapshot.Games.TakeWhile(g => g.Time < recent.From)
+            .Concat(recent.Snapshot.Games).ToList();
+        var response = BrawlAggregation.Calculate(games, snapshot.AsOf, request, ResolveFilter(request), token,
+            current, recent?.Snapshot.AsOf);
+        if (options.View is BrawlStatsView.Matrix or BrawlStatsView.Auras or BrawlStatsView.Current or BrawlStatsView.Builds)
+            responses.Set(key, response, new MemoryCacheEntryOptions().SetSize(1));
         return response;
     }
 
@@ -53,7 +75,7 @@ public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory
         try
         {
             if (cache.TryGetValue(typeof(Snapshot), out value)) return value!;
-            var now = DateTime.UtcNow;
+            var now = Now;
             await using var db = await factory.CreateDbContextAsync(token);
             var snapshot = new Snapshot(now, await LoadGames(db, token));
             return cache.Set(typeof(Snapshot), snapshot, TimeSpan.FromHours(3));
@@ -61,7 +83,26 @@ public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory
         finally { Refresh.Release(); }
     }
 
-    private static async Task<List<BrawlGame>> LoadGames(DsstatsContext db, CancellationToken token)
+    private async Task<Recent> GetRecent(CancellationToken token)
+    {
+        bool Fresh(Recent? value) => value != null && Now - value.Snapshot.AsOf < BrawlCurrent.CacheDuration;
+        if (cache.TryGetValue(typeof(Recent), out Recent? hit) && Fresh(hit)) return hit!;
+        await RefreshRecent.WaitAsync(token);
+        try
+        {
+            if (cache.TryGetValue(typeof(Recent), out hit) && Fresh(hit)) return hit!;
+            var now = Now;
+            var from = now.AddDays(-14);
+            await using var db = await factory.CreateDbContextAsync(token);
+            var games = await LoadGames(db, token, from, now);
+            var result = new Recent(from, new(now, games), BrawlDetection.Regions(games, now));
+            return cache.Set(typeof(Recent), result, BrawlCurrent.CacheDuration);
+        }
+        finally { RefreshRecent.Release(); }
+    }
+
+    private static async Task<List<BrawlGame>> LoadGames(DsstatsContext db, CancellationToken token,
+        DateTime? fromTime = null, DateTime? through = null)
     {
         const int batchSize = 5000;
         var games = new List<BrawlGame>();
@@ -69,8 +110,10 @@ public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory
         int lastId = 0;
         while (true)
         {
+            var replays = db.Replays.AsNoTracking();
+            if (fromTime.HasValue) replays = replays.Where(r => r.Gametime >= fromTime && r.Gametime <= through);
             var batch = await (
-                from r in db.Replays.AsNoTracking()
+                from r in replays
                 where r.GameMode == GameMode.BrawlCommanders && r.PlayerCount == 6 && r.ReplayId > lastId
                 join rating in db.ReplayRatings.Where(x => x.RatingType == RatingType.Brawl)
                     on r.ReplayId equals rating.ReplayId into ratings
@@ -146,9 +189,9 @@ public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory
     {
         if (ids.Length == 0) return [];
         var rows = await db.ReplayPlayerAuras.AsNoTracking().Where(a => ids.Contains(a.ReplayPlayerId))
-            .Select(a => new { a.ReplayPlayerId, a.Ordinal, a.AuraId, a.UnknownName }).ToListAsync(token);
+            .Select(a => new { a.ReplayPlayerId, a.Ordinal, a.AuraId, a.UnknownName, a.GameLoop }).ToListAsync(token);
         return rows.GroupBy(a => a.ReplayPlayerId).ToDictionary(g => g.Key, g => g.OrderBy(a => a.Ordinal)
-            .Select(a => new BrawlPick(a.Ordinal, a.UnknownName == null ? a.AuraId : BrawlAura.Unknown)).ToArray());
+            .Select(a => new BrawlPick(a.Ordinal, a.UnknownName == null ? a.AuraId : BrawlAura.Unknown, a.GameLoop)).ToArray());
     }
 }
 
@@ -170,4 +213,4 @@ internal sealed record BrawlGame(int Id, DateTime Time, int Region, int Duration
 internal readonly record struct BrawlAppearance(int Player, Commander Commander, bool Win,
     int? RatingId, double? Rating, double? Gain, BrawlPick[]? Picks = null);
 
-internal readonly record struct BrawlPick(int Ordinal, BrawlAura Aura);
+internal readonly record struct BrawlPick(int Ordinal, BrawlAura Aura, int GameLoop);

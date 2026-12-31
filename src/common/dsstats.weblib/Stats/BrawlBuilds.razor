@@ -1,0 +1,197 @@
+@using dsstats.shared
+@using static dsstats.weblib.Stats.BrawlDisplay
+@inject NavigationManager Nav
+
+<section class="panel">
+    <div class="toolbar aura-filters">
+        <h2>Aura Builds</h2>
+        <label>Commander
+            <select value="@Request.Interest" @onchange='e => Change(("cmdr", e.Value))'>
+                @foreach (var name in Enum.GetValues<Commander>().Where(BrawlStatsOptions.IsCommander).OrderBy(c => c.ToString()))
+                {
+                    <option value="@name">@name</option>
+                }
+            </select>
+        </label>
+        <label>Aura
+            <select value="@Options.Aura" @onchange='e => Change(("aura", e.Value))'>
+                @foreach (var aura in Enum.GetValues<BrawlAura>().Where(a => a != BrawlAura.Unknown))
+                {
+                    <option value="@aura">@aura</option>
+                }
+            </select>
+        </label>
+        <label>Slots · selections
+            <select value="@Options.AuraSlots" @onchange='e => Change(("slots", e.Value), ("combo", null), ("run", null))'>
+                @foreach (var count in Report.CompleteBySlots.Keys.Concat([1, 2, 3, 4, 6, Options.AuraSlots!.Value]).Distinct().Order())
+                {
+                    <option value="@count">@count · @Report.CompleteBySlots.GetValueOrDefault(count)</option>
+                }
+            </select>
+        </label>
+        <label class="aura-combo">Exact combination
+            <select value="@Key" @onchange='e => Change(("combo", e.Value), ("run", null))'>
+                <option value="">All combinations · matched separately</option>
+                @foreach (var name in Report.Combinations.Keys.Append(Key).Where(k => k.Length > 0).Distinct()
+                    .OrderByDescending(k => Report.Combinations.GetValueOrDefault(k)).ThenBy(k => k))
+                {
+                    <option value="@name">@Label(name) · @Report.Combinations.GetValueOrDefault(name)</option>
+                }
+            </select>
+        </label>
+        @if (Options.Exact)
+        {
+            <button @onclick='() => Change(("run", Options.LatestRun ? null : "latest"))'>@(Options.LatestRun ? "Show all runs" : "Show latest run")</button>
+        }
+    </div>
+    @if (Options.LatestRun)
+    {
+        <p>Latest observed run · @(Response.Latest is { } run ? $"{run.First:dd MMM yyyy HH:mm} – {run.Last:dd MMM yyyy HH:mm} UTC" : "No observations")
+            · recent games refreshed @Response.RecentAsOfUtc?.ToString("dd MMM HH:mm") UTC</p>
+    }
+    <div class="coverage">
+        <div><b>@Report.Complete / @Report.Appearances</b> complete selections · @Share(Report.Complete, Report.Appearances)</div>
+        <div>@Options.Aura · @Describe(AuraEffects.For(Options.Aura.ToString()))</div>
+    </div>
+    @if (Report.Complete > 0)
+    {
+        <p>@TimingLabel(Report.Timing) Later picks may respond to a losing game. Timing does not affect rankings.</p>
+        <details>
+            <summary>How to read the estimates</summary>
+            <p>Only complete decoded selections count. Comparisons match the commander, slots and exact modifiers.
+                Each shared combination gets the smaller appearance count as its weight. An extra stack replaces another pick.</p>
+            <p>95% intervals use 1,000 whole-game resamples. A dash means fewer than two games on a required side
+                or fewer than 800 usable resamples. Wide or overlapping intervals leave the ordering uncertain.</p>
+            <p>Player checks give each player equal weight within a group or remove the most frequent player of the choice from both groups.
+                An unstable result changes sign or rank, or loses a group. Build ranks use the same baseline and shrinkage for these checks.</p>
+        </details>
+        <details>
+            <summary>Any @Options.Aura vs none · @Gain(Report.Presence!.Difference) difference · 95% interval @Range(Report.Presence.DifferenceInterval)</summary>
+            <BrawlEvidence Value="Report.Presence" Reference="no copies" />
+        </details>
+    }
+    else
+    {
+        <p role="status">No complete builds for this commander and selection. Try another slot count or combination.</p>
+    }
+</section>
+@if (Report.Complete > 0)
+{
+    <section class="panel">
+        <div class="toolbar">
+            <h2>@Request.Interest · @Options.Aura stacks</h2>
+            <span>Average Brawl gain · select a row for player and timing checks</span>
+        </div>
+        <div class="scroll">
+            <table class="results">
+                <thead><tr><th>Copies</th><th>Avg gain</th><th>95% interval</th><th>Vs previous</th>
+                    <th>95% interval</th><th>Uses</th><th>Games</th><th>Players</th><th>Other picks · copies</th></tr></thead>
+                <tbody>
+                    @foreach (var stack in Report.Stacks)
+                    {
+                        var e = stack.Estimate;
+                        var s = e.Sample;
+                        <tr>
+                            <td><button class="link" disabled="@(s.Appearances == 0)" @onclick="() => selectedStack = stack">@Options.Aura ×@stack.Copies</button></td>
+                            <td><span class="gain-plot"><i style="@Bar(s.AvgGain)"></i></span> <span class="gain-value">@Gain(s.AvgGain)</span></td>
+                            <td>@Range(e.GainInterval)</td>
+                            <td>@Gain(e.Difference) @(e.Unstable ? "· Unstable" : "")</td>
+                            <td>@Range(e.DifferenceInterval)</td>
+                            <td>@s.Appearances / @Report.Complete</td>
+                            <td>@s.Replays</td><td>@s.Players</td>
+                            <td class="other-picks">@string.Join(" · ", stack.OtherPicks.Select(x => $"{x.Key} ×{x.Value}"))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (selectedStack is { } selected)
+        {
+            <h3>@Options.Aura ×@selected.Copies · @Support(BrawlSample.GetSupport(selected.Estimate.Sample.Replays, selected.Estimate.Sample.Players))</h3>
+            <BrawlEvidence Value="selected.Estimate" Reference="@(selected.Copies == 0 ? null : $"{selected.Copies - 1} copies")" />
+        }
+    </section>
+    <section class="panel">
+        <div class="toolbar">
+            <h2>@Report.BuildCount builds by exact combination</h2>
+            <label>Sort by
+                <select value="@(Options.RankBuilds ? "gain" : "usage")" @onchange='e => Change(("order", e.Value))'>
+                    <option value="usage">Most used</option>
+                    <option value="gain">Adjusted gain within combination</option>
+                </select>
+            </label>
+        </div>
+        <p>Usage and baseline use @Request.Interest’s complete selections in each exact combination.
+            Adjusted gain moves toward that baseline. Select a build for bonuses, uncertainty and replays.</p>
+        <div class="scroll">
+            <table class="results">
+                <thead><tr><th>Build</th><th>Usage</th><th>Adjusted</th><th>Avg gain</th><th>95% interval</th><th>Baseline</th>
+                    <th>Games</th><th>Players</th><th>Sample</th><th>Combination</th></tr></thead>
+                <tbody>
+                    @foreach (var row in Report.Rows)
+                    {
+                        var s = row.Estimate.Sample;
+                        <tr>
+                            <td><button class="link" title="@BuildBonuses(row.Key)" @onclick="() => selectedBuild = row">@Label(row.Key)</button></td>
+                            <td>@Share(s.Appearances, row.Total) · @s.Appearances / @row.Total</td>
+                            <td style="@Color(row.AdjustedGain)">@Gain(row.AdjustedGain)</td><td>@Gain(s.AvgGain)</td>
+                            <td>@Range(row.Estimate.GainInterval)</td><td>@Gain(row.Baseline)</td>
+                            <td>@s.Replays</td><td>@s.Players</td>
+                            <td>@Support(BrawlSample.GetSupport(s.Replays, s.Players)) @(row.Estimate.Unstable ? "· Unstable" : "")</td>
+                            <td><button class="link" @onclick='() => Change(("combo", row.Combination))'>@Label(row.Combination)</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="pager">
+            <button disabled="@(Options.Page == 0)" @onclick="() => Page(Options.Page - 1)">Previous</button>
+            <span>Page @(Options.Page + 1) of @Pages</span>
+            <button disabled="@(Options.Page + 1 >= Pages)" @onclick="() => Page(Options.Page + 1)">Next</button>
+        </div>
+        @if (selectedBuild is { } build)
+        {
+            <h3>@Label(build.Key) · @Label(build.Combination)</h3>
+            <p>@BuildBonuses(build.Key)</p>
+            <BrawlEvidence Value="build.Estimate" Reference="the commander baseline including this build" />
+            <BrawlExamples @key="build" Request="Request" Commander="Request.Interest" Options="Examples(build)"
+                SnapshotTime="Response.AsOfUtc" RecentTime="Response.RecentAsOfUtc" />
+        }
+        else if (Report.Rows.Count == 0)
+        {
+            <button class="link" @onclick="() => Page(0)">No builds on this page · First page</button>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public StatsRequest Request { get; set; } = null!;
+    [Parameter, EditorRequired] public BrawlStatsResponse Response { get; set; } = null!;
+    private BrawlStatsOptions Options => Request.Brawl!;
+    private BrawlBuildReport Report => Response.Builds!;
+    private string Key => BrawlStatsOptions.Key(Options.Modifiers);
+    private int Pages => (Report.BuildCount + BrawlStatsOptions.BuildsPerPage - 1) / BrawlStatsOptions.BuildsPerPage;
+    private BrawlStack? selectedStack;
+    private BrawlBuildRow? selectedBuild;
+
+    private string Bar(double? gain)
+    {
+        double max = Math.Max(1, Report.Stacks.Max(s => Math.Abs(s.Estimate.Sample.AvgGain ?? 0)));
+        double width = (gain ?? 0) * 50 / max;
+        return FormattableString.Invariant($"left:{Math.Min(50, 50 + width)}%;width:{Math.Abs(width)}%;background:{(width < 0 ? "#da6772" : "#38bfaa")}");
+    }
+
+    private void Change(params (string Name, object? Value)[] changes)
+    {
+        var query = changes.ToDictionary(x => x.Name, x => x.Value);
+        query["page"] = null;
+        Nav.NavigateTo(Nav.GetUriWithQueryParameters(query));
+    }
+    private void Page(int page) => Nav.NavigateTo(Nav.GetUriWithQueryParameter("page", page));
+
+    private BrawlStatsOptions Examples(BrawlBuildRow row) => Options with
+    {
+        View = BrawlStatsView.BuildExamples, RankBuilds = false, Aura = BrawlAura.Unknown,
+        Exact = true, Modifiers = row.Combination.Split(','), Build = row.Key.Split(',').Select(Enum.Parse<BrawlAura>).ToArray()
+    };
+}

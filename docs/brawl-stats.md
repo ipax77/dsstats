@@ -1,6 +1,6 @@
 # Brawl stats implementation plan
 
-**Status — Phases 0, 0.5, 1A and 1B completed on 31 December 2026.** The modifier and Aura dashboards have been verified against local MySQL. The scoring thresholds are provisional.
+**Status — Phases 0, 0.5, 1A, 1B, 2A and 2B completed on 31 December 2026.** The dashboards have been verified against local MySQL. Scoring, timing and detection thresholds are provisional.
 
 Players should be able to answer two questions before starting a game.
 
@@ -207,7 +207,7 @@ Keep S2GS fetching optional and separate from the rating import. A future study 
 - [x] Add `BrawlStatsProvider : StatsProviderBase<BrawlStatsResponse>` in [dbServices/Stats](../src/server/dsstats.dbServices/Stats/). Separate observation queries, scoring and view aggregation. Register through [AddStats](../src/server/dsstats.dbServices/Stats/StatsServiceExtensions.cs) and add typed dispatch to [StatsController](../src/server/dsstats.api/Controllers/StatsController.cs).
 - [x] Exercise both [database dispatch](../src/server/dsstats.dbServices/Stats/StatsService.cs) and the [HTTP proxy](../src/server/dsstats.apiServices/StatsService.cs) through `IStatsService.GetStatsAsync<T>` and `POST api10/Stats`. The current generic proxy already serialises the request and response. Mirror any new interface operations in both services.
 - [x] Use cancellable, no-tracking projections with bounded batches. Aggregate in SQL where practical. Check MySQL query plans against existing indexes before proposing migrations. Test that increasing replay count does not introduce per-replay queries.
-- [x] Extend the cache key with canonical Brawl options, including the scheduled modifier flag for server-filtered rankings, resolved time range and scoring version. Equivalent permutations must share a key. Different counts and filters must never collide. Use the three-hour historical TTL. Phase 2B will need a shorter current-view TTL. Expose data freshness and refresh after rating publication or metadata backfill, via invalidation or expiry.
+- [x] Extend the cache key with canonical Brawl options, including the scheduled modifier flag for server-filtered rankings, resolved time range and scoring version. Equivalent permutations must share a key. Different counts and filters must never collide. Use the three-hour historical TTL. Use a separate 15-minute TTL for recent observations. Expose data freshness and refresh after rating publication or metadata backfill, via invalidation or expiry.
 - [x] Add a dedicated `/brawl` page in `dsstats.web`, linked from navigation and Brawl-filtered Winrate. Put reusable tables, heatmaps and details in `dsstats.weblib/Stats`. Follow [WinratePage](../src/server/dsstats.web/Components/Pages/WinratePage.razor) for shareable query state. Keep database access in the API.
 - [x] Ship tabs as they become available. Final order is **Current Brawl**, **Modifiers**, **Auras**, **Aura Builds**. Use a zero-centred colour scale, signed values, accessible support labels, keyboard selection and a sortable table on narrow screens. Expose loading, error, empty and stale states. Cancel superseded filter requests.
 
@@ -285,24 +285,67 @@ Local debug measurements include serialization. EF logged 29 replay batches, 17 
 
 ## Phase 2A — Stacking, builds and uncertainty
 
-- [ ] For a selected commander, Aura and slot count, plot gain for zero through all available stacks. Show differences from the previous stack using comparable contexts. Each additional stack replaces another pick. Show what the remaining slots contained.
-- [ ] Group complete builds by sorted Aura names and counts. Keep timing and original order for replay inspection. At four slots, 11 known Auras allow 1,001 unordered combinations with repetition. Show popular builds even when strength rankings are unavailable. Paginate the long tail.
-- [ ] Compare builds within commander and exact Brawl combination. Use the commander mean in that combination as the build baseline. Display total bonuses, usage, distinct replays, players, gain, adjusted gain and replay examples.
-- [ ] Estimate 95% intervals for raw gains and differences by resampling whole replays and recomputing the full comparison. Keep all appearances from a sampled replay together. Use a fixed test seed, cache expensive estimates and suppress intervals when too many resamples lack a comparison group. Check sensitivity to repeat players separately.
-- [ ] Compare appearance-weighted results with equally weighted player means and results after removing the most frequent player. Flag unstable rankings. Avoid declaring one choice superior when uncertainty remains large.
-- [ ] Inspect first and last pick times and completion rates. Compare early selections with later selections as a sensitivity check. Later decisions may respond to a losing game. Avoid ranking by selection order until the timing evidence supports it.
+- [x] For a selected commander, Aura and slot count, plot gain for zero through all available stacks. Show differences from the previous stack using comparable contexts. Each additional stack replaces another pick. Show what the remaining slots contained.
+- [x] Group complete builds by sorted Aura names and counts. Keep timing and original order for replay inspection. At four slots, 11 known Auras allow 1,001 unordered combinations with repetition. Show popular builds even when strength rankings are unavailable. Paginate the long tail.
+- [x] Compare builds within commander and exact Brawl combination. Use the commander mean in that combination as the build baseline. Display total bonuses, usage, distinct replays, players, gain, adjusted gain and replay examples.
+- [x] Estimate 95% intervals for raw gains and differences by resampling whole replays and recomputing the full comparison. Keep all appearances from a sampled replay together. Use a fixed test seed, cache expensive estimates and suppress intervals when too many resamples lack a comparison group. Check sensitivity to repeat players separately.
+- [x] Compare appearance-weighted results with equally weighted player means and results after removing the most frequent player. Flag unstable rankings. Avoid declaring one choice superior when uncertainty remains large.
+- [x] Inspect first and last pick times and completion rates. Compare early selections with later selections as a sensitivity check. Later decisions may respond to a losing game. Avoid ranking by selection order until the timing evidence supports it.
 
 **Exit check** — permutations share one build, identical picks retain multiplicity, stack buckets partition eligible appearances and build shares sum to 100% before rounding. Replay-level uncertainty tests include mirrors, teammates sharing a commander and one high-volume player.
 
+### Phase 2A implementation and dev checks
+
+Open [Aura Builds](../src/common/dsstats.weblib/Stats/BrawlBuilds.razor) at `/brawl?view=builds&cmdr=Raynor&slots=4&aura=Ice` or follow the link from any Aura detail. The standalone tab starts with that example. The [build report](../src/server/dsstats.dbServices/Stats/BrawlAggregation.Builds.cs) counts each complete selection in exactly one stack bucket. The other picks column counts copies. Each adjacent difference uses only exact contexts with both counts, weighted by the smaller appearance count. The presence comparison uses any copies versus none. The zero bucket has no previous comparison.
+
+Each unordered build gets a separate row per exact combination. Usage and baseline use all complete selections for that commander in that combination. The baseline includes the build itself. The first page shows the ten most used choices. Sorting by adjusted gain groups the results by combination and retains unranked builds. Select a row to inspect total bonuses, estimates, player checks and matching replays.
+
+[Uncertainty estimates](../src/server/dsstats.dbServices/Stats/BrawlAggregation.Estimates.cs) use 1,000 whole-replay draws with replacement and seed 1729. A replay contributes all its relevant appearances each time it is drawn. Recompute context overlap and weights in every draw. Suppress the percentile interval when a required side has fewer than two distinct games or fewer than 800 draws are usable. The interval describes raw gain or the raw difference. It does not account for player selection bias.
+
+The sensitivity check averages each player's gains first or drops the choice's most frequent player from both sides. Equal-player differences retain the original context weights. Build reordering is checked within each combination holding the baseline and shrinkage fixed. A sign change, lost group or changed rank flags instability. Compare completion by 60 seconds with later completion, using the last pick's game loop at 22.4 loops per second. The cutoff is provisional. Neither timing nor order affects the ranking.
+
+**Local MySQL verification on 31 December 2026** grouped modifier and pick rows separately. Raynor had 54 complete four-slot appearances and 49 distinct build and combination pairs. The independent SQL query matched these values.
+
+| Ice copies | Appearances | Distinct builds by combination | Avg gain | Matched difference from previous |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 39 | 35 | +6.829 | — |
+| 1 | 13 | 12 | +16.084 | +7.818 |
+| 2 | 2 | 2 | +30.800 | +8.294 |
+| 3 or 4 | 0 | 0 | — | — |
+
+The two-copy result has only two appearances. Both adjacent difference intervals included zero. [Tests](../src/tests/dsstats.tests/BrawlStats.Builds.Tests.cs) cover permutations, mirrors, teammates, repeat players, insufficient overlap, timing, pagination and replay matching.
+
 ## Phase 2B — Current Brawl and manual combinations
 
-- [ ] Detect recent combinations from distinct metadata-bearing games by game time, independently of rating publication. Ignore old games newly backfilled. Start by testing a rolling 24-hour window per region, at least 10 games and a leading combination accounting for at least 80% of known games. Tune against observed transitions and sparse regions.
-- [ ] Show the region, window, last game time, coverage and competing combinations. If evidence is stale, split or too sparse, show “Current Brawl uncertain” and offer recent choices. Check regional agreement before showing a global default.
-- [ ] Provide a manual selector with repeated modifiers and a shareable exact key. Distinguish the latest observed run from all historical games with the same combination. Show which period supplied the rankings.
-- [ ] Rank commanders using exact-match adjusted gain. For a selected commander show supported Aura and build choices from the same combination. If the combination has no Aura slots, hide those sections. If evidence is insufficient, link to individual modifier and same-slot Aura results with their broader scope clearly labelled.
-- [ ] Poll or cache detection separately from historical results. Try a 15-minute detection TTL. Keep the rated sample size and timestamp visible when games arrive faster than final ratings.
+- [x] Detect recent combinations from distinct metadata-bearing games by game time, independently of rating publication. Ignore old games newly backfilled. Start by testing a rolling 24-hour window per region, at least 10 games and a leading combination accounting for at least 80% of known games. Tune against observed transitions and sparse regions.
+- [x] Show the region, window, last game time, coverage and competing combinations. If evidence is stale, split or too sparse, show “Current Brawl uncertain” and offer recent choices. Check regional agreement before showing a global default.
+- [x] Provide a manual selector with repeated modifiers and a shareable exact key. Distinguish the latest observed run from all historical games with the same combination. Show which period supplied the rankings.
+- [x] Rank commanders using exact-match adjusted gain. For a selected commander show supported Aura and build choices from the same combination. If the combination has no Aura slots, hide those sections. If evidence is insufficient, link to individual modifier and same-slot Aura results with their broader scope clearly labelled.
+- [x] Poll or cache detection separately from historical results. Try a 15-minute detection TTL. Keep the rated sample size and timestamp visible when games arrive faster than final ratings.
 
 **Exit check** — test a rotation change, delayed uploads, a regional split, no recent games, recent games with no final ratings, a never-seen combination and an exact historical repeat. None should silently fall back to an unrelated ranking.
+
+### Phase 2B implementation and dev checks
+
+Open [Current Brawl](../src/common/dsstats.weblib/Stats/BrawlCurrentView.razor) at `/brawl?view=current`. [Detection](../src/server/dsstats.dbServices/Stats/BrawlDetection.cs) counts distinct decoded six-player Brawl Commanders uploads by game time. The denominator for agreement is the region's decoded games in the last 24 hours. Region coverage also shows all qualifying uploads. Ratings, scheduled modifiers, date filters and import times do not determine the winner.
+
+Require at least ten decoded games, 80% agreement, a latest observation at most 12 hours old and no conflicting combination at the latest timestamp. A new combination can invalidate the previous majority immediately during a reset. Global detection requires NA and EU confirmation and agreement from any other region reporting decoded games. If detection is uncertain, show recent options from the last 14 days and wait for an explicit choice.
+
+The manual selector preserves repeated modifiers and canonicalises their order. For example, `/brawl?view=current&combo=Aura,Aura,Aura,Aura,Bountiful,Synergy&cmdr=Raynor` selects the latest run. Add `&run=all` for all matching historical runs within the filters. Determine the latest run before filtering ratings and dates so an unrated repeat cannot inherit an old ranking. A gap longer than seven days separates runs. The exact Aura and build sections require complete decoded choices. Broader links explicitly leave the exact selection.
+
+The [provider](../src/server/dsstats.dbServices/Stats/BrawlStatsProvider.cs) caches recent data independently for 15 minutes. Current results and latest-run build requests replace the last 14 days of the three-hour historical snapshot with that data. Detection can return an uncertain result without scanning history. The UI shows the observation window, last decoded game, final rating counts, last rated game time and snapshot timestamps.
+
+At 20:03 UTC on 31 December 2026 the development sample had three NA and six EU decoded games in the window. All had Aura ×4, Bountiful and Synergy. The regional counts were too low for automatic selection and NA was also stale. Independent SQL confirmed 52 games in the latest run, 47 final ratings and 35 eligible games. The historical repeat added 307 eligible games, including scheduled evidence. Raynor had 21 complete decoded selections in the latest run and 39 across both runs.
+
+| Local debug API request | First response | Cached repeat | JSON bytes | Working set after first response |
+| --- | ---: | ---: | ---: | ---: |
+| Uncertain detection, cold process | 536 ms | 11 ms | 1,462 | 150 MiB |
+| Four-slot builds, cold historical snapshot | 5.34 s | 4 ms | 18,860 | 242 MiB |
+| Manual exact latest run, warm snapshots | 87 ms | 4 ms | 30,658 | 247 MiB |
+| Manual exact all runs, warm snapshots | 165 ms | 3 ms | 33,839 | 249 MiB |
+| One-slot builds including leavers, warm snapshot | 90 ms | 3 ms | 17,576 | 250 MiB |
+
+EF logged three recent queries and 59 historical queries. A MySQL `EXPLAIN ANALYZE` of the recent replay filter examined 264 game-time index entries and returned 198 games. Total rows examined across all queries were unavailable. Recheck at production volume. [Detection and ranking tests](../src/tests/dsstats.tests/BrawlStats.Current.Tests.cs) cover rotation changes, sparse and split regions, delayed uploads, fresh ratings, unseen keys and repeated runs. Browser checks included keyboard entry of repeated slots, manual links, run switching, commander drill-down, narrow-screen paging and matching examples.
 
 ## Phase 3 — Offline analysis of individual effects
 

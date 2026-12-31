@@ -1,0 +1,13 @@
+.gain-plot {
+    display: inline-block;
+    position: relative;
+    width: 7rem;
+    height: .85rem;
+    background: linear-gradient(90deg, #16283d 49%, #a1b3c9 50%, #16283d 51%);
+    vertical-align: middle;
+}
+.gain-plot i { position: absolute; top: .1rem; bottom: .1rem; }
+.gain-value { display: inline-block; width: 3.8rem; }
+.other-picks { white-space: normal; min-width: 13rem; text-align: left; }
+.results td:first-child { white-space: normal; min-width: 9rem; }
+.results td:nth-child(2) { white-space: nowrap; }

@@ -1,5 +1,6 @@
 @using dsstats.shared
 @using static dsstats.weblib.Stats.BrawlDisplay
+@inject NavigationManager Nav
 
 @{
     var matrix = Response.Auras!;
@@ -11,6 +12,8 @@
 <div class="toolbar">
     <h2>@Commander · @Aura</h2>
     <span>@Describe(AuraEffects.For(Aura.ToString()))</span>
+    <a href="@ViewUrl(Nav, "builds", ("slots", matrix.Slots), ("cmdr", Commander.ToString()), ("aura", Aura.ToString()),
+        ("combo", Request.Brawl.Exact ? BrawlStatsOptions.Key(Request.Brawl.Modifiers) : null))">Stacks, builds and uncertainty</a>
 </div>
 <div class="coverage">
     <div><b>@Share(cell.With.Appearances, overall.Appearances)</b> pick rate · @cell.With.Appearances / @overall.Appearances selections · @cell.Copies copies</div>

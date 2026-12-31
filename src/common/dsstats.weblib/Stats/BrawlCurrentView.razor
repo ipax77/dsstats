@@ -1,0 +1,222 @@
+@using dsstats.shared
+@using static dsstats.weblib.Stats.BrawlDisplay
+@inject NavigationManager Nav
+
+<section class="panel">
+    <div class="toolbar">
+        <h2>@(Current.Detected == null ? "Current Brawl uncertain" : $"Current Brawl · {Label(Current.Detected)}")</h2>
+        <span>@Region · @Time(Current.From) – @Time(Current.Through) UTC</span>
+    </div>
+    <p>Detection needs 10 decoded games in 24 hours, at least 80% agreement and a matching observation in the last 12 hours.
+        A global result requires NA and EU to agree with each other and any other reporting region. Detection refreshes on request every 15 minutes.</p>
+    <div class="regions">
+        @foreach (var region in Current.Regions.Where(r => Options.RegionId == 0 ? r.RegionId <= 2 || r.Total > 0 || r.Last != null : r.RegionId == Options.RegionId))
+        {
+            <article>
+                <h3>@Data.GetRegionString(region.RegionId) · @(region.Status == BrawlDetectionStatus.NoData ? "No data" : region.Status)</h3>
+                <p>@region.Known / @region.Total decoded · @(region.Last == null ? "No decoded games in 14 days" : $"Last decoded {Time(region.Last)} UTC")</p>
+                @foreach (var choice in region.Choices)
+                {
+                    <div class="choice">
+                        <a href="@Exact(choice.Key)">@Label(choice.Key)</a>
+                        <span>@choice.Games / @region.Known · @Share(choice.Games, region.Known) · @choice.Rated rated</span>
+                    </div>
+                }
+                @if (region.Earlier.Count > 0)
+                {
+                    <details open="@(region.Known == 0)">
+                        <summary>Earlier choices · last 14 days</summary>
+                        @foreach (var choice in region.Earlier)
+                        {
+                            <div class="choice">
+                                <a href="@Exact(choice.Key)">@Label(choice.Key)</a>
+                                <span>@choice.Games games · @Time(choice.Last) UTC</span>
+                            </div>
+                        }
+                    </details>
+                }
+            </article>
+        }
+    </div>
+    <div class="toolbar">
+        <h3>Manual combination</h3>
+        <label>Modifier
+            <select @bind="modifier">
+                @foreach (var name in Catalog)
+                {
+                    <option value="@name">@Name(name)</option>
+                }
+            </select>
+        </label>
+        <button disabled="@(draft.Count >= 32)" @onclick="() => draft.Add(modifier)">Add modifier</button>
+        <button class="link" @onclick="draft.Clear">Clear</button>
+        @if (Options.Exact)
+        {
+            <a href="@ViewUrl(Nav, "current")">Use automatic detection</a>
+        }
+    </div>
+    <div class="toolbar">
+        @foreach (var (name, count) in draft.CountBy(m => m))
+        {
+            <button title="Remove one copy" aria-label="Remove one @name" @onclick="() => draft.Remove(name)">@Name(name) ×@count · −</button>
+        }
+        <button class="apply" disabled="@(draft.Count == 0)" @onclick="() => Nav.NavigateTo(Exact(BrawlStatsOptions.Key(draft)))">Show exact results</button>
+        <small>Add the same modifier again for extra copies. Select − to remove one copy.</small>
+    </div>
+    @if (Current.Selected == null)
+    {
+        <p role="status">No automatic ranking. Choose a recent combination above or enter the modifiers from your lobby.</p>
+    }
+</section>
+
+@if (Current.Selected is { } key)
+{
+    var column = Response.Columns.Single();
+    var slots = key.Split(',').Count(m => m == "Aura");
+    var ranked = column.Cells.Where(x => x.Value.With.Appearances > 0)
+        .OrderByDescending(x => x.Value.AdjustedGain).ThenByDescending(x => x.Value.With.Replays)
+        .ThenBy(x => x.Key.ToString(), StringComparer.Ordinal).ToList();
+    <section class="panel">
+        <div class="toolbar">
+            <h2>@(Options.Exact ? "Manual" : "Detected") · @Label(key)</h2>
+            <a href="@Exact(key, Request.Interest)">Shareable exact link</a>
+        </div>
+        <div class="toolbar">
+            <button aria-pressed="@Options.LatestRun.ToString().ToLowerInvariant()" @onclick="() => SwitchRun(true)">Latest observed run</button>
+            <button aria-pressed="@((!Options.LatestRun).ToString().ToLowerInvariant())" @onclick="() => SwitchRun(false)">All historical runs</button>
+            <span>@Region · @(Options.IncludeScheduled ? "Decoded + scheduled" : "Decoded only")</span>
+        </div>
+        @if (Response.Latest is { } run)
+        {
+            <p>Latest observed run · @Time(run.First) – @Time(run.Last) UTC. A gap longer than seven days starts a new run.</p>
+        }
+        <div class="coverage">
+            <div><b>@column.Games</b> eligible games</div>
+            <div>@Response.History.Sum(r => r.Rated) / @Response.History.Sum(r => r.Games) final Brawl ratings</div>
+            <div>@Response.History.Sum(r => r.Scheduled) scheduled</div>
+            <div>Last rated game · @(Current.LastRated == null ? "None" : $"{Time(Current.LastRated)} UTC")</div>
+        </div>
+        @if (Response.History.Count == 0)
+        {
+            <p role="status">No exact games in this selection. No commander ranking is available.</p>
+        }
+        else
+        {
+            <p>Ranking period · @(Options.LatestRun ? "Latest run" : "All matching runs") · @Time(Response.History.Min(x => x.First)) – @Time(Response.History.Max(x => x.Last)) UTC.
+                Recent games checked @Time(Current.Through) UTC. Historical ratings as of @Time(Response.AsOfUtc) UTC.</p>
+            @if (column.Games == 0)
+            {
+                <p role="status">No eligible final ratings for the exact selection. Earlier results are available only by selecting their period.</p>
+            }
+        }
+        @if (ranked.Count > 0)
+        {
+            <p>Adjusted gain moves toward the commander’s overall mean in this period. Ranking requires 10 games and 3 players.
+                Very sparse estimates are descriptive. Select a commander to inspect the sample.</p>
+            <div class="scroll">
+                <table class="results">
+                    <thead><tr><th>Commander</th><th>Adjusted ↓</th><th>Avg gain</th><th>Baseline</th><th>Games</th><th>Players</th><th>Top player</th><th>Sample</th></tr></thead>
+                    <tbody>
+                        @foreach (var (commander, cell) in ranked)
+                        {
+                            var s = cell.With;
+                            <tr>
+                                <td><a href="@Exact(key, commander)" aria-current="@(Request.Interest == commander ? "true" : null)">@commander</a></td>
+                                <td style="@Color(cell.AdjustedGain)">@Gain(cell.AdjustedGain)</td>
+                                <td>@Gain(s.AvgGain)</td><td>@Gain(Response.Baselines[commander].AvgGain)</td>
+                                <td>@s.Replays</td><td>@s.Players</td>
+                                <td>@s.TopPlayerAppearances / @s.Appearances · @Share(s.TopPlayerAppearances, s.Appearances)</td>
+                                <td>@Support(cell.StrengthSupport)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        @if (ranked.Count > 0 && !ranked.Any(x => x.Value.AdjustedGain.HasValue))
+        {
+            <p>No commander meets the ranking threshold for this exact selection.</p>
+        }
+        @if (Request.Interest != Commander.None)
+        {
+            var commander = Request.Interest;
+            <h3>@commander · @Label(key)</h3>
+            @if (column.Cells.TryGetValue(commander, out var selected) && selected.With.Appearances > 0)
+            {
+                <p>@selected.With.Wins wins / @selected.With.Appearances appearances · @Gain(selected.With.AvgGain) gain · @Support(selected.StrengthSupport)</p>
+            }
+            else
+            {
+                <p>No eligible appearances for this commander.</p>
+            }
+            @if (slots > 0 && Response.Builds is { } report)
+            {
+                <h3>Recorded Auras and builds · @report.Complete complete selections</h3>
+                <p>Exact modifiers and the selected period only. Pick rates and build usage use complete selections.
+                    Aura differences compare presence with absence. Sparse results and wide intervals cannot establish a best choice.</p>
+                @if (Response.Auras!.Cells.TryGetValue(commander, out var cells) && cells.Values.Any(c => c.AdjustedDifference.HasValue))
+                {
+                    @foreach (var (aura, cell) in cells.Where(x => x.Value.AdjustedDifference.HasValue)
+                        .OrderByDescending(x => x.Value.AdjustedDifference).ThenByDescending(x => x.Value.With.Replays).ThenBy(x => x.Key))
+                    {
+                        <div class="choice"><a href="@BuildLink(key, slots, aura)">@aura · @Gain(cell.AdjustedDifference) adjusted difference</a>
+                            <span>@cell.With.Appearances / @report.Complete picks · @cell.MatchedWith.Replays vs @cell.MatchedWithout.Replays games · @Support(cell.Support)</span>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <p>No Aura comparison meets the support threshold.</p>
+                }
+                @if (report.Rows.Any(x => x.AdjustedGain.HasValue))
+                {
+                    @foreach (var row in report.Rows.Where(r => r.AdjustedGain.HasValue))
+                    {
+                        <div class="choice">
+                            <strong>@Label(row.Key) · @Gain(row.AdjustedGain) adjusted gain</strong>
+                            <span>@row.Estimate.Sample.Replays games · 95% gain interval @Range(row.Estimate.GainInterval) @(row.Estimate.Unstable ? "· Unstable" : "")</span>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <p>No build meets the support threshold.</p>
+                }
+                <a href="@BuildLink(key, slots, BrawlAura.Ice)">Inspect exact stacks, builds and uncertainty</a>
+            }
+        }
+        <div class="toolbar">
+            <strong>Broader results · all combinations and runs within filters</strong>
+            @foreach (var mod in key.Split(',').Distinct())
+            {
+                <a href="@ViewUrl(Nav, null, ("mod", mod))">@Name(mod) present</a>
+            }
+            @if (slots > 0)
+            {
+                <a href="@ViewUrl(Nav, "auras", ("slots", slots), ("cmdr", Request.Interest == Commander.None ? null : Request.Interest.ToString()))">Aura choices · @slots @(slots == 1 ? "slot" : "slots")</a>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public StatsRequest Request { get; set; } = null!;
+    [Parameter, EditorRequired] public BrawlStatsResponse Response { get; set; } = null!;
+    private BrawlCurrent Current => Response.Current!;
+    private BrawlStatsOptions Options => Request.Brawl!;
+    private string Region => Options.RegionId == 0 ? "All regions" : Data.GetRegionString(Options.RegionId);
+    private string modifier = "Aura";
+    private List<string> draft = [];
+    private IEnumerable<string> Catalog => Enum.GetValues<BrawlModifier>().Where(m => m != BrawlModifier.Unknown)
+        .Select(m => m.ToString()).Concat(ModifierEffects.Keys).Concat(Current.ModifierNames)
+        .Concat(["ExpandedArmaments", "Overtime"]).Concat(draft).Distinct().Order(StringComparer.Ordinal);
+
+    protected override void OnInitialized() => draft = Current.Selected?.Split(',').ToList() ?? [];
+    private static string Time(DateTime? date) => date?.ToString("dd MMM yyyy HH:mm") ?? "—";
+    private string Exact(string key, Commander commander = Commander.None) => ViewUrl(Nav, "current",
+        ("combo", key), ("run", Options.LatestRun ? null : "all"), ("cmdr", commander == Commander.None ? null : commander.ToString()));
+    private void SwitchRun(bool latest) => Nav.NavigateTo(ViewUrl(Nav, "current", ("combo", Current.Selected),
+        ("run", latest ? null : "all"), ("cmdr", Request.Interest == Commander.None ? null : Request.Interest.ToString())));
+    private string BuildLink(string key, int slots, BrawlAura aura) => ViewUrl(Nav, "builds", ("combo", key),
+        ("slots", slots), ("aura", aura.ToString()), ("cmdr", Request.Interest.ToString()), ("run", Options.LatestRun ? "latest" : null));
+}

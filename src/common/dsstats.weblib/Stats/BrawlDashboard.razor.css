@@ -39,7 +39,7 @@
 .brawl-page ::deep :is(button:not(:disabled):hover, select:hover) { border-color: var(--accent); color: white; }
 .brawl-page ::deep :focus-visible { outline: 2px solid #ffe29a; outline-offset: -2px; }
 .brawl-page ::deep button:disabled { opacity: .5; }
-.brawl-page nav { display: flex; max-width: 100%; }
+.brawl-page nav { display: flex; flex-wrap: wrap; max-width: 100%; }
 .brawl-page nav button { border-radius: 0; }
 .brawl-page nav button:first-child { border-radius: .35rem 0 0 .35rem; }
 .brawl-page nav button:last-child { border-radius: 0 .35rem .35rem 0; }

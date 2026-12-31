@@ -5,13 +5,19 @@
     <header>
         <h1>Brawl stats</h1>
         <nav aria-label="Brawl views">
-            <button aria-pressed="@((!history && !auras).ToString().ToLowerInvariant())" @onclick='() => Change(("view", null), ("detail", null))'>Modifiers</button>
-            <button aria-pressed="@auras.ToString().ToLowerInvariant()" @onclick='() => Change(("view", "auras"), ("detail", null))'>Auras</button>
-            <button aria-pressed="@history.ToString().ToLowerInvariant()" @onclick='() => Change(("view", "history"), ("detail", null))'>History</button>
+            @Tab("current", "Current Brawl", current)
+            @Tab(null, "Modifiers", !current && !history && !auras && !builds)
+            @Tab("auras", "Auras", auras)
+            @Tab("builds", "Aura Builds", builds)
+            @Tab("history", "History", history)
         </nav>
         @if (data != null && !loading)
         {
-            <small>Data as of @data.AsOfUtc.ToString("dd MMM yyyy · HH:mm") UTC
+            <small>@(current ? "Snapshot" : "Data as of") @data.AsOfUtc.ToString("dd MMM yyyy · HH:mm") UTC
+                @if (current || builds && request.Brawl!.LatestRun)
+                {
+                    <button class="link" @onclick="Retry">Refresh</button>
+                }
                 @if (DateTime.UtcNow - data.AsOfUtc > TimeSpan.FromHours(3))
                 {
                     <button class="link" @onclick="Retry">Stale · Refresh</button>
@@ -34,7 +40,7 @@
                         }
                     </select>
                 </label>
-                @if (!auras)
+                @if (!auras && (!builds || request.Brawl!.LatestRun))
                 {
                     <label>Modifiers
                         <select value="@(decoded ? "decoded" : "both")" @onchange='e => decoded = e.Value?.ToString() == "decoded"'>
@@ -59,11 +65,15 @@
             </details>
         </form>
 
-        @if (!loading && error == null && data?.Coverage is { } coverage)
+        @if (current)
+        {
+            <small>These filters apply to rankings. Detection always uses the last 24 hours of decoded games in the selected region.</small>
+        }
+        @if (!current && !loading && error == null && data?.Coverage is { } coverage)
         {
             <div class="coverage">
-                <div><b>@coverage.Eligible.ToString("N0")</b> eligible games@(auras ? " across all slot counts" : "")</div>
-                @if (auras)
+                <div><b>@coverage.Eligible.ToString("N0")</b> eligible games@(auras || builds ? " across all slot counts" : "")</div>
+                @if (auras || builds)
                 {
                     <div><b>@coverage.Decoded.ToString("N0")</b> decoded games with Aura slots</div>
                 }
@@ -77,10 +87,10 @@
             </div>
             <details>
                 <summary>Eligibility and scoring</summary>
-                <p>Among @(auras ? "decoded games with Aura slots" : "games with modifiers"), @coverage.Unrated.ToString("N0") lack Brawl ratings, @coverage.Preliminary have preliminary ratings,
+                <p>Among @(auras || builds ? "decoded games with Aura slots" : "games with modifiers"), @coverage.Unrated.ToString("N0") lack Brawl ratings, @coverage.Preliminary have preliminary ratings,
                     @coverage.Leavers.ToString("N0") have leavers and @coverage.InvalidRosters have incomplete or inconsistent rating rosters.
                     Flags may overlap. @coverage.ExcludedCommanders appearances had no resolved commander.</p>
-                @if (!auras)
+                @if (!auras && !builds)
                 {
                     <p>Scheduled modifiers are inferred for EU and NA in 2025–2026. Recorded modifiers always take priority.
                         Each eligible appearance contributes its signed Brawl rating change once. To limit small samples,
@@ -111,7 +121,15 @@
     }
     else if (data != null)
     {
-        @if (auras)
+        @if (current)
+        {
+            <BrawlCurrentView @key="data" Response="data" Request="request" />
+        }
+        else if (builds)
+        {
+            <BrawlBuilds @key="data" Response="data" Request="request" />
+        }
+        else if (auras)
         {
             <BrawlAuras Response="data" Request="request" Focus="focus" Aura="aura" OnSelect="SelectAura" />
         }
@@ -177,7 +195,11 @@
 </div>
 
 @code {
-    private string ResetUrl => auras ? "brawl?view=auras" : "brawl";
+    private string ResetUrl => current ? "brawl?view=current" : builds ? "brawl?view=builds" : auras ? "brawl?view=auras" : "brawl";
+
+    private RenderFragment Tab(string? view, string title, bool active) => @<button
+        aria-pressed="@active.ToString().ToLowerInvariant()"
+        @onclick="() => Navigation.NavigateTo(ViewUrl(Navigation, view))">@title</button>;
 
     private Task Retry()
     {

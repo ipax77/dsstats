@@ -237,7 +237,13 @@ public sealed partial class BrawlStatsTests
             new() { View = BrawlStatsView.Auras, AuraSlots = 33 },
             new() { View = BrawlStatsView.Auras, AuraSlots = 1, Modifiers = ["Aura"] },
             new() { View = BrawlStatsView.Auras, AuraSlots = 2, Modifiers = ["Aura"], Exact = true },
-            new() { View = BrawlStatsView.Auras, Aura = BrawlAura.Ice }
+            new() { View = BrawlStatsView.Auras, Aura = BrawlAura.Ice },
+            new() { View = BrawlStatsView.Current, Modifiers = ["Aura"] },
+            new() { View = BrawlStatsView.Current, AuraSlots = 1 },
+            new() { View = BrawlStatsView.Current, Page = 1 },
+            new() { View = BrawlStatsView.Builds, AuraSlots = 1, Aura = BrawlAura.Fire },
+            new() { View = BrawlStatsView.BuildExamples, Build = [BrawlAura.Unknown] },
+            new() { RankBuilds = true }, new() { LatestRun = true }
         })
         {
             request.Brawl = options;
@@ -282,6 +288,12 @@ public sealed partial class BrawlStatsTests
         var choices = await proxy.GetStatsAsync<BrawlStatsResponse>(StatsType.Brawl, request);
         Assert.AreEqual(1, choices.Auras!.CompleteBySlots[2]);
         Assert.AreEqual(2, choices.Auras.Cells[Commander.Abathur][BrawlAura.Ice].Copies);
+        var builds = await proxy.GetStatsAsync<BrawlStatsResponse>(StatsType.Brawl, Builds(2));
+        Assert.AreEqual("Ice,Ice", builds.Builds!.Rows.Single().Key);
+        Assert.AreEqual(1, builds.Builds.Stacks[2].Estimate.Sample.Appearances);
+        var current = await proxy.GetStatsAsync<BrawlStatsResponse>(StatsType.Brawl, Current(1, "Aura", "Bastion", "Aura"));
+        Assert.AreEqual("Aura,Aura,Bastion", current.Current!.Selected);
+        Assert.AreEqual(1, current.Columns.Single().Games);
     }
 
     private sealed class StatsHandler(StatsController controller) : HttpMessageHandler

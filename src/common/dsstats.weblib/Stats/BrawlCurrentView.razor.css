@@ -1,0 +1,7 @@
+.regions { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,24rem),1fr)); gap: .75rem; }
+.regions article { border-left: 3px solid var(--accent); background: var(--surface); padding: .8rem 1rem; }
+.choice { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.3rem 1rem; padding:.45rem 0; border-top: 1px solid var(--edge); }
+.choice span { color:#b6c8dd; }
+a[aria-current=true] { font-weight: bold; color: white; }
+h2,h3,.choice { overflow-wrap: anywhere; }
+button[aria-pressed=true], button.apply { color: #061928; background: var(--accent); font-weight: 600; }

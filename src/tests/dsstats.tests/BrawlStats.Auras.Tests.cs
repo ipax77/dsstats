@@ -221,10 +221,13 @@ public sealed partial class BrawlStatsTests
         Assert.AreEqual(15, example.AvgGain);
     }
 
-    private static async Task<string> RenderAuras(BrawlStatsProvider provider, string query)
+    private static Task<string> RenderAuras(BrawlStatsProvider provider, string query) =>
+        RenderDashboard(provider, "view=auras&" + query);
+
+    private static async Task<string> RenderDashboard(BrawlStatsProvider provider, string query)
     {
         await using var services = new ServiceCollection().AddLogging().AddSingleton<IStatsService>(new StatsService([provider]))
-            .AddSingleton<NavigationManager>(new TestNavigation("view=auras&" + query)).BuildServiceProvider();
+            .AddSingleton<NavigationManager>(new TestNavigation(query)).BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
         return await renderer.Dispatcher.InvokeAsync(async () =>
             WebUtility.HtmlDecode((await renderer.RenderComponentAsync<BrawlDashboard>()).ToHtmlString()));
