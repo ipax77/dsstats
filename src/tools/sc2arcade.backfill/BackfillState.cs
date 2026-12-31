@@ -1,5 +1,8 @@
 using System.Text.Json;
+using dsstats.shared;
+using dsstats.shared.Arcade;
 using sc2arcade.crawler;
+using sc2arcade.crawler.V2;
 
 namespace sc2arcade.backfill;
 
@@ -12,6 +15,7 @@ public sealed class RegionProgress(Region region)
     public int Pages { get; set; }
     public int Lobbies { get; set; }
     public int EligibleReplays { get; set; }
+    public int RatingEligibleReplays { get; set; }
     public int DuplicateKeys { get; set; }
     public int UnknownWinners { get; set; }
     public DateTime? Oldest { get; set; }
@@ -76,8 +80,8 @@ public sealed class BackfillState
         PendingRequest = null;
         StopReason = record.Outcome ?? "InvalidResponse";
         if (record.Outcome != "Page") return;
-        var page = ParsePage(record.Body!, region.RegionId);
-        if (page.Page.Next != record.Next || IsRepeatedCursor(region, page.Page.Next))
+        var page = DecodePage(Configuration, record.Body!, region.RegionId, record.At, region.Oldest);
+        if (page.Next != record.Next || IsRepeatedCursor(region, page.Next))
             throw new InvalidDataException("Invalid saved page cursor.");
         foreach (var lobby in page.Results)
         {
@@ -85,29 +89,97 @@ public sealed class BackfillState
             region.Oldest = region.Oldest is null || lobby.CreatedAt < region.Oldest ? lobby.CreatedAt : region.Oldest;
             region.Newest = region.Newest is null || lobby.CreatedAt > region.Newest ? lobby.CreatedAt : region.Newest;
             Increment(region.DailyLobbies, lobby.CreatedAt.ToString("yyyy-MM-dd"));
-            var conversion = ArcadeReplayConverter.Convert(lobby);
+            var conversion = lobby.Conversion;
             if (conversion.UnknownWinner) region.UnknownWinners++;
             if (conversion.Replay is null) Increment(region.Rejections, conversion.RejectionReason!);
             else
             {
                 region.EligibleReplays++;
-                if (!region.SeenKeys.Add(new(lobby.RegionId, lobby.BnetBucketId, lobby.BnetRecordId)))
+                var replay = conversion.Replay;
+                if (!region.SeenKeys.Add(new(replay.RegionId, replay.BnetBucketId, replay.BnetRecordId)))
                     region.DuplicateKeys++;
+                else if (replay.Duration > 300 && replay.WinnerTeam > 0 && replay.PlayerCount == 6)
+                    region.RatingEligibleReplays++;
             }
         }
         region.Pages++;
         region.SeenCursors.Add(region.Cursor ?? "");
-        region.Cursor = page.Page.Next;
-        if (page.Results.Any(l => l.CreatedAt <= Configuration.Cutoff.UtcDateTime))
+        region.Cursor = page.Next;
+        // Continue across ties at the inclusive v2 cutoff.
+        if (page.Results.Any(l => Configuration.Version == 2 ? l.CreatedAt < Configuration.Cutoff.UtcDateTime
+                : l.CreatedAt <= Configuration.Cutoff.UtcDateTime))
             region.Completion = "CutoffReached";
-        else if (page.Results.Count == 0 || page.Page.Next is null)
-            region.Completion = "HistoryExhaustedBeforeCutoff";
+        else if (page.Results.Count == 0 || page.Next is null)
+            region.Completion = page.DepthLimited ? "DepthLimited" : "HistoryExhaustedBeforeCutoff";
         LastSuccessfulResponse = record;
         StopReason = Active is null ? "Complete" : "Ready";
     }
 
     public static bool IsRepeatedCursor(RegionProgress region, string? next) => next != null
         && (next == region.Cursor || region.SeenCursors.Contains(next));
+
+    internal sealed record Row(DateTime CreatedAt, ArcadeConversion Conversion);
+    internal sealed record Page(string? Next, List<Row> Results, bool DepthLimited = false);
+
+    internal static Page DecodePage(ArchiveConfiguration config, string body, int regionId,
+        DateTimeOffset observedAt, DateTime? previous = null)
+    {
+        if (config.Version == 1)
+        {
+            var legacy = ParsePage(body, regionId);
+            return new(legacy.Page.Next, legacy.Results.Select(l => new Row(l.CreatedAt, ArcadeReplayConverter.Convert(l))).ToList());
+        }
+
+        using var document = JsonDocument.Parse(body);
+        var root = document.RootElement;
+        var items = root.GetProperty("items");
+        var next = root.TryGetProperty("next", out var cursor) ? cursor.GetString() : null;
+        if (next != null && (string.IsNullOrWhiteSpace(next) || items.GetArrayLength() == 0))
+            throw new InvalidDataException("Invalid v2 cursor or empty continuation page.");
+        var mapId = config.Regions.Single(r => r.RegionId == regionId).MapId;
+        List<Row> rows = [];
+        foreach (var item in items.EnumerateArray())
+        {
+            var lobby = Lobby.Parse(item, observedAt);
+            var created = lobby.CreatedAt.UtcDateTime;
+            if (lobby.RegionId != regionId || item.GetProperty("map").GetProperty("id").GetInt32() != mapId
+                || created == default || created > previous)
+                throw new InvalidDataException("Unexpected v2 map, region or lobby order.");
+            previous = created;
+            var conversion = lobby.CreatedAt < config.Cutoff || lobby.CreatedAt > config.StartedAt
+                ? new ArcadeConversion(null, "OutsideWindow")
+                : ConvertBrawl(lobby);
+            rows.Add(new(created, conversion));
+        }
+        return new(next, rows, root.TryGetProperty("depthEnd", out var depth) && depth.ValueKind != JsonValueKind.Null);
+    }
+
+    private static ArcadeConversion ConvertBrawl(Lobby lobby)
+    {
+        if (lobby.Variant != ArcadeReplayConverter.BrawlCommandersVariant) return new(null, "OtherVariant");
+        if (!lobby.RandomSeed.HasValue) return new(null, "MissingSeed");
+        var replay = ArcadeReplayConverter.Convert(lobby);
+        if (replay is not { GameMode: GameMode.BrawlCommanders, RandomSeed: not null })
+            return new(null, "IneligibleBrawl");
+        if (replay.S2gsHash == null)
+            throw new InvalidDataException("Invalid v2 match hash.");
+        return new(replay, null);
+    }
+
+    public static IEnumerable<ArcadeReplayDto> ImportCandidates(Archive archive)
+    {
+        var seen = new HashSet<ArcadeReplayKey>();
+        foreach (var record in archive.Records.Where(r => r.Kind == "Response" && r.Outcome == "Page"))
+        {
+            var page = DecodePage(archive.Configuration, record.Body!, record.RegionId, record.At);
+            foreach (var row in page.Results)
+            {
+                if (row.CreatedAt < archive.Configuration.Cutoff.UtcDateTime || row.Conversion.Replay is not { } replay) continue;
+                if (archive.Configuration.Version == 2 && !seen.Add(new(replay.RegionId, replay.BnetBucketId, replay.BnetRecordId))) continue;
+                yield return replay;
+            }
+        }
+    }
 
     public static LobbyHistoryResponse ParsePage(string body, int regionId)
     {

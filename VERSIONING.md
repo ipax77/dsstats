@@ -25,9 +25,13 @@ maui/v3.1.0
 server/v3.1.0
 ```
 
-Pull requests run `eng/Validate-Versions.ps1`. An output-identical parser
-refactor can retain the parser line only when golden parser tests pass and the
-pull request has the controlled `parser-output-identical` label.
+Pull requests run `eng/Validate-Versions.ps1`. Changes confined to the numeric
+members of `RatingType` and `StatsType` in `Enums.cs` require shared runtime
+patch bumps only. Neither enum is part of decoded replay data.
+
+An output-identical parser refactor can retain the parser line only when golden
+parser tests pass and the pull request has the controlled
+`parser-output-identical` label.
 
 Component tags create checksummed artifacts and a draft GitHub release. They do
 not deploy, publish the service updater release, sign packages, or submit the

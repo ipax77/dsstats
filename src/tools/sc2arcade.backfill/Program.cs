@@ -7,13 +7,14 @@ if (args.Length == 0 || args[0] is "--help" or "help")
     Console.WriteLine("""
         SC2Arcade backfill (import and compare connect to MySQL)
           crawl  --archive <directory> --cutoff 2026-05-31T03:31:59Z
+          crawl-brawl --archive <directory> --cutoff 2026-12-13T00:00:00Z (v2, seeded Brawl Commanders only)
           resume --archive <directory> [--cutoff <same UTC cutoff>]
           status --archive <directory>
           compare --config <config.json> --from 2026-12-09 --until 2026-12-15
           import --archive <directory> --config <config.json> [--execute] [--finalize]
         Import defaults to a read-only database preview. --finalize matches and updates CombinedReplays.
         The first unsuccessful response stops ALL regions. Resume is an explicit new attempt.
-        Disable production crawling before crawl/resume. See README.md.
+        Coordinate collection with the production crawl. See README.md.
         """);
     return 0;
 }
@@ -32,7 +33,7 @@ try
         await ImportCommand.CompareAsync(args[2], from, until, cancellation.Token);
         return 0;
     }
-    if (command is not ("crawl" or "resume" or "status" or "import")) throw new ArgumentException("Unknown command.");
+    if (command is not ("crawl" or "crawl-brawl" or "resume" or "status" or "import")) throw new ArgumentException("Unknown command.");
     var options = new Dictionary<string, string>(StringComparer.Ordinal);
     for (int i = 1; i < args.Length; i++)
     {
@@ -64,10 +65,13 @@ try
             throw new ArgumentException("--cutoff must be an explicit UTC timestamp ending in Z or +00:00.");
         cutoff = parsed;
     }
-    if (command == "crawl" && cutoff is null) throw new ArgumentException("crawl requires --cutoff.");
-    using var archive = command == "crawl"
-        ? Archive.Create(directory, ArchiveConfiguration.Create(DateTimeOffset.UtcNow, cutoff!.Value))
-        : Archive.Open(directory, write: command == "resume");
+    if (command is ("crawl" or "crawl-brawl") && cutoff is null) throw new ArgumentException($"{command} requires --cutoff.");
+    using var archive = command switch
+    {
+        "crawl" => Archive.Create(directory, ArchiveConfiguration.Create(DateTimeOffset.UtcNow, cutoff!.Value)),
+        "crawl-brawl" => Archive.Create(directory, ArchiveConfiguration.SeededBrawl(DateTimeOffset.UtcNow, cutoff!.Value)),
+        _ => Archive.Open(directory, write: command == "resume")
+    };
     if (cutoff is not null && cutoff != archive.Configuration.Cutoff)
         throw new ArgumentException("Cutoff differs from the existing archive. Use a new directory for a new run.");
     BackfillState state;

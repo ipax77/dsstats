@@ -11,6 +11,7 @@ public static class DatabaseServiceExtensions
         services.AddScoped<IStatsProvider, SynergyStatsProvider>();
         services.AddScoped<IStatsProvider, TimelineStatsProvider>();
         services.AddScoped<IStatsProvider, CountStatsProvider>();
+        services.AddScoped<IStatsProvider, BrawlStatsProvider>();
         services.AddScoped<IStatsService, StatsService>();
         return services;
     }

@@ -6,7 +6,34 @@ It stops **all requests at the first 403** (also on other HTTP failures, network
 invalid responses, or repeated cursors). There are no automatic retries. Inspect the
 diagnostics, then explicitly run `resume` to try the outstanding request again.
 
-## Coordinate with production
+## Seeded Brawl Commanders (v2)
+
+Run from the repository root. Choose a new ignored directory outside release packaging output.
+
+```powershell
+dotnet run --project src/tools/sc2arcade.backfill -- crawl-brawl --archive .tmp/sc2arcade-brawl-20261231/archive --cutoff 2026-12-13T00:00:00Z
+dotnet run --project src/tools/sc2arcade.backfill -- status --archive .tmp/sc2arcade-brawl-20261231/archive
+dotnet run --project src/tools/sc2arcade.backfill -- resume --archive .tmp/sc2arcade-brawl-20261231/archive
+dotnet run --project src/tools/sc2arcade.backfill -- import --archive .tmp/sc2arcade-brawl-20261231/archive --config src/server/dsstats.api/appsettings.Development.json
+```
+
+Use `resume` only after a stop. The last command previews the local database without writing.
+Check both regions for `CutoffReached` and review duplicate keys and rejection counts before importing.
+Coordinate with the nightly crawl to avoid overlapping requests. The scheduled job starts at 03:30 UTC.
+
+The archive fixes the v2 API, NA and EU Direct Strike maps, 50 lobbies per request and a UTC window
+from the inclusive cutoff through the start of collection. It records full responses for verification.
+Only `Weekly Brawl Cmdrs` passing the live six-player and winner checks with a valid unsigned 32-bit
+`randomSeed` (including zero) enter the preview or import. The seed need not be unique. Deduplication
+uses the region, epoch and lobby ID. `RatingEligibleReplays` counts unique candidates over 300 seconds
+before matching against uploads. The tool uses API metadata only and never downloads S2GS files.
+The nightly crawler still accepts unseeded Brawls and can fill missing seeds on subsequent visits.
+
+Collection uses the production v2 request policy and opaque cursors. It stops on the first failure.
+`DepthLimited` or `HistoryExhaustedBeforeCutoff` means partial coverage. A resume keeps the original
+API version and filters. The legacy `crawl` command below uses v1 and excludes Brawl.
+
+## Coordinate legacy collection with production
 
 Deploy the accompanying production switch and set `SC2Arcade:CrawlEnabled` to `false`
 in the production configuration (or environment variable `SC2Arcade__CrawlEnabled=false`).
@@ -18,7 +45,7 @@ local attempt. A crawl already in progress must finish or be stopped first.
 The console tool cannot disable production remotely. Keep production crawling disabled
 through collection, import and review. Account for newer data arriving during collection.
 
-## Commands
+## Legacy v1 commands
 
 From the repository root (PowerShell or a shell with equivalent quoting):
 

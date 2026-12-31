@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using dsstats.api.Services;
 using dsstats.dbServices;
+using dsstats.shared;
 using dsstats.shared.Interfaces;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -284,11 +286,96 @@ public sealed class ArcadeBackfillTests
     }
 
     [TestMethod]
+    public async Task SeededBrawlUsesV2AcrossResumeAndFiltersTheSameRowsForImport()
+    {
+        var clock = new AdvancingClock();
+        using (var archive = Archive.Create(directory, ArchiveConfiguration.SeededBrawl(Start, Cutoff)))
+        {
+            var first = new QueueHandler(uri =>
+            {
+                Assert.AreEqual("https://sc2arcade.com/api/v2/maps/1/208271/lobbies?state=concluded&order=desc&include=roster,match&limit=50", uri);
+                return Response(HttpStatusCode.OK, JsonSerializer.Serialize(new
+                {
+                    items = new[]
+                    {
+                        Brawl(1, Start.AddSeconds(1), 1),
+                        Brawl(2, Start, 0),
+                        Brawl(3, Start, null),
+                        Brawl(4, Start, -1),
+                        Brawl(5, Start, 1, "Weekly Brawl"),
+                        Brawl(6, Start, 1, "3V3 Commanders"),
+                        Brawl(7, Cutoff, uint.MaxValue)
+                    },
+                    next = "a+/="
+                }));
+            }, _ => Response(HttpStatusCode.Forbidden, "stop"));
+            var stopped = await new BackfillRunner(new HttpClient(first), clock).RunAsync(archive);
+            Assert.AreEqual("Http403", stopped.StopReason);
+            Assert.AreEqual(2, stopped.Regions[0].EligibleReplays);
+            Assert.AreEqual(2, stopped.Regions[0].Rejections["MissingSeed"]);
+            Assert.AreEqual(2, stopped.Regions[0].Rejections["OtherVariant"]);
+        }
+
+        using var reopened = Archive.Open(directory, write: true);
+        var resumed = new QueueHandler(uri =>
+        {
+            StringAssert.Contains(uri, "/api/v2/maps/1/208271/lobbies?");
+            StringAssert.Contains(uri, "after=a%2B%2F%3D");
+            return Response(HttpStatusCode.OK, JsonSerializer.Serialize(new
+            {
+                items = new[] { Brawl(7, Cutoff, uint.MaxValue), Brawl(8, Cutoff.AddSeconds(-1), 100) },
+                next = "older"
+            }));
+        }, uri =>
+        {
+            StringAssert.Contains(uri, "/api/v2/maps/2/140436/lobbies?");
+            return Response(HttpStatusCode.OK, """{"items":[],"next":null,"depthEnd":"limited"}""");
+        });
+        var state = await new BackfillRunner(new HttpClient(resumed), clock).RunAsync(reopened);
+        Assert.AreEqual("CutoffReached", state.Regions[0].Completion);
+        Assert.AreEqual("DepthLimited", state.Regions[1].Completion);
+        Assert.AreEqual(1, state.Regions[0].DuplicateKeys);
+        Assert.AreEqual(2, state.Regions[0].RatingEligibleReplays);
+        var rows = BackfillState.ImportCandidates(reopened).ToList();
+        Assert.HasCount(2, rows);
+        Assert.AreEqual(0L, rows[0].RandomSeed);
+        Assert.AreEqual((long)uint.MaxValue, rows[1].RandomSeed);
+        Assert.IsTrue(rows.All(r => r.GameMode == GameMode.BrawlCommanders && r.S2gsHash != null && r.Players.Count == 6));
+    }
+
+    private static JsonNode Brawl(int id, DateTimeOffset created, long? seed, string variant = "Weekly Brawl Cmdrs")
+    {
+        var row = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "testdata", "sc2arcade-v2-lobby.json")))!;
+        row["id"] = id;
+        row["createdAt"] = created;
+        row["variant"]!["name"] = variant;
+        row["match"]!["match"]!["randomSeed"] = seed;
+        return row;
+    }
+
+    [TestMethod]
+    [DataRow("""{"items":[],"next":"more"}""")]
+    [DataRow("""{"results":[],"page":{"next":null}}""")]
+    [DataRow("""{"items":[{}],"next":null}""")]
+    public async Task SeededBrawlStopsOnInvalidV2Page(string body)
+    {
+        using var archive = Archive.Create(directory, ArchiveConfiguration.SeededBrawl(Start, Cutoff));
+        var handler = new QueueHandler(_ => Response(HttpStatusCode.OK, body));
+        var state = await new BackfillRunner(new HttpClient(handler), new AdvancingClock()).RunAsync(archive);
+        Assert.AreEqual("InvalidResponse", state.StopReason);
+        Assert.AreEqual(0, state.Regions[0].Pages);
+        Assert.IsEmpty(BackfillState.ImportCandidates(archive));
+    }
+
+    [TestMethod]
     public async Task SampleInspectionUsesSharedEligibilityAndCountsDuplicates()
     {
         string body = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "testdata", "sc2arcade-eu-sample.json"));
         var sample = BackfillState.ParsePage(body, 2);
         Assert.IsTrue(sample.Results.Count > 0);
+        var legacyBrawls = sample.Results.Where(r => r.MapVariantMode == "Weekly Brawl Cmdrs").ToList();
+        Assert.IsNotEmpty(legacyBrawls);
+        Assert.IsTrue(legacyBrawls.All(r => ArcadeReplayConverter.Convert(r).Replay == null));
         int eligible = sample.Results.Count(r => ArcadeReplayConverter.Convert(r).Replay != null);
         Assert.IsTrue(eligible > 0);
         // First finish NA, then archive the EU fixture twice with distinct pagination cursors.

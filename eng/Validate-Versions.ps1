@@ -47,6 +47,18 @@ function Read-VersionManifest([string]$content) {
     }
 }
 
+function Get-ParserEnumContract([string]$revision) {
+    $source = & git show "${revision}:src/common/dsstats.shared/Enums.cs"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Unable to read shared enums at '$revision'."
+    }
+
+    # Only these two application enums are independent of decoded replay data.
+    # Keep all other text, including any unrecognized declaration, in the comparison.
+    $applicationEnums = '(?m)^(public enum (?:RatingType|StatsType)\s*\{)(?:\s*\w+\s*=\s*\d+\s*,)+\s*\}'
+    return ($source -join "`n") -creplace $applicationEnums, '$1}'
+}
+
 function Assert-Equal([string]$actual, [string]$expected, [string]$description) {
     if ($actual -ne $expected) {
         throw "$description is '$actual'; expected '$expected'."
@@ -118,6 +130,16 @@ try {
             )
             $parserChanged = $false
             foreach ($path in $changedPaths) {
+                if ($path -ceq 'src/common/dsstats.shared/Enums.cs' -and
+                    $manifest.ParserLine -eq $baseManifest.ParserLine -and -not $ParserOutputIdentical) {
+                    $mergeBase = & git merge-base $BaseRef HEAD
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "Unable to find the merge base with '$BaseRef'."
+                    }
+                    if ((Get-ParserEnumContract $mergeBase) -ceq (Get-ParserEnumContract HEAD)) {
+                        continue
+                    }
+                }
                 if ($parserContractPaths | Where-Object { $path -match $_ }) {
                     $parserChanged = $true
                     break

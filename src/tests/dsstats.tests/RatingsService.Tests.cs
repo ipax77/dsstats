@@ -14,6 +14,51 @@ namespace dsstats.tests;
 [TestClass]
 public class RatingsServiceTests
 {
+    [TestMethod]
+    [DataRow(GameMode.BrawlCommanders, 6, false, true)]
+    [DataRow(GameMode.BrawlCommanders, 6, true, true)]
+    [DataRow(GameMode.BrawlCommanders, 4, false, false)]
+    [DataRow(GameMode.BrawlStandard, 6, false, false)]
+    [DataRow(GameMode.BrawlStandard, 6, true, false)]
+    public void OnlySixPlayerBrawlCommandersAddsBrawlToAll(GameMode mode, int players, bool te, bool hasBrawl)
+    {
+        var types = RatingService.GetRatingTypes(new ReplayCalcDto { GameMode = mode, PlayerCount = players, TE = te });
+
+        Assert.IsTrue(types.SetEquals(hasBrawl ? [RatingType.All, RatingType.Brawl] : [RatingType.All]));
+    }
+
+    [TestMethod]
+    public void ArcadeBrawlUpdatesBothPlayerRatingsWithoutCommanderData()
+    {
+        using var services = BuildServiceProvider(out var connection);
+        using var lifetime = connection;
+        var service = CreateRatingService(services);
+        var store = new PlayerRatingsStore();
+        var game = new ReplayCalcDto
+        {
+            GameMode = GameMode.BrawlCommanders, IsArcade = true, PlayerCount = 6, WinnerTeam = 1,
+            Gametime = new DateTime(2026, 12, 10),
+            Players = Enumerable.Range(1, 6).Select(id => new PlayerCalcDto
+            {
+                PlayerId = id, ReplayPlayerId = id, Team = id <= 3 ? 1 : 2, Race = Commander.None
+            }).ToList()
+        };
+        foreach (var type in RatingService.GetRatingTypes(game))
+            service.ProcessReplay(game, type, store);
+
+        Assert.HasCount(6, store.GetAll());
+        foreach (var player in game.Players)
+        {
+            foreach (var type in new[] { RatingType.All, RatingType.Brawl })
+            {
+                var rating = store.GetAll()[player.PlayerId][type];
+                Assert.AreEqual(1, rating.ArcadeGames);
+                Assert.AreEqual(0, rating.DsstatsGames);
+                Assert.AreEqual(player.Team == 1 ? 1 : 0, rating.Wins);
+            }
+        }
+    }
+
     private ServiceProvider BuildServiceProvider(out SqliteConnection connection)
     {
         var services = new ServiceCollection();

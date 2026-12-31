@@ -29,8 +29,14 @@ public partial class RatingService
         replay.RandomSeed.HasValue && replay.RandomSeed == arcade.RandomSeed
         && !replay.TE && replay.RegionId == arcade.RegionId
         && replay.GameMode == arcade.GameMode
-        && arcade.GameMode is GameMode.Standard or GameMode.Commanders or GameMode.CommandersHeroic
+        && arcade.GameMode is GameMode.Standard or GameMode.Commanders or GameMode.CommandersHeroic or GameMode.BrawlCommanders
         && (arcade.EndedAt is not { } end || (end >= arcade.Gametime && (end - replay.Gametime).Duration() <= ArcadeOffset));
+
+    // A cross-mode link would suppress the Arcade game's contribution to a different rating.
+    // The crawled maps do not include Direct Strike TE.
+    private static bool BrawlCompatible(ReplayMatchDto upload, ReplayMatchDto arcade) =>
+        (upload.GameMode != GameMode.BrawlCommanders && arcade.GameMode != GameMode.BrawlCommanders)
+        || (upload.GameMode == arcade.GameMode && !upload.TE && upload.RegionId == arcade.RegionId);
 
     // The caller has already checked the complete roster and the 12-hour window.
     private static Selection SelectMatches(List<Candidates> group, bool useSeeds)
@@ -71,6 +77,7 @@ public partial class RatingService
         {
             if (matches.ContainsKey(upload.ReplayId) || ambiguous.Contains(upload.ReplayId)) continue;
             var scored = candidates.Where(a => !reserved.Contains(a.ReplayId)
+                    && BrawlCompatible(upload, a)
                     && (!useSeeds || upload.RandomSeed == null || a.RandomSeed == null))
                 .OrderByDescending(a => GetMatchScore(upload, a));
             // Stable ordering retains the historical choice when summary timing is absent.

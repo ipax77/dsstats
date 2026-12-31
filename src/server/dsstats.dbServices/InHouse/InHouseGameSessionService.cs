@@ -1576,6 +1576,9 @@ public sealed class InHouseGameSessionService(
 
     private static RatingType GetPreferredRatingType(ReplayRuntimeState replay)
     {
+        if (replay.GameMode is GameMode.BrawlCommanders or GameMode.BrawlStandard)
+            return ReplayRules.GetDefaultRatingType(replay.GameMode, replay.Players.Count, replay.TE);
+
         var isCommander = Data.IsCommanderGameMode(replay.GameMode);
         return isCommander
             ? replay.TE ? RatingType.CommandersTE : RatingType.Commanders

@@ -1,0 +1,131 @@
+.brawl-page {
+    --edge: #35485e;
+    --accent: #73d5ff;
+    --surface: #142236;
+    color: #e8f1ff;
+    font-size: .9rem;
+    font-variant-numeric: tabular-nums;
+    margin: 1rem auto 3rem;
+    max-width: 1780px;
+}
+.brawl-page ::deep :is(header, .toolbar, .filters, .coverage, .pager, .legend, .example, .bounds) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .6rem 1rem;
+    margin: .65rem 0;
+}
+.brawl-page header small { margin-left:auto; }
+.brawl-page > :is(header, .toolbar) { background: #0e1929e6; border-radius: .45rem; padding: .6rem 1rem; }
+.brawl-page ::deep :is(h1, h2, h3) { margin: 0; font-size: 1.15rem; font-weight: 600; }
+.brawl-page h1 { font-size: 1.6rem; }
+.brawl-page ::deep .panel {
+    background: #0e1929f5;
+    border: 1px solid var(--edge);
+    border-radius: .55rem;
+    padding: .5rem 1rem;
+    margin: .8rem 0;
+}
+.brawl-page ::deep :is(button, select, input) {
+    color: inherit;
+    background: var(--surface);
+    border: 1px solid #435975;
+    border-radius: .3rem;
+    padding: .32rem .64rem;
+    max-width: 100%;
+}
+.brawl-page ::deep input { color-scheme: dark; }
+.brawl-page ::deep input[type=number] { width: 5.2rem; }
+.brawl-page ::deep :is(button:not(:disabled):hover, select:hover) { border-color: var(--accent); color: white; }
+.brawl-page ::deep :focus-visible { outline: 2px solid #ffe29a; outline-offset: -2px; }
+.brawl-page ::deep button:disabled { opacity: .5; }
+.brawl-page nav { display: flex; max-width: 100%; }
+.brawl-page nav button { border-radius: 0; }
+.brawl-page nav button:first-child { border-radius: .35rem 0 0 .35rem; }
+.brawl-page nav button:last-child { border-radius: 0 .35rem .35rem 0; }
+.brawl-page :is(button[aria-pressed=true], button.apply) {
+    color: #061928;
+    background: var(--accent);
+    border-color: var(--accent);
+    font-weight: 600;
+}
+.brawl-page :is(button[aria-pressed=true], button.apply):hover { background: #a7e7ff; color: #061928; }
+.brawl-page ::deep :is(.link, a, summary) { color: var(--accent); }
+.brawl-page ::deep .link { background: transparent; padding: 0; border: 0; text-align: left; }
+.brawl-page ::deep .link:hover { text-decoration: underline; }
+.brawl-page ::deep :is(.toolbar > span, .legend, small, p, label, .filters, .coverage) { color: #b6c8dd; }
+.brawl-page ::deep label { max-width: 100%; }
+.brawl-page .filters { align-items: end; }
+.brawl-page .filters label:not(.check) { display: grid; gap: .2rem; }
+.brawl-page .filters :is(.check, a) { padding-bottom: .35rem; }
+.brawl-page .bounds { margin: .2rem 0 0; gap: .4rem; }
+.brawl-page details { margin: .4rem 0; }
+.effects {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: .6rem 1.5rem;
+    margin: .8rem 0;
+}
+.effects div { border-top: 1px solid var(--edge); padding-top: .5rem; }
+.effects dd { color: #b6c8dd; margin: .15rem 0 0; }
+.selection { background: var(--surface); border-left: 3px solid var(--accent); padding: .5rem 1rem; overflow-wrap: anywhere; }
+.selection strong { color: var(--accent); margin-right: .4rem; }
+.selection div + div { margin-top: .25rem; }
+.brawl-page ::deep p { margin: .65rem 0; }
+.brawl-page ::deep .coverage { border-top: 1px solid var(--edge); padding-top: .65rem; gap: .35rem 1.5rem; }
+.brawl-page ::deep .coverage b { font-size: 1.1rem; color: white; }
+.brawl-page ::deep .coverage div:first-child b { color: var(--accent); }
+.brawl-page ::deep .legend { font-size: .8rem; gap: .3rem .6rem; }
+.brawl-page ::deep .legend i { width: 100px; height: .6rem; background: linear-gradient(90deg,#b03c4a,#162338,#0e8875); }
+.brawl-page ::deep .scroll { overflow: auto; margin: .7rem 0; scrollbar-color: #536884 #152438; }
+.brawl-page ::deep table { width: 100%; border-collapse: separate; border-spacing: 1px; white-space: nowrap; text-align:right; }
+.brawl-page ::deep th { background: var(--surface); }
+.brawl-page ::deep tr:nth-child(even) { background: #ffffff06; }
+.brawl-page ::deep tbody tr:hover { background: #ffffff12; }
+.brawl-page ::deep .grid-scroll { max-height: 72vh; }
+.brawl-page ::deep .matrix { font-size: .8rem; text-align: center; }
+.brawl-page ::deep .matrix th { position: sticky; top: 0; z-index: 2; vertical-align: bottom; }
+.brawl-page ::deep .matrix .sticky { left: 0; z-index: 1; text-align: left; }
+.brawl-page ::deep .matrix thead .sticky { z-index: 3; padding: .45rem; }
+.brawl-page ::deep .matrix :is(th,td) { padding: 0; min-width: 3.45rem; }
+.brawl-page ::deep .matrix button, .brawl-page ::deep .results th button {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: .25rem;
+    width: 100%;
+    font-weight: inherit;
+}
+.brawl-page ::deep .matrix tbody button { min-height: 2.15rem; }
+.brawl-page ::deep .matrix thead button { writing-mode: vertical-rl; transform: rotate(180deg); text-align: left; }
+.brawl-page ::deep .matrix .active-column { box-shadow: inset 0 0 0 1px #73d5ff88; color: white; }
+.brawl-page ::deep .matrix th.active-column { background: #205072; }
+.brawl-page ::deep .matrix button:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+.brawl-page ::deep .matrix .sticky button { display: flex; align-items: center; gap: .4rem; padding-right: .7rem; }
+.brawl-page ::deep .sticky span { width: 1.75rem; height: 1.75rem; background-size: cover; border-radius: .25rem; }
+.brawl-page ::deep .results :is(th, td) { padding: .45rem .6rem; }
+.brawl-page ::deep .results :is(th, td):first-child, .brawl-page ::deep .combo { text-align: left; }
+.brawl-page ::deep .results th button { text-align: inherit; padding: 0; color: var(--accent); }
+.brawl-page ::deep .pager { justify-content: center; }
+.brawl-page ::deep .tag { display: inline-block; background: var(--surface); padding: .2rem .5rem; margin: .25rem; }
+.brawl-page ::deep .example { border-top: 1px solid var(--edge); padding: .6rem 0; justify-content: space-between; }
+.brawl-page ::deep .mobile-only { display: none; }
+@media (max-width: 720px) {
+    .brawl-page nav button { padding: .32rem .4rem; }
+    .brawl-page ::deep :is(.heat, .matrix-toggle) { display: none; }
+    .brawl-page ::deep .mobile-only { display: block; }
+    .brawl-page ::deep .panel { padding: .3rem .55rem; }
+    .brawl-page ::deep :is(.filters,.toolbar) { gap: .5rem; }
+    .brawl-page header small { margin: 0; }
+    .brawl-page ::deep .results { font-size: .8rem; }
+    .brawl-page ::deep .results :is(th,td) { padding: .4rem; }
+    .brawl-page ::deep .results :is(th,td):first-child {
+        position: sticky;
+        left: 0;
+        background: var(--surface);
+        min-width: 6.5rem;
+        max-width: 7rem;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+}

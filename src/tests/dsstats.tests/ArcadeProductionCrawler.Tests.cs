@@ -17,9 +17,12 @@ namespace dsstats.tests;
 public class ArcadeProductionCrawlerTests
 {
     [TestMethod]
-    public async Task ProductionPageImportsSixPlayersAndRevisitsUnresolvedLobbiesOnLaterRuns()
+    [DataRow("3V3", GameMode.Standard)]
+    [DataRow("Weekly Brawl Cmdrs", GameMode.BrawlCommanders)]
+    public async Task ProductionPageImportsSixPlayersAndRevisitsUnresolvedLobbiesOnLaterRuns(string variant, GameMode mode)
     {
         var lobby = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "testdata", "sc2arcade-v2-lobby.json")))!;
+        lobby["variant"]!["name"] = variant;
         var players = lobby["match"]!["match"]!["players"]!.AsArray();
         var winner = players.Single(p => (string?)p!["result"] == "win")!;
         winner.AsObject().Remove("result");
@@ -47,7 +50,7 @@ public class ArcadeProductionCrawlerTests
         await crawler.GetLobbyHistory(cutoff, CancellationToken.None);
         var replay = submitted.Single();
         Assert.AreEqual(new ArcadeReplayKey(1, 1782861089, 20641668), new(replay.RegionId, replay.BnetBucketId, replay.BnetRecordId));
-        Assert.AreEqual(GameMode.Standard, replay.GameMode);
+        Assert.AreEqual(mode, replay.GameMode);
         Assert.AreEqual("d1d7eb51bae26f818089c13c3fd93db6e6167d617ba20ef56d5a52883ecd0bc3", replay.S2gsHash);
         Assert.AreEqual(872, replay.Duration);
         Assert.AreEqual((long)uint.MaxValue, replay.RandomSeed);
@@ -61,6 +64,15 @@ public class ArcadeProductionCrawlerTests
         Assert.AreEqual("NotJayAgain", player.Player.Name);
         Assert.AreEqual(new ToonIdDto { Region = 1, Realm = 1, Id = 12818065 }, player.Player.ToonId);
         Assert.AreEqual(1, player.Team);
+    }
+
+    [TestMethod]
+    public void WeeklyBrawlStandardRemainsExcluded()
+    {
+        var row = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "testdata", "sc2arcade-v2-lobby.json")))!;
+        row["variant"]!["name"] = "Weekly Brawl";
+        var lobby = Lobby.Parse(JsonSerializer.SerializeToElement(row), DateTimeOffset.UtcNow);
+        Assert.IsNull(ArcadeReplayConverter.Convert(lobby));
     }
 
     [TestMethod]

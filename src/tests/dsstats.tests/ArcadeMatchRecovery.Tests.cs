@@ -1,6 +1,7 @@
 using dsstats.db;
 using dsstats.dbServices;
 using dsstats.ratings;
+using dsstats.shared;
 using dsstats.shared.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,6 +10,82 @@ namespace dsstats.tests;
 
 public partial class ArcadeMatchDb
 {
+    // SQLite has no BatchImportCombinedReplays procedure. Populate its upload side
+    // before asking which Arcade results the rating rebuild should skip.
+    private static Task StageRatingUploads(DsstatsContext db) => db.Database.ExecuteSqlRawAsync("""
+        INSERT INTO CombinedReplays (ReplayId, Gametime, GameMode, Duration, TE, PlayerCount, WinnerTeam, Imported)
+        SELECT ReplayId, Gametime, GameMode, Duration, TE, PlayerCount, WinnerTeam, Imported
+        FROM Replays WHERE PlayerCount > 1 AND Duration > 300 AND WinnerTeam > 0
+        """);
+
+    [TestMethod]
+    [DataRow(GameMode.BrawlCommanders, 300, 1, false)]
+    [DataRow(GameMode.BrawlCommanders, 301, 1, true)]
+    [DataRow(GameMode.BrawlCommanders, 900, 0, false)]
+    [DataRow(GameMode.Standard, 900, 0, false)]
+    [DataRow(GameMode.Commanders, 900, 1, true)]
+    [DataRow(GameMode.Commanders, 900, 3, false)]
+    public async Task OnlyEligibleUploadsSuppressLinkedArcadeResults(GameMode mode, int duration, int winner, bool suppress)
+    {
+        using var services = BuildServiceProvider(out var connection);
+        using var lifetime = connection;
+        var importer = services.GetRequiredService<IImportService>();
+        var matcher = (RatingService)services.GetRequiredService<IRatingService>();
+        var upload = CreateReplay(1);
+        upload.GameMode = mode;
+        upload.Duration = duration;
+        upload.WinnerTeam = winner;
+        upload.RandomSeed = 42;
+        await importer.InsertReplays([upload]);
+        await importer.ImportArcadeReplays([Seeded(1, upload.Gametime.AddMinutes(-10), 42) with { GameMode = mode }]);
+        await using var db = await services.GetRequiredService<IDbContextFactory<DsstatsContext>>().CreateDbContextAsync();
+        await StageRatingUploads(db);
+
+        var skipped = await matcher.GetArcadeMatches();
+        var link = await db.ReplayArcadeMatches.SingleAsync();
+        Assert.AreEqual(suppress, skipped.Contains(link.ArcadeReplayId));
+        Assert.AreEqual(suppress ? 1 : 0, skipped.Count);
+    }
+
+    [TestMethod]
+    public async Task UploadOutsideRebuildWindowDoesNotSuppressArcadeResult()
+    {
+        using var services = BuildServiceProvider(out var connection);
+        using var lifetime = connection;
+        var importer = services.GetRequiredService<IImportService>();
+        var matcher = (RatingService)services.GetRequiredService<IRatingService>();
+        var upload = CreateReplay(1);
+        upload.Gametime = new DateTime(2021, 1, 31, 23, 59, 59);
+        await importer.InsertReplays([upload]);
+        await importer.ImportArcadeReplays([CreateArcadeReplay(1, upload.Gametime.AddSeconds(1))]);
+        await using var db = await services.GetRequiredService<IDbContextFactory<DsstatsContext>>().CreateDbContextAsync();
+        await StageRatingUploads(db);
+        Assert.IsEmpty(await matcher.GetArcadeMatches());
+        Assert.AreEqual(1, await db.ReplayArcadeMatches.CountAsync());
+    }
+
+    [TestMethod]
+    public async Task RebuildRechecksAnExistingLinkWhenTheUploadBecomesEligible()
+    {
+        using var services = BuildServiceProvider(out var connection);
+        using var lifetime = connection;
+        var importer = services.GetRequiredService<IImportService>();
+        var matcher = (RatingService)services.GetRequiredService<IRatingService>();
+        var upload = CreateReplay(1);
+        upload.Duration = 300;
+        await importer.InsertReplays([upload]);
+        await importer.ImportArcadeReplays([CreateArcadeReplay(1, upload.Gametime.AddMinutes(-10))]);
+        await using var db = await services.GetRequiredService<IDbContextFactory<DsstatsContext>>().CreateDbContextAsync();
+        await StageRatingUploads(db);
+        Assert.IsEmpty(await matcher.GetArcadeMatches());
+        var link = await db.ReplayArcadeMatches.SingleAsync();
+
+        await db.Replays.ExecuteUpdateAsync(s => s.SetProperty(r => r.Duration, 600));
+        await StageRatingUploads(db);
+        Assert.IsTrue((await matcher.GetArcadeMatches()).SetEquals([link.ArcadeReplayId]));
+        Assert.AreEqual(link.ReplayArcadeMatchId, (await db.ReplayArcadeMatches.SingleAsync()).ReplayArcadeMatchId);
+    }
+
     [TestMethod]
     public async Task DailyRatingMatching_UsesImportTime_AndFullRecoveryIsExplicit()
     {
@@ -30,6 +107,7 @@ public partial class ArcadeMatchDb
         await importer.ImportArcadeReplays([CreateArcadeReplay(2, recentImport.Gametime.AddMinutes(-20), startingPlayerId: 10)]);
         var recentId = await db.Replays.Where(r => r.Gametime == recentImport.Gametime)
             .Select(r => r.ReplayId).SingleAsync();
+        await StageRatingUploads(db);
 
         Assert.HasCount(1, await matcher.GetArcadeMatches());
         Assert.AreEqual(recentId, (await db.ReplayArcadeMatches.SingleAsync()).ReplayId,

@@ -1,79 +1,111 @@
 @using dsstats.shared
+@using dsstats.weblib.Stats
 
-@if (Replay.BrawlModifiers is not { Count: > 0 } modifiers)
+@{
+    var modifiers = BrawlSchedule.Resolve(Replay);
+}
+@if (modifiers.Source == BrawlModifierSource.Unavailable)
 {
     <p class="unavailable">Brawl information unavailable</p>
 }
 else
 {
-    var slots = modifiers.Count(m => m == "Aura");
-    var hasPicks = slots > 0 || Replay.Players.Any(p => p.AuraPicks is { Count: > 0 });
-    <details class="brawl">
-        <summary>
-            <strong>Brawl modifiers</strong>
-            @foreach (var group in modifiers.GroupBy(m => m))
+    var slots = modifiers.AuraSlots;
+    var scheduled = modifiers.Source == BrawlModifierSource.Scheduled;
+    <section class="brawl">
+        <div class="modifiers">
+            <button type="button" class="toggle" aria-expanded="@(expanded ? "true" : "false")" @onclick="() => expanded = !expanded">
+                <span aria-hidden="true">@(expanded ? "▾" : "▸")</span>
+                <strong>@(scheduled ? "Scheduled Brawl modifiers" : "Brawl modifiers")</strong>
+            </button>
+            @foreach (var (name, count) in modifiers.Names.CountBy(m => m))
             {
-                <span class="modifier">@ModifierName(group.Key)@(group.Count() > 1 ? $" ×{group.Count()}" : "")</span>
+                <button type="button" class="modifier" title="@BrawlDisplay.Effect(name)"
+                        aria-expanded="@(activeModifier == name ? "true" : "false")"
+                        @onclick="() => activeModifier = activeModifier == name ? null : name">
+                    @ModifierName(name)@(count > 1 ? $" ×{count}" : "")
+                </button>
             }
-        </summary>
-        @if (hasPicks)
+        </div>
+        @if (activeModifier != null)
         {
-            <div class="teams">
-                @foreach (var team in Replay.Players.OrderBy(p => p.TeamId).ThenBy(p => p.GamePos).GroupBy(p => p.TeamId))
-                {
-                    <section>
-                        <h3>Team @team.Key</h3>
-                        @foreach (var player in team)
-                        {
-                            var picks = player.AuraPicks;
-                            <div class="line @(player == selected ? "chosen" : "")">
-                                <button class="player" type="button" aria-pressed="@(player == selected ? "true" : "false")"
-                                        @onclick="() => Select(player)">
-                                    <strong>@player.Name</strong><small>@player.Race</small>
-                                </button>
-                                <div class="picks">
-                                    @foreach (var pick in picks ?? [])
-                                    {
-                                        var label = PickLabel(pick);
-                                        <button type="button" class="pick" data-aura="@pick.Name" title="@label"
-                                                aria-label="@($"{player.Name} · {label}")"
-                                                @onclick="() => Select(player, pick)">@pick.Name</button>
-                                    }
-                                    @for (int i = picks?.Count ?? 0; i < slots; i++)
-                                    {
-                                        <span class="empty" role="img" aria-label="No Aura pick recorded">—</span>
-                                    }
-                                </div>
-                            </div>
-                        }
-                    </section>
-                }
+            <div class="bonuses" role="status">
+                <strong>@ModifierName(activeModifier)</strong>
+                <span>@BrawlDisplay.Effect(activeModifier)</span>
             </div>
-            @if (selected != null)
+        }
+        <div hidden="@(!expanded)">
+            @if (scheduled)
             {
-                <div class="bonuses" role="status">
-                    <strong>@selected.Name · Final bonuses</strong>
-                    <span>@(selected.AuraPicks is { Count: > 0 } known ? Describe(AuraEffects.Total(known)) : "No picks recorded")</span>
-                    @if (selected.AuraPicks?.Any(p => AuraEffects.For(p.Name) == default) == true)
+                <p class="note">
+                    Inferred from the weekly schedule using the region and game start time.
+                    @if (slots > 0)
                     {
-                        <small>Unknown effects are excluded.</small>
+                        <span>Individual Aura picks are unavailable.</span>
                     }
-                    @if (selectedPick != null)
+                </p>
+            }
+            else if (slots > 0 || Replay.Players.Any(p => p.AuraPicks is { Count: > 0 }))
+            {
+                <div class="teams">
+                    @foreach (var team in Replay.Players.OrderBy(p => p.TeamId).ThenBy(p => p.GamePos).GroupBy(p => p.TeamId))
                     {
-                        <small>@PickLabel(selectedPick)</small>
+                        <section>
+                            <h3>Team @team.Key</h3>
+                            @foreach (var player in team)
+                            {
+                                var picks = player.AuraPicks;
+                                <div class="line @(player == selected ? "chosen" : "")">
+                                    <button class="player" type="button" aria-pressed="@(player == selected ? "true" : "false")"
+                                            @onclick="() => Select(player)">
+                                        <strong>@player.Name</strong><small>@player.Race</small>
+                                    </button>
+                                    <div class="picks">
+                                        @foreach (var pick in picks ?? [])
+                                        {
+                                            var label = PickLabel(pick);
+                                            <button type="button" class="pick" data-aura="@pick.Name" title="@label"
+                                                    aria-label="@($"{player.Name} · {label}")"
+                                                    @onclick="() => Select(player, pick)">@pick.Name</button>
+                                        }
+                                        @for (int i = picks?.Count ?? 0; i < slots; i++)
+                                        {
+                                            <span class="empty" role="img" aria-label="No Aura pick recorded">—</span>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </section>
                     }
                 </div>
+                @if (selected != null)
+                {
+                    <div class="bonuses" role="status">
+                        <strong>@selected.Name · Final bonuses</strong>
+                        <span>@(selected.AuraPicks is { Count: > 0 } known ? Describe(AuraEffects.Total(known)) : "No picks recorded")</span>
+                        @if (selected.AuraPicks?.Any(p => AuraEffects.For(p.Name) == default) == true)
+                        {
+                            <small>Unknown effects are excluded.</small>
+                        }
+                        @if (selectedPick != null)
+                        {
+                            <small>@PickLabel(selectedPick)</small>
+                        }
+                    </div>
+                }
             }
-        }
-        else
-        {
-            <p class="note">This match had no Aura selections.</p>
-        }
-    </details>
+            else
+            {
+                <p class="note">This match had no Aura selections.</p>
+            }
+        </div>
+    </section>
 }
 
 @code {
     [Parameter, EditorRequired] public ReplayDto Replay { get; set; } = null!;
+    private bool expanded;
+    private string? activeModifier;
     private ReplayPlayerDto? selected;
     private AuraPick? selectedPick;
 
@@ -92,10 +124,8 @@ else
     private static string ModifierName(string name) => name switch
     {
         "Superscan" => "Extra · Superscan",
-        "HeavensDevils" => "Heaven’s Devils",
-        "HillsCantina" => "Hill’s Cantina",
-        "TychusHomebrew" => "Tychus’ Homebrew",
-        _ => System.Text.RegularExpressions.Regex.Replace(name, "(?<=[a-z])([A-Z])", " $1")
+        "Rescue" => "Rescue",
+        _ => BrawlDisplay.Name(name)
     };
 
     private static string Describe(AuraBonus b)

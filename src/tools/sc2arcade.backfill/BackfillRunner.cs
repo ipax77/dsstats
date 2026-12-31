@@ -48,7 +48,9 @@ public sealed class BackfillRunner(HttpClient client, TimeProvider? timeProvider
                     {
                         Kind = "Headers", At = received, RequestStartedAt = started.At,
                         StatusCode = (int)message.StatusCode, Headers = selected,
-                        NotBefore = GetNotBefore(selected, received, message.IsSuccessStatusCode),
+                        NotBefore = archive.Configuration.Version == 2
+                            ? crawler.V2RequestPolicy.GetNotBefore(selected, received, message.IsSuccessStatusCode)
+                            : GetNotBefore(selected, received, message.IsSuccessStatusCode),
                         Outcome = message.IsSuccessStatusCode ? "ReadingResponse" : $"Http{(int)message.StatusCode}"
                     };
                     // Persist server waits before reading a possibly slow or interrupted body.
@@ -68,12 +70,12 @@ public sealed class BackfillRunner(HttpClient client, TimeProvider? timeProvider
                             if (body.TrimStart().StartsWith('<')) outcome = "HtmlChallenge";
                             else
                             {
-                                var page = BackfillState.ParsePage(body, region.RegionId);
-                                next = page.Page.Next;
+                                next = BackfillState.DecodePage(archive.Configuration, body, region.RegionId, received, region.Oldest).Next;
                                 if (BackfillState.IsRepeatedCursor(region, next)) outcome = "RepeatedCursor";
                             }
                         }
-                        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidDataException or OverflowException or ArgumentException)
+                        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidDataException or OverflowException
+                            or ArgumentException or KeyNotFoundException or FormatException or InvalidOperationException)
                         {
                             outcome = "InvalidResponse";
                         }
@@ -96,7 +98,7 @@ public sealed class BackfillRunner(HttpClient client, TimeProvider? timeProvider
                 }
                 response = response with { BodySha256 = response.Body is null ? null : Archive.Hash(response.Body) };
                 Commit(response);
-                log?.Invoke($"{response.Outcome}: region={region.RegionId}, pages={region.Pages}, lobbies={region.Lobbies}, oldest={region.Oldest:O}, next={region.Cursor ?? "(none)"}");
+                log?.Invoke($"{response.Outcome}: region={region.RegionId}, pages={region.Pages}, lobbies={region.Lobbies}, eligible={region.EligibleReplays}, oldest={region.Oldest:O}, next={region.Cursor ?? "(none)"}");
                 if (response.Outcome != "Page") return state;
             }
         }
@@ -115,7 +117,9 @@ public sealed class BackfillRunner(HttpClient client, TimeProvider? timeProvider
 
     public static string BuildUri(ArchiveConfiguration configuration, RegionProgress region)
     {
-        string path = $"lobbies/history?regionId={region.RegionId}&mapId={region.MapId}"
+        string path = configuration.Version == 2
+            ? $"maps/{region.RegionId}/{region.MapId}/lobbies?state=concluded&order=desc&include=roster,match&limit={configuration.PageSize}"
+            : $"lobbies/history?regionId={region.RegionId}&mapId={region.MapId}"
             + $"&profileHandle={Uri.EscapeDataString(configuration.ProfileHandle)}&orderDirection=desc"
             + "&includeMapInfo=false&includeSlots=true&includeSlotsProfile=true&includeMatchResult=true&includeMatchPlayers=true"
             + $"&limit={configuration.PageSize}";

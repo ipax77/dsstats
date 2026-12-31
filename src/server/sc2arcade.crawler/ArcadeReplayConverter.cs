@@ -7,11 +7,14 @@ namespace sc2arcade.crawler;
 /// <summary>Shared eligibility and conversion rules for live import and archive inspection.</summary>
 public static class ArcadeReplayConverter
 {
+    public const string BrawlCommandersVariant = "Weekly Brawl Cmdrs";
+
     private static GameMode GetGameMode(string variant) => variant switch
     {
         "3V3" or "Standard" => GameMode.Standard,
         "3V3 Commanders" or "Commanders" => GameMode.Commanders,
         "Heroic Commanders" => GameMode.CommandersHeroic,
+        BrawlCommandersVariant => GameMode.BrawlCommanders,
         _ => GameMode.None
     };
 
@@ -83,7 +86,8 @@ public static class ArcadeReplayConverter
             return new(null, "MissingMatchResults");
 
         GameMode mode = GetGameMode(result.MapVariantMode);
-        if (mode == GameMode.None) return new(null, "UnsupportedGameMode");
+        // Legacy v1 archives have no seeds. Keep their original eligibility on re-import.
+        if (mode is GameMode.None or GameMode.BrawlCommanders) return new(null, "UnsupportedGameMode");
         var winners = result.Match.ProfileMatches.Where(p => p.Decision == "win").ToList();
         if (winners.Count == 0) return new(null, "NoWinners");
         int team1 = 0, team2 = 0;

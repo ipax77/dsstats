@@ -38,6 +38,10 @@
                 Count
             </button>
         </li>
+        @if (Request.RatingType == RatingType.Brawl)
+        {
+            <li class="nav-item"><a class="nav-link" href="brawl">Brawl modifiers ↗</a></li>
+        }
     </ul>
 
     <div class="tab-content">

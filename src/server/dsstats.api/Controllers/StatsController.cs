@@ -11,6 +11,13 @@ public class StatsController(IStatsService statsService, IDashboardStatsService 
     [HttpPost]
     public async Task<IActionResult> GetStats([FromBody] StatsRequest request, CancellationToken token = default)
     {
+        if (request.Brawl != null && request.Type != StatsType.Brawl)
+            return BadRequest("Brawl options require Brawl stats.");
+        if (request.Type == StatsType.Brawl)
+        {
+            if (BrawlStatsOptions.Validate(request) is { } error) return BadRequest(error);
+            return Ok(await statsService.GetStatsAsync<BrawlStatsResponse>(request.Type, request, token));
+        }
         if (request.Comparison is not null)
         {
             try
@@ -51,6 +58,8 @@ public class StatsController(IStatsService statsService, IDashboardStatsService 
     [Route("user")]
     public async Task<IActionResult> GetUserStats([FromBody] UserStatsRequest request, CancellationToken token = default)
     {
+        if (request.Request.Type == StatsType.Brawl || request.Request.Brawl != null)
+            return BadRequest("Brawl modifier stats are available globally only.");
         IStatsResponse response;
         switch (request.Request.Type)
         {

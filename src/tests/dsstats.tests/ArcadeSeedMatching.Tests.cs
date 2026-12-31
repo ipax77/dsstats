@@ -26,6 +26,66 @@ public partial class ArcadeMatchDb
     };
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task BrawlFallbackRejectsOtherModesRegionsAndTournamentEdition(bool useSeeds)
+    {
+        using var services = BuildServiceProvider(out var connection, useSeeds);
+        using var lifetime = connection;
+        var importer = services.GetRequiredService<IImportService>();
+        var brawl = CreateReplay(1);
+        brawl.GameMode = GameMode.BrawlCommanders;
+        var standard = CreateReplay(2);
+        standard.Gametime = brawl.Gametime.AddDays(2);
+        // TE only supports Standard and Commanders. A mislabelled upload must not claim a Brawl.
+        var tournament = CreateReplay(3);
+        tournament.GameMode = GameMode.BrawlCommanders;
+        tournament.Title = "Direct Strike TE";
+        tournament.Gametime = brawl.Gametime.AddDays(4);
+        await importer.InsertReplays([brawl, standard, tournament]);
+        await importer.ImportArcadeReplays([
+            Seeded(1, brawl.Gametime, null) with { GameMode = GameMode.Commanders },
+            Seeded(2, brawl.Gametime, null) with { GameMode = GameMode.BrawlCommanders, RegionId = 2 },
+            Seeded(3, standard.Gametime, null) with { GameMode = GameMode.BrawlCommanders },
+            Seeded(4, tournament.Gametime, null) with { GameMode = GameMode.BrawlCommanders }
+        ]);
+        var matcher = services.GetRequiredService<IRatingService>();
+        await matcher.FindSc2ArcadeMatches();
+        Assert.IsEmpty(await GetOrderdReplayMatches(services));
+
+        await importer.ImportArcadeReplays([
+            Seeded(5, brawl.Gametime.AddMinutes(-20), null) with { GameMode = GameMode.BrawlCommanders }
+        ]);
+        await matcher.MatchWithNewArcadeReplays(DateTime.MinValue);
+        Assert.AreEqual(5L, (await GetOrderdReplayMatches(services)).Single().ArcadeReplay.BnetRecordId);
+    }
+
+    [TestMethod]
+    public async Task LateBrawlUploadMatchesOnlyTheCorrectSeedForRepeatedRoster()
+    {
+        using var services = BuildServiceProvider(out var connection);
+        using var lifetime = connection;
+        var importer = services.GetRequiredService<IImportService>();
+        var upload = CreateReplay(1);
+        upload.GameMode = GameMode.BrawlCommanders;
+        upload.RandomSeed = 42;
+        await importer.ImportArcadeReplays([
+            Seeded(1, upload.Gametime, 43) with { GameMode = GameMode.BrawlCommanders },
+            Seeded(2, upload.Gametime.AddMinutes(-20), 42) with { GameMode = GameMode.BrawlCommanders }
+        ]);
+        var matcher = (RatingService)services.GetRequiredService<IRatingService>();
+        Assert.IsEmpty(await matcher.GetArcadeMatches());
+        await importer.InsertReplays([upload]);
+        await using var db = await services.GetRequiredService<IDbContextFactory<DsstatsContext>>().CreateDbContextAsync();
+        await StageRatingUploads(db);
+        var matched = await matcher.GetArcadeMatches();
+        var link = (await GetOrderdReplayMatches(services)).Single();
+        Assert.AreEqual(2L, link.ArcadeReplay.BnetRecordId);
+        Assert.IsTrue(matched.SetEquals([link.ArcadeReplay.ArcadeReplayId]));
+        Assert.IsTrue(matched.SetEquals(await matcher.GetArcadeMatches()));
+    }
+
+    [TestMethod]
     [DataRow(0)]
     [DataRow(1)]
     [DataRow(2)]

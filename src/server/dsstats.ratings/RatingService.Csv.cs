@@ -27,10 +27,8 @@ public partial class RatingService
             SET foreign_key_checks=0;
             SET unique_checks=0;
             ALTER TABLE {tableName} DISABLE KEYS;
-            ALTER INSTANCE DISABLE INNODB REDO_LOG;
             LOAD DATA INFILE '{fixedPath}' INTO TABLE {tableName}
             COLUMNS TERMINATED BY ',' OPTIONALLY ENCLOSED BY '""' ESCAPED BY '""' LINES TERMINATED BY '\r\n';
-            ALTER INSTANCE ENABLE INNODB REDO_LOG;
             ALTER TABLE {tableName} ENABLE KEYS;
             SET foreign_key_checks=1;
             SET unique_checks=1;";

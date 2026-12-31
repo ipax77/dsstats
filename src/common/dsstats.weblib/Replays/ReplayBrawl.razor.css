@@ -7,16 +7,18 @@
     min-width: 0;
     container-type: inline-size;
 }
-.brawl summary, .unavailable { padding: .65rem 1rem; }
-.brawl summary { cursor: pointer; color: #e8ba6b; }
-.brawl summary strong { margin-inline: .35rem .7rem; }
-.modifier { display: inline-block; margin: .15rem .4rem .15rem 0; color: #edf2f9; background: #263648; padding: .12rem .5rem; border-radius: 4px; }
+.modifiers, .unavailable { padding: .65rem 1rem; }
+.modifiers { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.toggle { color: #e8ba6b; padding: .25rem .4rem .25rem 0; }
+.modifier { background: #263648; padding: .25rem .55rem; border-radius: 4px; overflow-wrap: anywhere; }
+.modifier:hover, .toggle:hover { text-decoration: underline; }
+.modifier[aria-expanded=true] { background: #e8ba6b; color: #101923; }
 .teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; padding: .25rem 1rem 1rem; }
 h3 { font-size: .8rem; color: #a9b8cc; margin: .35rem 0; }
 .line { display: flex; align-items: center; gap: .6rem; padding: .4rem .5rem; border-left: 3px solid transparent; }
 .chosen { border-color: #e8ba6b; background: #1b2b3c; }
 button { border: 0; color: inherit; background: none; }
-button:focus-visible, summary:focus-visible { outline: 2px solid #ffdc97; outline-offset: 2px; }
+button:focus-visible { outline: 2px solid #ffdc97; outline-offset: 2px; }
 .player { text-align: left; padding: 0; flex: 0 0 24%; min-width: 0; color: #a9d1ff; overflow-wrap: anywhere; }
 .player small { display: block; color: #bdc9da; }
 .picks { display: flex; gap: .3rem; flex-wrap: wrap; }

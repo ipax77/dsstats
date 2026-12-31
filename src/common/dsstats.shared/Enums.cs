@@ -64,6 +64,7 @@ public enum RatingType
     Commanders = 2,
     StandardTE = 3,
     CommandersTE = 4,
+    Brawl = 5,
 }
 
 public enum LeaverType
@@ -116,6 +117,7 @@ public enum StatsType
     Synergy = 1,
     Timeline = 2,
     Count = 3,
+    Brawl = 4,
     Stats = 99,
 }
 

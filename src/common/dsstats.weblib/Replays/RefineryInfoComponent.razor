@@ -1,7 +1,17 @@
 ﻿@using dsstats.shared
 
+@{
+    var modifiers = BrawlSchedule.Resolve(Replay);
+    var bountiful = modifiers.Names.Contains(nameof(BrawlModifier.Bountiful));
+    var incomePerSecond = bountiful ? 1.0 : 0.5;
+    int total = 0;
+}
 <div class="col-auto mb-2">
     <div class="table-responsive border rounded p-1">
+        @if (bountiful)
+        {
+            <small class="text-warning">@(modifiers.Source == BrawlModifierSource.Scheduled ? "Scheduled Bountiful" : "Bountiful") · 2× refinery income</small>
+        }
         <table class="tptable w-auto">
             <thead>
                 <tr>
@@ -10,15 +20,13 @@
                 </tr>
             </thead>
             <tbody>
-                @{
-                    int total = 0;
-                }
-                @foreach (var ent in GetRefineries())
+                @foreach (var (index, builtAt) in Player.Refineries.Index())
                 {
-                    total += ent.Value;
+                    var value = Convert.ToInt32((Player.Duration - builtAt) * incomePerSecond) - RefineryCost(index);
+                    total += value;
                     <tr>
-                        <td>@ent.Key</td>
-                        <td>@ent.Value</td>
+                        <td>@TimeSpan.FromSeconds(builtAt).ToString(@"hh\:mm\:ss")</td>
+                        <td>@value</td>
                     </tr>
                 }
             </tbody>
@@ -34,44 +42,16 @@
 </div>
 
 @code {
-    [Parameter]
-    [EditorRequired]
-    public ReplayPlayerDto Player { get; set; } = default!;
+    [Parameter, EditorRequired] public ReplayPlayerDto Player { get; set; } = default!;
+    [Parameter, EditorRequired] public ReplayDto Replay { get; set; } = default!;
 
-    List<KeyValuePair<string, int>> GetRefineries()
+    private static int RefineryCost(int index) => index switch
     {
-        if (Player.Refineries.Count == 0)
-        {
-            return new();
-        }
-
-        List<KeyValuePair<string, int>> refineryTimes = new();
-
-        for (int i = 0; i < Player.Refineries.Count; i++)
-        {
-            var refTimeInt = Player.Refineries[i];
-            refineryTimes.Add(
-                new(TimeSpan.FromSeconds(refTimeInt).ToString(@"hh\:mm\:ss"), GetRefValue(i, refTimeInt, Player.Duration))
-            );
-
-        }
-        return refineryTimes;
-    }
-
-    private static int GetRefValue(int i, int builtAtSeconds, int durationSeconds)
-    {
-        int refCost = i switch
-        {
-            0 => 150,
-            1 => 225,
-            2 => 300,
-            3 => 375,
-            _ => 150
-        };
-
-        var activeSeconds = durationSeconds - builtAtSeconds;
-        return Convert.ToInt32(activeSeconds * 0.5) - refCost;
-    }
+        1 => 225,
+        2 => 300,
+        3 => 375,
+        _ => 150
+    };
 
     private string GasIncomePercentageFromTeamIncome(int total)
     {

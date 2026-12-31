@@ -1,0 +1,127 @@
+@using dsstats.shared
+@using dsstats.shared.Interfaces
+@using static dsstats.weblib.Stats.BrawlDisplay
+@implements IDisposable
+@inject IStatsService Stats
+
+<section class="panel">
+    <div class="toolbar">
+        <h2>@Commander · @Label(Column.Key)</h2>
+        <span>@(Column.Exact ? "Exact combination" : Column.Key.Contains(',') ? "Minimum copies" : "Modifier present")</span>
+    </div>
+    <div class="coverage">
+        <div><b>@Gain(Cell.AdjustedGain)</b> adjusted gain · @Support(Cell.StrengthSupport)</div>
+        <div><b>@Gain(Cell.Difference)</b> observed difference</div>
+        <div><b>@Gain(Cell.AdjustedDifference)</b> adjusted difference · @Support(Cell.DifferenceSupport)</div>
+    </div>
+    <div class="scroll">
+        <table class="results">
+            <thead>
+                <tr><th>Sample</th><th>Avg gain</th><th>Games</th><th>Players</th><th>Appearances</th>
+                    <th>Wins / appearances</th><th>Avg rating before</th><th>Top player share</th></tr>
+            </thead>
+            <tbody>
+                @Sample("With", Cell.With)
+                @Sample(Column.CompareToOtherCombinations ? "Other combinations" : "Without modifier", Cell.Without)
+                @Sample("Overall", Baseline)
+            </tbody>
+        </table>
+    </div>
+    <p>@Cell.Combinations distinct combinations behind this result.
+        @if (Cell.Companions.Count > 0)
+        {
+            <span>Frequent companions in the @Cell.With.Replays games</span>
+            @foreach (var (name, games) in Cell.Companions)
+            {
+                <span class="tag">@Name(name) · @games</span>
+            }
+        }
+    </p>
+    @if (Cell.Companions.Values.Contains(Cell.With.Replays))
+    {
+        <p>At least one companion occurs in every game here. This comparison cannot separate their individual effects.</p>
+    }
+    <h3>Matching replays</h3>
+    @if (failed)
+    {
+        <p role="alert">Could not load examples. <button class="link" @onclick="() => Load(page)">Retry</button></p>
+    }
+    else if (examples == null)
+    {
+        <p role="status">Loading examples…</p>
+    }
+    else if (examples.AsOfUtc != SnapshotTime)
+    {
+        <p>The data has refreshed. Reload the page for matching samples.</p>
+    }
+    else if (examples.Examples.Count == 0)
+    {
+        <p>No matching replays.</p>
+    }
+    else
+    {
+        @foreach (var game in examples.Examples)
+        {
+            <div class="example">
+                <a href="@($"/replays?Replay={Uri.EscapeDataString(game.ReplayHash)}")">@game.Gametime.ToString("dd MMM yyyy HH:mm") UTC ↗</a>
+                <span>@Data.GetRegionString(game.RegionId) · @game.Source</span>
+                <span>@Label(game.Key)</span>
+                <span>@game.Wins / @game.Appearances wins · @Gain(game.AvgGain) avg gain</span>
+            </div>
+        }
+        <div class="pager">
+            <button disabled="@(page == 0)" @onclick="() => Load(page - 1)">Previous</button>
+            <span>@(page * BrawlStatsOptions.PageSize + 1)–@(page * BrawlStatsOptions.PageSize + examples.Examples.Count) of @examples.ExampleCount</span>
+            <button disabled="@((page + 1) * BrawlStatsOptions.PageSize >= examples.ExampleCount)" @onclick="() => Load(page + 1)">Next</button>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public StatsRequest Request { get; set; } = null!;
+    [Parameter] public Commander Commander { get; set; }
+    [Parameter, EditorRequired] public BrawlColumn Column { get; set; } = null!;
+    [Parameter, EditorRequired] public BrawlCell Cell { get; set; } = null!;
+    [Parameter, EditorRequired] public BrawlSample Baseline { get; set; } = null!;
+    [Parameter] public DateTime SnapshotTime { get; set; }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private BrawlStatsResponse? examples;
+    private int page;
+    private bool failed;
+    private RenderFragment Sample(string title, BrawlSample s) => @<tr>
+        <th>@title</th><td>@Gain(s.AvgGain)</td><td>@s.Replays</td><td>@s.Players</td><td>@s.Appearances</td>
+        <td>@s.Wins / @s.Appearances · @Share(s.Wins, s.Appearances)</td>
+        <td>@(s.AvgRating?.ToString("N0") ?? "—")</td>
+        <td>@s.TopPlayerAppearances / @s.Appearances · @Share(s.TopPlayerAppearances, s.Appearances)</td>
+    </tr>;
+
+    protected override Task OnInitializedAsync() => Load(0);
+    private async Task Load(int index)
+    {
+        page = index;
+        examples = null;
+        failed = false;
+        try
+        {
+            var detail = new StatsRequest
+            {
+                RatingType = RatingType.Brawl, TimePeriod = Request.TimePeriod, Filter = Request.Filter,
+                Interest = Commander, WithLeavers = Request.WithLeavers,
+                Brawl = Request.Brawl! with
+                {
+                    View = BrawlStatsView.Examples, Page = page, Modifiers = Column.Key.Split(','), Exact = Column.Exact
+                }
+            };
+            examples = await Stats.GetStatsAsync<BrawlStatsResponse>(StatsType.Brawl, detail, lifetime.Token);
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception) { failed = true; }
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}
