@@ -59,6 +59,17 @@
 .brawl-page .filters :is(.check, a) { padding-bottom: .35rem; }
 .brawl-page .bounds { margin: .2rem 0 0; gap: .4rem; }
 .brawl-page details { margin: .4rem 0; }
+.effects {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: .6rem 1.5rem;
+    margin: .8rem 0;
+}
+.effects div { border-top: 1px solid var(--edge); padding-top: .5rem; }
+.effects dd { color: #b6c8dd; margin: .15rem 0 0; }
+.selection { background: var(--surface); border-left: 3px solid var(--accent); padding: .5rem 1rem; overflow-wrap: anywhere; }
+.selection strong { color: var(--accent); margin-right: .4rem; }
+.selection div + div { margin-top: .25rem; }
 .brawl-page ::deep p { margin: .65rem 0; }
 .brawl-page ::deep .coverage { border-top: 1px solid var(--edge); padding-top: .65rem; gap: .35rem 1.5rem; }
 .brawl-page ::deep .coverage b { font-size: 1.1rem; color: white; }

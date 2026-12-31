@@ -304,6 +304,9 @@ public sealed class BrawlStatsTests
         var html = await renderer.Dispatcher.InvokeAsync(async () =>
             WebUtility.HtmlDecode((await renderer.RenderComponentAsync<BrawlDashboard>()).ToHtmlString()));
         StringAssert.Contains(html, "Modifier history");
+        StringAssert.Contains(html, "Modifier effects");
+        StringAssert.Contains(html, "Refineries grant double income.");
+        StringAssert.Contains(html, "Now part of Insight.");
         StringAssert.Contains(html, "Aura ×2");
         StringAssert.Contains(html, "Decoded only");
         stats.VerifyAll();
