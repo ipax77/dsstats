@@ -1,0 +1,272 @@
+# HybridCache migration plan
+
+**Status** — Implemented and verified locally on `codex/hybrid-cache`. Deployment is pending.
+
+Use `HybridCache` for reusable query results across dsstats. Start with one
+in-process cache per host. The main goal is to run an expensive query once
+when concurrent requests miss the same key. Preserve existing response shapes,
+expiration periods, eligibility rules and cancellation behavior.
+
+Keep synchronization, single-use handoffs and authentication challenges in
+dedicated local stores. Remove direct `IMemoryCache` dependencies from business
+services and Razor components. A local store may use a private `MemoryCache`
+where it needs bounded capacity or sliding expiration.
+
+No Redis deployment, database migration, API route change, shared service
+contract change or HTTP proxy rewrite is planned. Persistent replay rating
+storage and playback sidecar caches are outside this migration.
+
+## What the review established
+
+The initial inventory found 24 `GetOrCreateAsync` calls in `dsstats.dbServices`,
+plus manual lookups, writes and invalidation. An isolated .NET 10 probe used
+`Microsoft.Extensions.Caching.Hybrid` 10.0.0 with no distributed backend.
+
+| Observation | Consequence |
+| --- | --- |
+| Representative Count, Winrate, Synergy, Timeline, dashboard, player, build and priority responses retained the tested values. Repeated reads returned separate instances. | Verify values and database query counts. Measure allocation costs on realistic data. |
+| The unit-cost `FrozenDictionary` failed to deserialize. | Cache a serializable representation and verify lookup semantics. |
+| `PairedSample` lost collection contents. A populated tuple-keyed dictionary threw during serialization. | Map the full sample to an explicit snapshot before caching it. |
+| Removing a key while its factory was running allowed later callers to receive the old result. | Use versioned keys for invalidation that must survive concurrent reads. |
+| Cancelling one caller left another caller able to complete a shared load. | Use the factory token throughout the shared work. |
+
+The implementation uses the same package version as the probe. See [Microsoft's HybridCache guide](https://learn.microsoft.com/en-us/aspnet/core/performance/caching/hybrid?view=aspnetcore-10.0)
+for serialization, object reuse, limits and per-instance request coordination.
+
+## 1. Fix stats keys independently
+
+- [x] Add a failing regression test in [StatsFilterResolver.Tests.cs](../src/tests/dsstats.tests/StatsFilterResolver.Tests.cs).
+  Two otherwise identical Count requests previously produced the same key.
+
+  | Maximum expected win probability | Minimum team rating | Old key fragment |
+  | --- | --- | --- |
+  | 91% | 500 | `91500` |
+  | 9% | 1500 | `91500` |
+
+- [x] Fix [StatsRequestExtensions](../src/server/dsstats.dbServices/Stats/StatsService.cs).
+  Give every field a delimiter, use invariant formatting and preserve the
+  precision used by the query. Use a versioned prefix such as `stats:v2:count`.
+  Distinguish global requests from player requests using region, realm and ID.
+- [x] Keep comparison windows, leaver settings, rating type and all filter
+  ranges distinct. Preserve intentional sharing across commander selection
+  for Timeline and Synergy, normalized time periods and Brawl modifier permutations.
+- [x] Test distinct filters against the same cache and verify the returned
+  counts. Run the existing key tests before changing the cache provider.
+
+## 2. Establish registration and cache policies
+
+- [x] Select a compatible stable 10.x package. Reference the implementation
+  where `AddHybridCache()` is called and the abstractions where only the
+  `HybridCache` API is consumed. Keep provider dependencies out of shared DTOs.
+- [x] Register once per host. Keep existing memory-cache registrations during
+  the transition wherever a remaining consumer needs them.
+
+  | Entry point | Consumers to resolve |
+  | --- | --- |
+  | [API](../src/server/dsstats.api/Program.cs) | Stats, builds, players, replay repository, imports, catalogs and local challenge store |
+  | [Web](../src/server/dsstats.web/Program.cs) | Ratings preview and local replay handoff |
+  | [MAUI](../src/maui/dsstats.maui/MauiProgram.cs) | Local replay repository and imports |
+  | [Player profiles tool](../src/tools/dsstats.playerProfiles/Program.cs) | Player service, replay repository and stats providers |
+
+- [x] Preserve the optional import dependency for hosts without a replay cache.
+  Verify the [Windows service](../src/service/dsstats.service/Program.cs) and
+  [arcade migration tool](../src/server/dsstats.arcade.migration/Program.cs)
+  still resolve `ImportService`. Hosts with cached arcade reads must share the
+  same invalidation state between imports and reads.
+- [x] Define reusable `HybridCacheEntryOptions` for the lifetimes below.
+  Set `Expiration` explicitly. With local-only caching, let the local lifetime
+  inherit it. Preserve the separate sliding lifetime for balance state.
+- [x] Provide a disposable test fixture built with `ServiceCollection` and
+  `AddHybridCache()`. Share one provider across scopes in concurrency tests
+  and isolate providers between tests. Support a controllable clock for expiry.
+
+### Rules for each conversion
+
+1. Use a stable string key per operation and concrete result type. Include
+   every input that changes the result. Snapshot mutable request data before
+   building the key and starting a shared load.
+2. Pass the caller's token to `GetOrCreateAsync`. Use the factory's token for
+   EF Core, nested cache loads and asynchronous enumeration. Create and dispose
+   the database context inside the factory with `IDbContextFactory`. An early
+   caller can leave while another still awaits the same query.
+3. Keep exception handling and cancellation fallbacks outside the factory.
+   Preserve existing rules for legitimate empty results. For successful-only
+   caches, use a read-only lookup followed by a conditional `SetAsync` if
+   needed. Test misses, errors and retries without caching fallback values.
+4. Verify populated data survives a miss and a hit, including nested collections
+   and private or ignored members. Measure large payloads and key lengths
+   against configured limits. Only opt into object reuse for genuinely
+   immutable, thread-safe data.
+
+## 3. Migrate ordinary query results
+
+Start with the dashboard as a small end-to-end change. Migrate each remaining
+group with its tests and keep each change independently buildable.
+
+| Done | Area | Lifetime | Behavior to preserve |
+| --- | --- | --- | --- |
+| [x] | [Dashboard](../src/server/dsstats.dbServices/Stats/DashboardStatsService.cs) | 1 h | One aggregate per host, including upload breakdowns |
+| [x] | [Count, Winrate, Timeline and Synergy](../src/server/dsstats.dbServices/Stats/) | 3 h | Typed global and player results, comparison windows and filter rules |
+| [x] | [Build details](../src/server/dsstats.dbServices/BuildDetails/BuildDetailsService.cs) | 3 h | Five overview and matchup queries. Keep sample replay queries uncached |
+| [x] | [Builds and timings](../src/server/dsstats.dbServices/Builds/BuildsService.cs) | 24 h | Distinguish spawn and anecdotal flags. Reapply current life and cost to fresh compositions |
+| [x] | [Player queries](../src/server/dsstats.dbServices/PlayerService.cs) | 1 h leaderboard, 12 h strength, 20 h max rank, 24 h distribution | Restrict leaderboard caching to eligible top requests. Give max-rank loads their own context |
+| [x] | [Patch notes](../src/server/dsstats.dbServices/PatchNotesService.cs) | 24 h | Preserve name ordering and distinctness. Cache the latest 50 dates before slicing |
+| [x] | [Unit life and cost](../src/server/dsstats.dbServices/UnitLifeCostService.cs) | 24 h | Keep Horner and Nova live. Test duplicate names and ordinal lookup with a serializable map |
+| [x] | [Top replays](../src/server/dsstats.dbServices/ReplayRepository.cs) | 1 h | Preserve landing-page eligibility and identity revision. Cache only nonempty successful reads |
+| [x] | [Ratings preview](../src/server/dsstats.web/Components/Pages/RatingsPage.razor) | 15 min | Key by region, realm, ID and rating type. Preserve the 3-second timeout and skip missing profiles |
+
+## 4. Handle stateful and concurrent operations separately
+
+### Arcade replay count
+
+- [x] Replace the cached task in [ArcadeReplayCountCache](../src/server/dsstats.dbServices/ArcadeReplayCountCache.cs)
+  with a singleton owning a generation counter and a 24-hour cached integer.
+  Read the generation once per request and include it in the key. Keep
+  filtered counts uncached and let callers cancel their own waits.
+- [x] Advance the generation after [SaveChangesAsync](../src/server/dsstats.dbServices/ImportService.Arcade.cs)
+  succeeds for new rows, including raw imports. Duplicate-only batches and
+  failed writes must leave the generation unchanged. An older load may finish
+  only under its original key.
+- [x] Extend `ArcadeArchiveImport.Tests.cs` with a blocked count, a committed
+  import and a second read before the first count finishes. Both the second
+  read and subsequent hits must see the new total.
+
+### Brawl statistics
+
+- [x] Separate the 3-hour game snapshot from the [bounded response cache](../src/server/dsstats.dbServices/Stats/BrawlStatsProvider.cs).
+  Measure the full historical snapshot before choosing a serialized cache
+  value. If copying it per request is costly, keep one shared read-only
+  snapshot in a local singleton with coordinated refresh.
+- [x] Retain the 32-entry limit for Matrix responses only. Tie the response
+  cache to the snapshot generation so a late calculation cannot populate the
+  next snapshot. Verify refresh, eviction, cancellation and modifier ordering.
+
+### Upgrade priorities and breakpoints
+
+- [x] Extract [balance state](../src/server/dsstats.dbServices/Builds/BuildsService.Priorities.cs)
+  into a singleton per host. Preserve shared scoring tables, matchup locks,
+  24-hour sliding expiry, 15-minute revision checks and forced refresh.
+  Keep the live version shared with [monthly publication](../src/server/dsstats.dbServices/Builds/BuildsService.PriorityRefresh.cs).
+- [x] Convert [coverage and general results](../src/server/dsstats.dbServices/Builds/BuildsService.General.cs)
+  to 15-minute entries. Preserve all tuple key fields, coverage checks and
+  retries during publication. Cache only stable results. Test month rollover
+  and invalidation while a calculation is running.
+- [x] Define explicit snapshots for the 3-hour distribution and 24-hour
+  [paired sample](../src/server/dsstats.dbServices/Builds/BuildsService.Breakpoints.cs).
+  Represent tuple keys as rows with named fields. Preserve counts, exposures,
+  replay IDs, warnings and timestamps. Compare cold and warm calculations
+  using nonempty samples. Keep the 3-hour scenario key sensitive to balance,
+  direction, enemy level and thresholds.
+
+### Short-lived local state
+
+- [x] Move pending registration, assertion and device-link challenges from
+  [InHouseAuthService](../src/server/dsstats.api/InHouse/InHouseAuthService.cs)
+  into a typed local store. Preserve configured expiry, type checks, invalid
+  challenge handling and removal after success. Never recreate missing challenges.
+- [x] Keep [SharedReplayPrerender](../src/server/dsstats.web/Components/Pages/SharedReplayPrerender.cs)
+  as a local handoff with a 30-second lifetime, random key, digest check and
+  atomic take. Preserve the API visibility check per page load. Test two
+  concurrent consumers, wrong digests and expiry.
+
+## 5. Verify and roll out
+
+- [x] Use MSTest and SQLite in-memory fixtures. Count database reads across
+  scopes for simultaneous misses, warm hits and expiry. Exercise one cancelled
+  waiter, all callers cancelling, a failed factory and a successful retry.
+- [x] Replace `Assert.AreSame` where it only detects a cache hit with value
+  comparisons and query counts. Keep identity assertions for actual shared
+  state. Replace direct cache clears with explicit invalidation or a fresh
+  fixture. Retain the clock and concurrency barriers in the monthly tests.
+- [x] Compare cold and warm latency, database query count, allocations and
+  retained memory against the current implementation using representative
+  MySQL data. Include large timelines, Brawl history and upgrade samples.
+- [x] Run these checks from the repository root, including the Windows MAUI
+  build on a machine with the workload installed.
+
+```powershell
+dotnet build src/server/server.sln
+dotnet test src/tests/dsstats.tests/dsstats.tests.sln
+dotnet build src/tools/dsstats.playerProfiles/dsstats.playerProfiles.csproj
+dotnet build src/maui/dsstats.maui/dsstats.maui.csproj
+dotnet build src/service/dsstats.service/dsstats.service.csproj
+dotnet build src/server/dsstats.arcade.migration/dsstats.arcade.migration.csproj
+```
+
+- [x] Audit remaining `IMemoryCache`, `MemoryCache` and `AddMemoryCache`
+  references. Document local store exceptions and update repository caching
+  guidance. Confirm each host resolves its services at startup.
+- [ ] Deploy by group. Watch database load, response times, memory and
+  serialization errors. Revert the affected group if results diverge or
+  performance regresses. Keep the independent stats-key fix.
+
+**Follow-up** — Evaluate tag invalidation after rating publication or catalog
+updates separately. Retain the existing expiration schedule during migration.
+Any future distributed deployment needs its own cross-host invalidation design.
+
+## Implementation notes
+
+The API, web, MAUI and player profiles hosts register `AddHybridCache()`
+once with `Microsoft.Extensions.Caching.Hybrid` 10.0.0. The database services
+use the abstractions package and [shared entry options](../src/server/dsstats.dbServices/CachePolicies.cs).
+There is no distributed backend. Concurrent misses using a shared factory
+coalesce within one host. The following cases have additional rules.
+
+- Top replays and profile previews look up a key with `DisableUnderlyingData`
+  and write only eligible results. Concurrent misses here can still perform
+  separate reads. Upgrade general results use the same conditional write
+  pattern under a matchup lock and check the publication version.
+- [UpgradeBalanceStore](../src/server/dsstats.dbServices/Builds/UpgradeBalanceStore.cs)
+  owns shared scoring objects, locks and the live version. It uses local
+  memory for sliding expiry and the revision check.
+- [InHouseChallengeStore](../src/server/dsstats.api/InHouse/InHouseChallengeStore.cs)
+  keeps typed challenges locally. `SharedReplayPrerender` keeps a single-use
+  entry and consumes its value atomically. Both use local memory with expiry.
+- Brawl history is private to the provider and read-only after construction.
+  HybridCache shares it locally without serialization. Each history snapshot
+  owns a separate bounded Matrix cache through a weak association. Expiring
+  history also retires its Matrix results. Timeline shares immutable steps
+  and creates fresh response lists for each caller.
+- The Windows service and arcade migration tool omit the optional arcade
+  count cache. Scope validation exposed existing importer registration issues.
+  The Windows service now uses one EF factory registration and a singleton
+  stateless ratings service. The migration tool registers both its normal and
+  staging context factories.
+
+## Local validation
+
+All five build targets above passed. The test solution passed 1,236 tests
+with 20 skipped. The test project still reports NuGet warning `NU1902` for
+[`System.Formats.Cbor` 9.0.0](https://github.com/advisories/GHSA-vmv3-wvjp-wqpj).
+Dependency resolution was checked in an isolated harness
+using the relevant registrations from all six hosts. The checks did not
+start workers, run migrations or launch the desktop UI.
+
+### MySQL comparison
+
+A read-only Release-mode sample used separate processes for the original
+implementation (`14d13f8a`) and HybridCache. Each operation ran once with a
+cold application cache, then ten times warm against the same local database.
+Each pair below shows **original → HybridCache**. Query counts per request
+were identical for both versions. Warm time and allocations are per-call
+averages. Live managed memory is the change after collection from the start
+of each group through the warm reads, including runtime and response objects.
+
+| Query | Reads cold / warm | Cold ms | Warm ms | Warm bytes allocated | Live MB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Timeline | 1 / 0 | 734 → 830 | 0.009 → 0.014 | 640 → 4,856 | 0.38 → 0.44 |
+| Brawl Matrix | 46 / 0 | 3,325 → 3,588 | 0.017 → 0.015 | 1,373 → 2,148 | 34.60 → 38.41 |
+| Upgrade distribution | 7 / 0 | 280 → 290 | 3.696 → 3.941 | 605,256 → 620,392 | 1.64 → 2.63 |
+| Breakpoints | 8 / 6 | 145 → 165 | 8.914 → 8.460 | 1,137,968 → 1,174,586 | 0.65 → 1.44 |
+
+Both versions returned the same aggregate counts. The 12-month Commanders
+Timeline summed to 177,398. The all-time Brawl Matrix covered 140,306 games.
+Horner versus Nova at five minutes over 90 days yielded 62 distribution
+snapshots and 62 eligible breakpoint pairs. Breakpoints still query live
+data on warm reads. The longest observed key was 224 characters. The largest
+public JSON response was 331,214 bytes, separate from the in-memory history.
+
+Cold reads took longer and live memory increased in this sample. A single
+run cannot establish a latency trend. The concurrency tests verify the
+benefit of sharing an in-flight load. Monitor memory, especially during Brawl
+refresh, and cold latency alongside query counts during rollout.
