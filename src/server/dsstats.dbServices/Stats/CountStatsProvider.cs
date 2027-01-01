@@ -1,11 +1,11 @@
 ﻿using dsstats.db;
 using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
 
 namespace dsstats.dbServices.Stats;
 
-public class CountStatsProvider(IDbContextFactory<DsstatsContext> contextFactory, IMemoryCache memoryCache) : StatsProviderBase<CountResponse>
+public class CountStatsProvider(IDbContextFactory<DsstatsContext> contextFactory, HybridCache cache) : StatsProviderBase<CountResponse>
 {
     public override StatsType StatsType => StatsType.Count;
 
@@ -29,26 +29,27 @@ public class CountStatsProvider(IDbContextFactory<DsstatsContext> contextFactory
 
     private async Task<CountResponse> GetCountsAsync(StatsRequest request, ToonIdDto? toonId, CancellationToken token)
     {
+        request = request.Snapshot();
+        toonId = toonId is null ? null : toonId with { };
         var memKey = request.GetMemKey(StatsType, toonId);
 
-        return await memoryCache.GetOrCreateAsync(memKey, async entry =>
+        return await cache.GetOrCreateAsync(memKey, async ct =>
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(3);
-            await using var context = await contextFactory.CreateDbContextAsync(token);
+            await using var context = await contextFactory.CreateDbContextAsync(ct);
             int? playerId = null;
             if (toonId != null)
             {
                 playerId = await context.Players
                     .Where(p => p.ToonId.Id == toonId.Id && p.ToonId.Region == toonId.Region && p.ToonId.Realm == toonId.Realm)
                     .Select(p => (int?)p.PlayerId)
-                    .FirstOrDefaultAsync(token);
+                    .FirstOrDefaultAsync(ct);
                 if (playerId == null)
                     return new CountResponse();
             }
 
             var filter = StatsFilterResolver.Resolve(request);
             var games = QueryGames(context, request.RatingType, filter);
-            var entries = await QueryCommanders(context, games, request, filter, playerId).ToListAsync(token);
+            var entries = await QueryCommanders(context, games, request, filter, playerId).ToListAsync(ct);
 
             // ReplayId + RatingType is unique. An existence check preserves one row per
             // replay even if a player occupies multiple slots.
@@ -56,7 +57,7 @@ public class CountStatsProvider(IDbContextFactory<DsstatsContext> contextFactory
                 games = games.Where(g => g.Replay.Players.Any(p => p.PlayerId == playerId.Value));
 
             bool coverage = playerId == null && request.RatingType == RatingType.Brawl;
-            var totals = await QueryTotals(games, coverage).SingleOrDefaultAsync(token) ?? new();
+            var totals = await QueryTotals(games, coverage).SingleOrDefaultAsync(ct) ?? new();
             return new CountResponse
             {
                 Count = totals.Count,
@@ -64,10 +65,10 @@ public class CountStatsProvider(IDbContextFactory<DsstatsContext> contextFactory
                 ReplaysWithoutRating = totals.ReplaysWithoutRating,
                 NoResult = totals.NoResult,
                 Under5Min = totals.Under5Min,
-                BrawlCoverage = coverage ? await GetCoverageAsync(games, totals, token) : null,
+                BrawlCoverage = coverage ? await GetCoverageAsync(games, totals, ct) : null,
                 CountEnts = FilterEnts(entries, request.RatingType)
             };
-        }) ?? new();
+        }, CachePolicies.Stats, cancellationToken: token);
     }
 
     internal sealed class CountGame

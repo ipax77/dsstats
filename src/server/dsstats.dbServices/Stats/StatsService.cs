@@ -62,6 +62,29 @@ public sealed class StatsService(IEnumerable<IStatsProvider> providers) : IStats
 
 public static class StatsRequestExtensions
 {
+    internal static StatsRequest Snapshot(this StatsRequest request)
+    {
+        static FilterRange<T> Copy<T>(FilterRange<T> range) => new() { From = range.From, To = range.To };
+        return new()
+        {
+            Type = request.Type,
+            RatingType = request.RatingType,
+            TimePeriod = request.TimePeriod,
+            WithLeavers = request.WithLeavers,
+            Interest = request.Interest,
+            Comparison = request.Comparison,
+            Brawl = request.Brawl is { } b ? b with { Modifiers = [.. b.Modifiers] } : null,
+            Filter = request.Filter is { } f ? new()
+            {
+                DateRange = Copy(f.DateRange),
+                RatingRange = Copy(f.RatingRange),
+                DurationRange = Copy(f.DurationRange),
+                Exp2WinRange = Copy(f.Exp2WinRange),
+                TeamRatingRange = Copy(f.TeamRatingRange)
+            } : null
+        };
+    }
+
     public static string GetMemKey(this StatsRequest request, StatsType statsType, ToonIdDto? player = null)
     {
         var scope = player is null ? "global"

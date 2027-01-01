@@ -1,38 +1,37 @@
 using dsstats.db;
 using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
 
 namespace dsstats.dbServices.Stats;
 
-public sealed class TimelineStatsProvider(IDbContextFactory<DsstatsContext> contextFactory, IMemoryCache memoryCache) : StatsProviderBase<TimelineResponse>
+public sealed class TimelineStatsProvider(IDbContextFactory<DsstatsContext> contextFactory, HybridCache cache) : StatsProviderBase<TimelineResponse>
 {
     public override StatsType StatsType => StatsType.Timeline;
 
     public override async Task<TimelineResponse> GetStatsAsync(StatsRequest request, CancellationToken token = default)
     {
+        request = request.Snapshot();
         var memKey = request.GetMemKey(StatsType);
 
-        return await memoryCache.GetOrCreateAsync(memKey, async entry =>
+        return await cache.GetOrCreateAsync(memKey, async ct =>
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(3);
-
-            var ents = await GetTimelineDataAsync(request, token);
+            var ents = await GetTimelineDataAsync(request, ct);
             return new TimelineResponse { TimelineEnts = ents };
-        }) ?? new();
+        }, CachePolicies.Stats, cancellationToken: token);
     }
 
     public override async Task<TimelineResponse> GetUserStatsAsync(StatsRequest request, ToonIdDto toonId, CancellationToken token = default)
     {
+        request = request.Snapshot();
+        toonId = toonId with { };
         var memKey = request.GetMemKey(StatsType, toonId);
 
-        return await memoryCache.GetOrCreateAsync(memKey, async entry =>
+        return await cache.GetOrCreateAsync(memKey, async ct =>
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(3);
-
-            var ents = await GetUserTimelineDataAsync(request, toonId, token);
+            var ents = await GetUserTimelineDataAsync(request, toonId, ct);
             return new TimelineResponse { TimelineEnts = ents };
-        }) ?? new();
+        }, CachePolicies.Stats, cancellationToken: token);
     }
 
     private async Task<List<TimelineEnt>> GetUserTimelineDataAsync(StatsRequest request, ToonIdDto toonId, CancellationToken token)

@@ -13,7 +13,7 @@ public sealed class StatsFilterResolverTests
         await using var fixture = await SynergyStatsProviderTests.TestFixture.CreateAsync();
         var date = new DateTime(2026, 2, 15);
         await SynergyStatsProviderTests.SeedReplayAsync(fixture.Context, 1, date, expectedWinProbability: 0.5);
-        var provider = new CountStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new CountStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
         var filter = new StatsFilter { DateRange = new() { From = date, To = date.AddDays(1) } };
         var request = new StatsRequest { RatingType = RatingType.Commanders, Filter = filter };
         filter.Exp2WinRange.To = 91;

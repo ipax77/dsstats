@@ -61,7 +61,7 @@ public sealed class CountStatsProviderTests
             slot.PlayerId = Player.Id;
         await db.SaveChangesAsync();
 
-        var provider = new CountStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new CountStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
         var request = Request();
         request.Interest = Commander.Abathur;
         capture.Commands.Clear();
@@ -99,7 +99,7 @@ public sealed class CountStatsProviderTests
             }).ToList()
         });
         await db.SaveChangesAsync();
-        var provider = new CountStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new CountStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
         var request = Request();
         request.Filter = new StatsFilter { DateRange = new() { From = Date, To = Date.AddDays(1) } };
 
@@ -128,7 +128,7 @@ public sealed class CountStatsProviderTests
     {
         await using var fixture = await TestFixture.CreateAsync();
         await SeedReplayAsync(fixture.Context, 1, Date);
-        var provider = new CountStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new CountStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
         var request = Request();
         request.Filter = new StatsFilter { DateRange = new() { From = Date.AddDays(-1), To = Date } };
 

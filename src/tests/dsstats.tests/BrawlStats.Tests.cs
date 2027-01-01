@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -53,7 +52,7 @@ public sealed class BrawlStatsTests
         var counter = new QueryCount();
         await using var fixture = await TestFixture.CreateAsync(counter);
         var db = fixture.Context;
-        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
         await SeedReplayAsync(db, 1, Date, GameMode.BrawlCommanders, ratingType: RatingType.Brawl);
         counter.Reads = 0;
         var first = await provider.GetStatsAsync(Request());
@@ -68,7 +67,7 @@ public sealed class BrawlStatsTests
         request.Brawl = new() { IncludeScheduled = false };
         Assert.AreEqual(0, (await provider.GetStatsAsync(request)).Coverage.Known);
         Assert.AreEqual(0, counter.Reads);
-        ((MemoryCache)fixture.MemoryCache).Clear();
+        await fixture.Caching.Cache.RemoveAsync(BrawlStatsProvider.SnapshotKey);
         var refreshed = await provider.GetStatsAsync(Request());
         Assert.AreEqual(1, refreshed.Coverage.Decoded);
         Assert.AreEqual(4, refreshed.Coverage.Scheduled);
@@ -82,7 +81,7 @@ public sealed class BrawlStatsTests
         await using var fixture = await TestFixture.CreateAsync();
         await SeedReplayAsync(fixture.Context, 1, Date, GameMode.BrawlCommanders, ratingType: RatingType.Brawl,
             team2: [Commander.Dehaka, Commander.Zagara, Commander.Zeratul]);
-        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
         var request = Request("Aura");
         var result = await provider.GetStatsAsync(request);
 
@@ -122,7 +121,7 @@ public sealed class BrawlStatsTests
         db.ReplayBrawlModifiers.Add(new() { ReplayId = 4, UnknownName = "FutureModifier" });
         await db.SaveChangesAsync();
 
-        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
         var service = new StatsService([provider]);
         var result = await service.GetStatsAsync<BrawlStatsResponse>(StatsType.Brawl, Request());
         Assert.AreEqual(4, result.Coverage.Total);
@@ -180,7 +179,7 @@ public sealed class BrawlStatsTests
         db.Replays.Local.Single(x => x.ReplayId == 3).RegionId = 2;
         await db.SaveChangesAsync();
 
-        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
         var request = Request("Aura");
         var matrix = await provider.GetStatsAsync(request);
         Assert.AreEqual(12, matrix.Coverage.Total);
@@ -276,7 +275,7 @@ public sealed class BrawlStatsTests
         await SeedReplayAsync(fixture.Context, 1, Date, GameMode.BrawlCommanders, ratingType: RatingType.Brawl);
         Add(fixture.Context, 1, BrawlModifier.Aura, BrawlModifier.Bastion, BrawlModifier.Aura);
         await fixture.Context.SaveChangesAsync();
-        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
         var controller = new StatsController(new StatsService([provider]), Mock.Of<IDashboardStatsService>());
         using var client = new HttpClient(new StatsHandler(controller)) { BaseAddress = new Uri("https://localhost/") };
         var factory = new Mock<IHttpClientFactory>();

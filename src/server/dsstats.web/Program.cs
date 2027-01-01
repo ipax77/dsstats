@@ -38,7 +38,7 @@ builder.Services.AddChartJs(options =>
     options.ChartJsPluginDatalabelsLocation = "/_content/dsstats.weblib/js/chartjs-plugin-datalabels.min.js";
     options.ChartJsCallbacksModuleLocation = "/_content/dsstats.weblib/js/chartJsCallbacks.js?v=0.3";
 });
-builder.Services.AddMemoryCache();
+builder.Services.AddHybridCache();
 builder.Services.Configure<dsstats.shared.HostOptions>(options =>
 {
     options.Kind = HostAppKind.BlazorServer;

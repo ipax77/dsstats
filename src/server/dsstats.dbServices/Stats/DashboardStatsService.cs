@@ -3,11 +3,11 @@ using dsstats.shared;
 using dsstats.shared.Interfaces;
 using dsstats.shared.Upload;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
 
 namespace dsstats.dbServices.Stats;
 
-public partial class DashboardStatsService(IDbContextFactory<DsstatsContext> contextFactory, IMemoryCache memoryCache) : IDashboardStatsService
+public partial class DashboardStatsService(IDbContextFactory<DsstatsContext> contextFactory, HybridCache cache) : IDashboardStatsService
 {
     private const string MauiUploadSource = "maui";
     private const string MyDsstatsUploadSource = "mydsstats";
@@ -20,11 +20,10 @@ public partial class DashboardStatsService(IDbContextFactory<DsstatsContext> con
     public async Task<DashboardStatsResponse> GetDashboardStatsAsync(CancellationToken token = default)
     {
         var memKey = "dashboardStats";
-        return await memoryCache.GetOrCreateAsync(memKey, async entry =>
+        return await cache.GetOrCreateAsync(memKey, async ct =>
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1);
-            return await GetDashboardStatsInternalAsync(token);
-        }) ?? new();
+            return await GetDashboardStatsInternalAsync(ct);
+        }, CachePolicies.Hourly, cancellationToken: token);
     }
 
     private async Task<DashboardStatsResponse> GetDashboardStatsInternalAsync(CancellationToken token)

@@ -1,11 +1,14 @@
 using dsstats.db;
 using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Caching.Memory;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 
 namespace dsstats.dbServices.Stats;
 
-public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory, IMemoryCache cache)
+public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory, HybridCache cache)
     : StatsProviderBase<BrawlStatsResponse>
 {
     public override StatsType StatsType => StatsType.Brawl;
@@ -13,25 +16,41 @@ public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory
     public override Task<BrawlStatsResponse> GetUserStatsAsync(StatsRequest request, ToonIdDto toonId,
         CancellationToken token = default) => throw new NotSupportedException("Global Brawl stats only.");
 
-    // A single compact snapshot avoids repeating the historical scan for every filter or example page.
-    private static readonly SemaphoreSlim Refresh = new(1, 1);
-    private sealed record Snapshot(DateTime AsOf, List<BrawlGame> Games)
+    internal const string SnapshotKey = "stats:brawl:history:v1";
+    private static readonly HybridCacheEntryOptions History = new()
     {
-        public MemoryCache Responses { get; } = new(new MemoryCacheOptions { SizeLimit = 32 });
-    }
+        Expiration = TimeSpan.FromHours(3),
+        Flags = HybridCacheEntryFlags.DisableDistributedCache
+    };
+
+    // LoadGames completes all mutations before publication. Share this history across
+    // filters without serializing every game and its player slots on each request.
+    [ImmutableObject(true)]
+    private sealed record Snapshot(DateTime AsOf, List<BrawlGame> Games);
+
+    // Keep each bounded matrix cache alive only as long as its exact snapshot.
+    private static readonly ConditionalWeakTable<Snapshot, MemoryCache> Matrices = new();
 
     public override async Task<BrawlStatsResponse> GetStatsAsync(StatsRequest request, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
         if (BrawlStatsOptions.Validate(request) is { } error) throw new ArgumentException(error);
-        var snapshot = await GetSnapshot(token);
-        var key = request.GetMemKey(StatsType);
-        if (snapshot.Responses.TryGetValue(key, out BrawlStatsResponse? hit)) return hit!;
+        request = request.Snapshot();
+        var snapshot = await cache.GetOrCreateAsync(SnapshotKey, async ct =>
+        {
+            var now = DateTime.UtcNow;
+            await using var db = await factory.CreateDbContextAsync(ct);
+            return new Snapshot(now, await LoadGames(db, ct));
+        }, History, cancellationToken: token);
 
-        var response = BrawlAggregation.Calculate(snapshot.Games, snapshot.AsOf, request, ResolveFilter(request), token);
-        if (request.Brawl!.View == BrawlStatsView.Matrix)
-            snapshot.Responses.Set(key, response, new MemoryCacheEntryOptions().SetSize(1));
-        return response;
+        BrawlStatsResponse Calculate() =>
+            BrawlAggregation.Calculate(snapshot.Games, snapshot.AsOf, request, ResolveFilter(request), token);
+        if (request.Brawl!.View != BrawlStatsView.Matrix) return Calculate();
+
+        var matrices = Matrices.GetValue(snapshot, static _ => new(new MemoryCacheOptions { SizeLimit = 32 }));
+        var key = request.GetMemKey(StatsType);
+        if (matrices.TryGetValue(key, out BrawlStatsResponse? hit)) return hit!;
+        return matrices.Set(key, Calculate(), new MemoryCacheEntryOptions().SetSize(1));
     }
 
     internal static ResolvedStatsFilter ResolveFilter(StatsRequest request)
@@ -44,21 +63,6 @@ public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory
             ToDate = (period.HasEnd ? period.End : DateTime.UtcNow.Date).AddDays(1),
             HasToDate = true
         };
-    }
-
-    private async Task<Snapshot> GetSnapshot(CancellationToken token)
-    {
-        if (cache.TryGetValue(typeof(Snapshot), out Snapshot? value)) return value!;
-        await Refresh.WaitAsync(token);
-        try
-        {
-            if (cache.TryGetValue(typeof(Snapshot), out value)) return value!;
-            var now = DateTime.UtcNow;
-            await using var db = await factory.CreateDbContextAsync(token);
-            var snapshot = new Snapshot(now, await LoadGames(db, token));
-            return cache.Set(typeof(Snapshot), snapshot, TimeSpan.FromHours(3));
-        }
-        finally { Refresh.Release(); }
     }
 
     private static async Task<List<BrawlGame>> LoadGames(DsstatsContext db, CancellationToken token)

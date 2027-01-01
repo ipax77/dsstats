@@ -26,7 +26,7 @@ builder.Services.AddDbContextFactory<DsstatsContext>(options => options.UseMySql
     connectionString,
     new MySqlServerVersion(Version.Parse(builder.Configuration["dsstats:ServerVersion"] ?? "8.4.0")))
     .AddInterceptors(capture));
-builder.Services.AddMemoryCache();
+builder.Services.AddHybridCache();
 builder.Services.AddSingleton<IImportService>(provider =>
 {
     var proxy = DispatchProxy.Create<IImportService, ReadOnlyPlayerLookup>();

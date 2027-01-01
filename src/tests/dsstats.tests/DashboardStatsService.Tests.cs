@@ -4,13 +4,68 @@ using dsstats.shared;
 using dsstats.shared.Upload;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
 
 namespace dsstats.tests;
 
 [TestClass]
 public sealed class DashboardStatsServiceTests
 {
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [TestMethod]
+    public async Task ConcurrentScopesShareOneLoadUntilExpiryAndCanCancelIndividually()
+    {
+        await using var connection = new SqliteConnection("Filename=:memory:");
+        await connection.OpenAsync();
+        var capture = new PlayerProfileTests.QueryCapture();
+        var options = new DbContextOptionsBuilder<DsstatsContext>()
+            .UseSqlite(connection).AddInterceptors(capture).Options;
+        await using var db = new DsstatsContext(options);
+        await db.Database.EnsureCreatedAsync();
+        capture.Commands.Clear();
+
+        var clock = new Clock();
+        using var caching = new TestCache(clock);
+        using var first = caching.Services.CreateScope();
+        using var second = caching.Services.CreateScope();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var factory = new Mock<IDbContextFactory<DsstatsContext>>();
+        factory.Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+            .Returns(async (CancellationToken ct) =>
+            {
+                started.TrySetResult();
+                await resume.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+                return new DsstatsContext(options);
+            });
+
+        DashboardStatsService Service(IServiceScope scope) =>
+            ActivatorUtilities.CreateInstance<DashboardStatsService>(scope.ServiceProvider, factory.Object);
+        using var caller = new CancellationTokenSource();
+        var cancelled = Service(first).GetDashboardStatsAsync(caller.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var waiting = Service(second).GetDashboardStatsAsync();
+        caller.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => cancelled);
+        resume.SetResult();
+        var result = await waiting;
+        var reads = capture.Commands.Count;
+        Assert.IsTrue(reads > 0);
+        clock.Now = clock.Now.AddMinutes(59);
+        Assert.AreEqual(result.Total, (await Service(first).GetDashboardStatsAsync()).Total);
+        Assert.AreEqual(reads, capture.Commands.Count);
+        clock.Now = clock.Now.AddMinutes(1);
+        await Service(second).GetDashboardStatsAsync();
+        Assert.AreEqual(2 * reads, capture.Commands.Count);
+        factory.Verify(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
     [TestMethod]
     public async Task GetDashboardStatsAsync_GroupsPersistedClientAndApiSources()
     {
@@ -48,8 +103,8 @@ public sealed class DashboardStatsServiceTests
             await context.SaveChangesAsync();
         }
 
-        using var cache = new MemoryCache(new MemoryCacheOptions());
-        var service = new DashboardStatsService(new TestDbContextFactory<DsstatsContext>(options), cache);
+        using var cache = new TestCache();
+        var service = new DashboardStatsService(new TestDbContextFactory<DsstatsContext>(options), cache.Cache);
         var response = await service.GetDashboardStatsAsync();
 
         Assert.AreEqual(3, response.Uploads);

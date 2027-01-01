@@ -4,7 +4,6 @@ using dsstats.shared;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace dsstats.tests;
 
@@ -35,9 +34,9 @@ public sealed class SynergyStatsProviderTests
 
         var request = CreateRequest();
         request.RatingType = RatingType.Brawl;
-        var counts = new CountStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
-        var synergy = new SynergyStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
-        var timeline = new TimelineStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var counts = new CountStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
+        var synergy = new SynergyStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
+        var timeline = new TimelineStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
         var player = new ToonIdDto { Region = 1, Realm = 1, Id = 102 };
 
         var result = await counts.GetStatsAsync(request);
@@ -67,7 +66,7 @@ public sealed class SynergyStatsProviderTests
         await db.SaveChangesAsync();
 
         var request = new StatsRequest { RatingType = RatingType.Brawl, TimePeriod = TimePeriod.AllTime };
-        var provider = new CountStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new CountStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
         var counts = await provider.GetStatsAsync(request);
         Assert.AreEqual(4, counts.Count);
         Assert.AreEqual(1, counts.ReplaysWithoutRating);
@@ -77,7 +76,7 @@ public sealed class SynergyStatsProviderTests
 
         db.ReplayBrawlModifiers.Add(new ReplayBrawlModifier { ReplayId = 2, ModifierId = BrawlModifier.Aura });
         await db.SaveChangesAsync();
-        fixture.MemoryCache.Remove(request.GetMemKey(StatsType.Count));
+        await fixture.Caching.Cache.RemoveAsync(request.GetMemKey(StatsType.Count));
         counts = await provider.GetStatsAsync(request);
         Assert.AreEqual(new BrawlModifierCoverage(2, 1, 1, 0), counts.BrawlCoverage);
     }
@@ -87,7 +86,7 @@ public sealed class SynergyStatsProviderTests
     {
         await using var fixture = await TestFixture.CreateAsync();
         await SeedReplayAsync(fixture.Context, replayId: 1, gametime: new DateTime(2026, 2, 15));
-        var provider = new SynergyStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new SynergyStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
 
         var response = await provider.GetStatsAsync(CreateRequest());
 
@@ -114,7 +113,7 @@ public sealed class SynergyStatsProviderTests
     public async Task GetStatsAsync_ShouldApplyAllRequestFilters()
     {
         await using var fixture = await TestFixture.CreateAsync();
-        var provider = new SynergyStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new SynergyStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
 
         await SeedReplayAsync(fixture.Context, replayId: 1, gametime: new DateTime(2026, 2, 15));
         await SeedReplayAsync(fixture.Context, replayId: 2, gametime: new DateTime(2025, 1, 15)); // date
@@ -145,7 +144,7 @@ public sealed class SynergyStatsProviderTests
     public async Task GetStatsAsync_ShouldExcludeInvalidRows()
     {
         await using var fixture = await TestFixture.CreateAsync();
-        var provider = new SynergyStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new SynergyStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
 
         await SeedReplayAsync(fixture.Context, replayId: 1, gametime: new DateTime(2026, 2, 15)); // valid
         await SeedReplayAsync(fixture.Context, replayId: 2, gametime: new DateTime(2026, 2, 16), gameMode: GameMode.Standard); // invalid mode
@@ -168,7 +167,7 @@ public sealed class SynergyStatsProviderTests
     public async Task GetStatsAsync_ShouldReuseCacheForSameRequest_AndRefreshOnDifferentKey()
     {
         await using var fixture = await TestFixture.CreateAsync();
-        var provider = new SynergyStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new SynergyStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
         var request = CreateRequest();
 
         await SeedReplayAsync(fixture.Context, replayId: 1, gametime: new DateTime(2026, 2, 15));
@@ -334,18 +333,18 @@ public sealed class SynergyStatsProviderTests
 
     internal sealed class TestFixture : IAsyncDisposable
     {
-        private TestFixture(SqliteConnection connection, DsstatsContext context, IDbContextFactory<DsstatsContext> contextFactory, IMemoryCache memoryCache)
+        private TestFixture(SqliteConnection connection, DsstatsContext context, IDbContextFactory<DsstatsContext> contextFactory, TestCache cache)
         {
             Connection = connection;
             Context = context;
             ContextFactory = contextFactory;
-            MemoryCache = memoryCache;
+            Caching = cache;
         }
 
         public SqliteConnection Connection { get; }
         public DsstatsContext Context { get; }
         public IDbContextFactory<DsstatsContext> ContextFactory { get; }
-        public IMemoryCache MemoryCache { get; }
+        public TestCache Caching { get; }
 
         public static async Task<TestFixture> CreateAsync(params IInterceptor[] interceptors)
         {
@@ -362,7 +361,7 @@ public sealed class SynergyStatsProviderTests
             await context.Database.EnsureDeletedAsync();
             await context.Database.MigrateAsync();
 
-            var cache = new MemoryCache(new MemoryCacheOptions());
+            var cache = new TestCache();
             return new TestFixture(connection, context, contextFactory, cache);
         }
 
@@ -370,7 +369,7 @@ public sealed class SynergyStatsProviderTests
         {
             await Context.DisposeAsync();
             await Connection.DisposeAsync();
-            (MemoryCache as MemoryCache)?.Dispose();
+            Caching.Dispose();
         }
     }
 }

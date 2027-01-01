@@ -154,7 +154,7 @@ if (builder.Environment.IsProduction())
 }
 
 builder.Services.AddSignalR();
-builder.Services.AddMemoryCache();
+builder.Services.AddHybridCache();
 builder.Services.AddSC2ArcadeCrawler();
 
 var inHouseAuthOptions = builder.Configuration.GetSection(InHouseAuthOptions.SectionName).Get<InHouseAuthOptions>() ?? new();
