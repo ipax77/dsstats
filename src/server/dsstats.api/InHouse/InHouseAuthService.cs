@@ -8,7 +8,6 @@ using Fido2NetLib;
 using Fido2NetLib.Objects;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 
 namespace dsstats.api.InHouse;
@@ -16,7 +15,7 @@ namespace dsstats.api.InHouse;
 public sealed class InHouseAuthService(
     IDbContextFactory<DsstatsContext> contextFactory,
     IFido2 fido2,
-    IMemoryCache memoryCache,
+    InHouseChallengeStore challenges,
     IInHouseAccountNotifier accountNotifier,
     IOptions<InHouseAuthOptions> options) : IInHouseAuthService
 {
@@ -56,10 +55,9 @@ public sealed class InHouseAuthService(
         });
 
         var challengeId = Guid.NewGuid();
-        memoryCache.Set(
-            ChallengeKey(challengeId),
-            new PendingRegistration(credentialOptions, displayName, CloneProfile(request.Profile), publicId, WebEncoders.Base64UrlEncode(userHandle), string.Empty, null),
-            authOptions.ChallengeLifetime);
+        challenges.Store(
+            challengeId,
+            new PendingRegistration(credentialOptions, displayName, CloneProfile(request.Profile), publicId, WebEncoders.Base64UrlEncode(userHandle), string.Empty, null));
 
         return ToOptionsResponse(challengeId, credentialOptions);
     }
@@ -67,7 +65,7 @@ public sealed class InHouseAuthService(
     public async Task<InHouseSessionDto> CompleteRegistrationAsync(InHouseRegisterCompleteRequest request, CancellationToken token)
     {
         await using var context = await contextFactory.CreateDbContextAsync(token);
-        var pending = GetPending<PendingRegistration>(request.ChallengeId);
+        var pending = challenges.Get<PendingRegistration>(request.ChallengeId);
         await using var tx = await context.Database.BeginTransactionAsync(token);
 
         if (await ProfileExistsAsync(context, pending.Profile.ToonId, token))
@@ -99,7 +97,7 @@ public sealed class InHouseAuthService(
 
         var session = await CreateSessionAsync(context, user, token);
         await tx.CommitAsync(token);
-        memoryCache.Remove(ChallengeKey(request.ChallengeId));
+        challenges.Remove(request.ChallengeId);
         return session;
     }
 
@@ -112,14 +110,14 @@ public sealed class InHouseAuthService(
         });
 
         var challengeId = Guid.NewGuid();
-        memoryCache.Set(ChallengeKey(challengeId), new PendingAssertion(assertionOptions), authOptions.ChallengeLifetime);
+        challenges.Store(challengeId, new PendingAssertion(assertionOptions));
         return Task.FromResult(ToOptionsResponse(challengeId, assertionOptions));
     }
 
     public async Task<InHouseSessionDto> CompleteLoginAsync(InHouseLoginCompleteRequest request, CancellationToken token)
     {
         await using var context = await contextFactory.CreateDbContextAsync(token);
-        var pending = GetPending<PendingAssertion>(request.ChallengeId);
+        var pending = challenges.Get<PendingAssertion>(request.ChallengeId);
         var assertion = DeserializeCredential<AuthenticatorAssertionRawResponse>(request.Credential);
         var credentialId = WebEncoders.Base64UrlEncode(assertion.RawId);
 
@@ -149,7 +147,7 @@ public sealed class InHouseAuthService(
 
         var session = await CreateSessionAsync(context, credential.User, token);
         await context.SaveChangesAsync(token);
-        memoryCache.Remove(ChallengeKey(request.ChallengeId));
+        challenges.Remove(request.ChallengeId);
         return session;
     }
 
@@ -372,10 +370,9 @@ public sealed class InHouseAuthService(
         });
 
         var challengeId = Guid.NewGuid();
-        memoryCache.Set(
-            ChallengeKey(challengeId),
-            new PendingRegistration(credentialOptions, user.DisplayName, new InHouseProfileDto(), user.PublicId, userHandle, request.DeviceName, link.InHouseDeviceLinkCodeId),
-            authOptions.ChallengeLifetime);
+        challenges.Store(
+            challengeId,
+            new PendingRegistration(credentialOptions, user.DisplayName, new InHouseProfileDto(), user.PublicId, userHandle, request.DeviceName, link.InHouseDeviceLinkCodeId));
 
         return ToOptionsResponse(challengeId, credentialOptions);
     }
@@ -383,7 +380,7 @@ public sealed class InHouseAuthService(
     public async Task<InHouseSessionDto> CompleteDeviceLinkAsync(InHouseDeviceLinkCompleteRequest request, CancellationToken token)
     {
         await using var context = await contextFactory.CreateDbContextAsync(token);
-        var pending = GetPending<PendingRegistration>(request.ChallengeId);
+        var pending = challenges.Get<PendingRegistration>(request.ChallengeId);
         if (pending.DeviceLinkCodeId is null)
         {
             throw new InvalidOperationException("Challenge is not a device-link challenge.");
@@ -419,7 +416,7 @@ public sealed class InHouseAuthService(
         var session = await CreateSessionAsync(context, link.User, token);
         await context.SaveChangesAsync(token);
         await tx.CommitAsync(token);
-        memoryCache.Remove(ChallengeKey(request.ChallengeId));
+        challenges.Remove(request.ChallengeId);
         await accountNotifier.NotifyAccountChangedAsync(link.User.PublicId, InHouseAccountChangeReasons.Passkeys);
         return session;
     }
@@ -534,16 +531,6 @@ public sealed class InHouseAuthService(
             Options = JsonSerializer.SerializeToElement(credentialOptions, credentialOptions.GetType(), JsonOptions),
         };
 
-    private T GetPending<T>(Guid challengeId)
-    {
-        if (!memoryCache.TryGetValue(ChallengeKey(challengeId), out T? pending) || pending is null)
-        {
-            throw new InvalidOperationException("Challenge expired or invalid.");
-        }
-
-        return pending;
-    }
-
     private static string NormalizeDisplayName(string displayName)
     {
         displayName = displayName.Trim();
@@ -607,9 +594,6 @@ public sealed class InHouseAuthService(
 
     private static string HashToken(string token)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
-
-    private static string ChallengeKey(Guid challengeId)
-        => $"inhouse:challenge:{challengeId:N}";
 
     private sealed record PendingRegistration(
         CredentialCreateOptions Options,

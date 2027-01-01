@@ -1,7 +1,6 @@
 ﻿using dsstats.db;
 using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace dsstats.dbServices;
 
@@ -9,20 +8,17 @@ public partial class PlayerService
 {
     public async Task<DistributionResponse> GetRatingDistribution(DistributionRequest request)
     {
-        var memKey = request.GetMemKey();
-        return await memoryCache.GetOrCreateAsync(memKey, async entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(24);
-            return await CreateDistributionResponse(request);
-        }) ?? new();
+        var ratingType = request.RatingType;
+        return await cache.GetOrCreateAsync(request.GetMemKey(),
+            async ct => await CreateDistributionResponse(ratingType, ct), CachePolicies.Daily);
     }
 
-    private async Task<DistributionResponse> CreateDistributionResponse(DistributionRequest request)
+    private async Task<DistributionResponse> CreateDistributionResponse(RatingType ratingType, CancellationToken token)
     {
-        await using var context = await contextFactory.CreateDbContextAsync();
+        await using var context = await contextFactory.CreateDbContextAsync(token);
 
         var group = from r in context.PlayerRatings
-                    where r.RatingType == request.RatingType
+                    where r.RatingType == ratingType
                         && r.Rating > 0 && r.Rating < 3000
                     group r by new { Rating = Math.Floor(r.Rating / 10.0) * 10 } into g
                     orderby g.Key.Rating
@@ -32,7 +28,7 @@ public partial class PlayerService
                         Count = g.Count()
                     };
 
-        var items = await group.ToListAsync();
+        var items = await group.ToListAsync(token);
 
         // remove outliers at the start and end - 'normalize' 1k default raing here
         items = items

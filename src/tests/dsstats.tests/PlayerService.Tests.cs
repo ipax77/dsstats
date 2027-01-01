@@ -3,7 +3,6 @@ using dsstats.dbServices;
 using dsstats.shared;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -13,7 +12,7 @@ namespace dsstats.tests;
 public class PlayerServiceTests
 {
     [TestMethod]
-    public async Task Profile_ReusesContextAndMapsRatings()
+    public async Task Profile_UsesIndependentContextOnlyForColdPercentileAndMapsRatings()
     {
         using var fixture = new Fixture();
         var response = await fixture.Service.GetPlayerStats(new()
@@ -29,8 +28,12 @@ public class PlayerServiceTests
         Assert.AreEqual(0.8, rating.Conf);
         Assert.AreEqual(1500d, rating.Rating);
         Assert.AreEqual(RatingType.Commanders, response.RatingDetails.Single().RatingType);
-        fixture.Factory.Verify(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()), Times.Once);
+        fixture.Factory.Verify(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
         fixture.Import.Verify(i => i.GetPlayerId(It.IsAny<ToonIdDto>()), Times.Once);
+
+        var warm = await fixture.Service.GetRatingDetails(new() { ToonId = response.ToonId, RatingType = RatingType.Commanders });
+        Assert.AreEqual(response.RatingDetails.Single().PercentileMaxRank, warm.PercentileMaxRank);
+        fixture.Factory.Verify(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
     }
 
     [TestMethod]
@@ -187,7 +190,7 @@ public class PlayerServiceTests
     internal sealed class Fixture : IDisposable
     {
         private readonly SqliteConnection connection = new("Filename=:memory:");
-        private readonly MemoryCache cache = new(new MemoryCacheOptions());
+        private readonly TestCache cache = new();
         private readonly DbContextOptions<DsstatsContext> options;
         public Mock<IDbContextFactory<DsstatsContext>> Factory { get; } = new();
         public Mock<IImportService> Import { get; } = new();
@@ -203,7 +206,7 @@ public class PlayerServiceTests
                 .Returns((CancellationToken _) => Task.FromResult(CreateContext()));
             Import.Setup(i => i.GetPlayerId(It.IsAny<ToonIdDto>())).Returns((ToonIdDto id) => id.Id);
             Import.Setup(i => i.GetPlayerName(It.IsAny<ToonIdDto>())).Returns((ToonIdDto id) => $"Player{id.Id}");
-            Service = new(Factory.Object, Import.Object, cache, NullLogger<PlayerService>.Instance);
+            Service = new(Factory.Object, Import.Object, cache.Cache, NullLogger<PlayerService>.Instance);
             using var context = CreateContext();
             context.Database.EnsureCreated();
             for (int id = 1; id <= 3; id++)

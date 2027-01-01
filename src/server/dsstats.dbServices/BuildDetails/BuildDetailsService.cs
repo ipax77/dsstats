@@ -3,22 +3,20 @@ using dsstats.shared;
 using dsstats.shared.DetailBuild;
 using dsstats.shared.Interfaces;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
 
 namespace dsstats.dbServices.BuildDetails;
 
-public sealed class BuildDetailsService(IDbContextFactory<DsstatsContext> contextFactory, IMemoryCache memoryCache) : IBuildDetailsService
+public sealed class BuildDetailsService(IDbContextFactory<DsstatsContext> contextFactory, HybridCache cache) : IBuildDetailsService
 {
-    private static readonly TimeSpan CacheDuration = TimeSpan.FromHours(3);
-
     public async Task<List<BuildDetailsOverviewRow>> GetOverview(BuildDetailsRequest request, CancellationToken token = default)
     {
         try
         {
-            return await memoryCache.GetOrCreateAsync($"overview_{request.GetMemKey()}", async entry =>
+            request = Snapshot(request);
+            return await cache.GetOrCreateAsync($"overview_{request.GetMemKey()}", async ct =>
             {
-                entry.AbsoluteExpirationRelativeToNow = CacheDuration;
-                await using var context = await contextFactory.CreateDbContextAsync(token);
+                await using var context = await contextFactory.CreateDbContextAsync(ct);
                 var query = CreateBaseQuery(context, request);
 
                 var rows = await query
@@ -33,7 +31,7 @@ public sealed class BuildDetailsService(IDbContextFactory<DsstatsContext> contex
                         AverageRating = g.Average(x => x.RatingBefore),
                         GasFirstGames = g.Count(x => x.GasFirst),
                     })
-                    .ToListAsync(token);
+                    .ToListAsync(ct);
 
                 return rows
                     .Select(x => new BuildDetailsOverviewRow
@@ -51,7 +49,7 @@ public sealed class BuildDetailsService(IDbContextFactory<DsstatsContext> contex
                     .OrderByDescending(x => x.AverageRatingGain)
                     .ThenByDescending(x => x.Games)
                     .ToList();
-            }) ?? [];
+            }, CachePolicies.Stats, cancellationToken: token);
         }
         catch (OperationCanceledException)
         {
@@ -63,10 +61,10 @@ public sealed class BuildDetailsService(IDbContextFactory<DsstatsContext> contex
     {
         try
         {
-            return await memoryCache.GetOrCreateAsync($"matchups_{request.GetMemKey()}", async entry =>
+            request = Snapshot(request);
+            return await cache.GetOrCreateAsync($"matchups_{request.GetMemKey()}", async ct =>
             {
-                entry.AbsoluteExpirationRelativeToNow = CacheDuration;
-                await using var context = await contextFactory.CreateDbContextAsync(token);
+                await using var context = await contextFactory.CreateDbContextAsync(ct);
                 var query = CreateBaseQuery(context, request)
                     .Where(x => x.Commander == request.SelectedCommander
                         && x.Build == request.SelectedBuild);
@@ -86,7 +84,7 @@ public sealed class BuildDetailsService(IDbContextFactory<DsstatsContext> contex
                         SelectedGasFirstGames = g.Count(x => x.GasFirst),
                         OpponentGasFirstGames = g.Count(x => x.OpponentGasFirst),
                     })
-                    .ToListAsync(token);
+                    .ToListAsync(ct);
 
                 return rows
                     .Select(x => new BuildDetailsMatchupRow
@@ -106,7 +104,7 @@ public sealed class BuildDetailsService(IDbContextFactory<DsstatsContext> contex
                     .OrderByDescending(x => x.AverageRatingGain)
                     .ThenByDescending(x => x.Games)
                     .ToList();
-            }) ?? [];
+            }, CachePolicies.Stats, cancellationToken: token);
         }
         catch (OperationCanceledException)
         {
@@ -175,10 +173,10 @@ public sealed class BuildDetailsService(IDbContextFactory<DsstatsContext> contex
     {
         try
         {
-            return await memoryCache.GetOrCreateAsync($"team_build_overview_{request.GetMemKey()}", async entry =>
+            request = Snapshot(request);
+            return await cache.GetOrCreateAsync($"team_build_overview_{request.GetMemKey()}", async ct =>
             {
-                entry.AbsoluteExpirationRelativeToNow = CacheDuration;
-                await using var context = await contextFactory.CreateDbContextAsync(token);
+                await using var context = await contextFactory.CreateDbContextAsync(ct);
                 var query = CreateTeamBuildBaseQuery(context, request);
 
                 var rows = await query
@@ -191,7 +189,7 @@ public sealed class BuildDetailsService(IDbContextFactory<DsstatsContext> contex
                         AverageRatingGain = g.Average(x => x.TeamRatingDelta),
                         AverageRating = g.Average(x => x.TeamRatingBefore),
                     })
-                    .ToListAsync(token);
+                    .ToListAsync(ct);
 
                 return rows
                     .Select(x => new BuildDetailsTeamBuildOverviewRow
@@ -206,7 +204,7 @@ public sealed class BuildDetailsService(IDbContextFactory<DsstatsContext> contex
                     .OrderByDescending(x => x.AverageRatingGain)
                     .ThenByDescending(x => x.Games)
                     .ToList();
-            }) ?? [];
+            }, CachePolicies.Stats, cancellationToken: token);
         }
         catch (OperationCanceledException)
         {
@@ -293,10 +291,10 @@ public sealed class BuildDetailsService(IDbContextFactory<DsstatsContext> contex
 
         try
         {
-            return await memoryCache.GetOrCreateAsync($"race_roster_overview_{request.GetMemKey()}", async entry =>
+            request = Snapshot(request);
+            return await cache.GetOrCreateAsync($"race_roster_overview_{request.GetMemKey()}", async ct =>
             {
-                entry.AbsoluteExpirationRelativeToNow = CacheDuration;
-                await using var context = await contextFactory.CreateDbContextAsync(token);
+                await using var context = await contextFactory.CreateDbContextAsync(ct);
                 var query = CreateRaceRosterBaseQuery(context, request);
 
                 var rows = await query
@@ -311,7 +309,7 @@ public sealed class BuildDetailsService(IDbContextFactory<DsstatsContext> contex
                         AverageRatingGain = g.Average(x => x.TeamRatingDelta),
                         AverageRating = g.Average(x => x.TeamRatingBefore),
                     })
-                    .ToListAsync(token);
+                    .ToListAsync(ct);
 
                 return rows
                     .Select(x => new BuildDetailsRaceRosterOverviewRow
@@ -328,7 +326,7 @@ public sealed class BuildDetailsService(IDbContextFactory<DsstatsContext> contex
                     .OrderByDescending(x => x.AverageRatingGain)
                     .ThenByDescending(x => x.Games)
                     .ToList();
-            }) ?? [];
+            }, CachePolicies.Stats, cancellationToken: token);
         }
         catch (OperationCanceledException)
         {
@@ -348,10 +346,10 @@ public sealed class BuildDetailsService(IDbContextFactory<DsstatsContext> contex
 
         try
         {
-            return await memoryCache.GetOrCreateAsync($"race_roster_matchups_{request.GetMemKey()}", async entry =>
+            request = Snapshot(request);
+            return await cache.GetOrCreateAsync($"race_roster_matchups_{request.GetMemKey()}", async ct =>
             {
-                entry.AbsoluteExpirationRelativeToNow = CacheDuration;
-                await using var context = await contextFactory.CreateDbContextAsync(token);
+                await using var context = await contextFactory.CreateDbContextAsync(ct);
                 var query = CreateRaceRosterBaseQuery(context, request)
                     .Where(x => x.Race1 == request.Race1
                         && x.Race2 == request.Race2
@@ -372,7 +370,7 @@ public sealed class BuildDetailsService(IDbContextFactory<DsstatsContext> contex
                         AverageRatingGain = g.Average(x => x.TeamRatingDelta),
                         AverageRating = g.Average(x => x.TeamRatingBefore),
                     })
-                    .ToListAsync(token);
+                    .ToListAsync(ct);
 
                 return rows
                     .Select(x => new BuildDetailsRaceRosterMatchupRow
@@ -392,7 +390,7 @@ public sealed class BuildDetailsService(IDbContextFactory<DsstatsContext> contex
                     .OrderByDescending(x => x.AverageRatingGain)
                     .ThenByDescending(x => x.Games)
                     .ToList();
-            }) ?? [];
+            }, CachePolicies.Stats, cancellationToken: token);
         }
         catch (OperationCanceledException)
         {
@@ -480,6 +478,22 @@ public sealed class BuildDetailsService(IDbContextFactory<DsstatsContext> contex
         {
             return [];
         }
+    }
+
+    private static T Snapshot<T>(T request) where T : BuildDetailsRequest, new()
+    {
+        var copy = new T
+        {
+            RatingType = request.RatingType, TimePeriod = request.TimePeriod, Commander = request.Commander,
+            FromRating = request.FromRating, ToRating = request.ToRating, WithLeavers = request.WithLeavers,
+            GasFilter = request.GasFilter, TeFilter = request.TeFilter,
+            Player = request.Player == null ? null : new() { PlayerId = request.Player.PlayerId }
+        };
+        if (request is BuildDetailsMatchupRequest matchup && copy is BuildDetailsMatchupRequest m)
+            (m.SelectedCommander, m.SelectedBuild) = (matchup.SelectedCommander, matchup.SelectedBuild);
+        if (request is BuildDetailsRaceRosterMatchupRequest races && copy is BuildDetailsRaceRosterMatchupRequest r)
+            (r.Race1, r.Race2, r.Race3) = (races.Race1, races.Race2, races.Race3);
+        return copy;
     }
 
     private static IQueryable<BuildDetailsQueryRow> CreateBaseQuery(DsstatsContext context, BuildDetailsRequest request)

@@ -220,6 +220,7 @@ builder.Services.AddScoped<IReplayRepository, ReplayRepository>();
 builder.Services.AddScoped<IPlayerService, PlayerService>();
 builder.Services.AddScoped<IPlayerProfileService, PlayerService>();
 builder.Services.AddScoped<TransitionService>();
+builder.Services.AddSingleton<InHouseChallengeStore>();
 builder.Services.AddScoped<IInHouseAuthService, InHouseAuthService>();
 
 builder.Services.AddStats();

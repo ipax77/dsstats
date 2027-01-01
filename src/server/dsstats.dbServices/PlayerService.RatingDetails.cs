@@ -1,7 +1,6 @@
 using dsstats.db;
 using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace dsstats.dbServices;
 
@@ -30,7 +29,7 @@ public partial class PlayerService
             stat.Player.Name = importService.GetPlayerName(stat.Player.ToonId);
         }
 
-        details.PercentileMaxRank = await GetPercentileMaxRank(ratingType, context, token);
+        details.PercentileMaxRank = await GetPercentileMaxRank(ratingType, token);
         return details;
     }
     private static async Task<List<PlayerReplayData>> LoadReplays(DsstatsContext context, RatingType ratingType, IQueryable<int> replayIds, CancellationToken token, bool detailsOnly = false)
@@ -87,18 +86,14 @@ public partial class PlayerService
             .ToDictionaryAsync(k => k.ReplayId, v => v, token);
     }
 
-    private async Task<int> GetPercentileMaxRank(RatingType ratingType, DsstatsContext context, CancellationToken token)
-    {
-        string cacheKey = $"PercentileRank_{ratingType}";
-        if (!memoryCache.TryGetValue(cacheKey, out int maxRank))
+    private ValueTask<int> GetPercentileMaxRank(RatingType ratingType, CancellationToken token) =>
+        cache.GetOrCreateAsync($"PercentileRank_{ratingType}", async ct =>
         {
-            maxRank = await context.PlayerRatings
+            await using var context = await contextFactory.CreateDbContextAsync(ct);
+            return await context.PlayerRatings
                 .Where(pr => pr.RatingType == ratingType)
                 .OrderByDescending(pr => pr.Position)
                 .Select(pr => pr.Position)
-                .FirstOrDefaultAsync(token);
-            memoryCache.Set(cacheKey, maxRank, TimeSpan.FromHours(20));
-        }
-        return maxRank;
-    }
+                .FirstOrDefaultAsync(ct);
+        }, CachePolicies.Percentile, cancellationToken: token);
 }

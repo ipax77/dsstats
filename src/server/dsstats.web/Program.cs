@@ -39,6 +39,7 @@ builder.Services.AddChartJs(options =>
     options.ChartJsCallbacksModuleLocation = "/_content/dsstats.weblib/js/chartJsCallbacks.js?v=0.3";
 });
 builder.Services.AddHybridCache();
+builder.Services.AddSingleton<dsstats.web.Components.Pages.SharedReplayPrerender>();
 builder.Services.Configure<dsstats.shared.HostOptions>(options =>
 {
     options.Kind = HostAppKind.BlazorServer;

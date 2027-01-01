@@ -4,7 +4,6 @@ using dsstats.shared;
 using dsstats.shared.DetailBuild;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace dsstats.tests;
 
@@ -479,18 +478,18 @@ public sealed class BuildDetailsServiceTests
 
     private sealed class TestFixture : IAsyncDisposable
     {
-        private TestFixture(SqliteConnection connection, DsstatsContext context, BuildDetailsService service, IMemoryCache memoryCache)
+        private TestFixture(SqliteConnection connection, DsstatsContext context, BuildDetailsService service, TestCache cache)
         {
             Connection = connection;
             Context = context;
             Service = service;
-            MemoryCache = memoryCache;
+            Cache = cache;
         }
 
         public SqliteConnection Connection { get; }
         public DsstatsContext Context { get; }
         public BuildDetailsService Service { get; }
-        public IMemoryCache MemoryCache { get; }
+        public TestCache Cache { get; }
 
         public static async Task<TestFixture> CreateAsync()
         {
@@ -506,8 +505,8 @@ public sealed class BuildDetailsServiceTests
             await context.Database.EnsureDeletedAsync();
             await context.Database.MigrateAsync();
 
-            var cache = new MemoryCache(new MemoryCacheOptions());
-            var service = new BuildDetailsService(contextFactory, cache);
+            var cache = new TestCache();
+            var service = new BuildDetailsService(contextFactory, cache.Cache);
             return new TestFixture(connection, context, service, cache);
         }
 
@@ -971,7 +970,7 @@ public sealed class BuildDetailsServiceTests
         {
             await Context.DisposeAsync();
             await Connection.DisposeAsync();
-            (MemoryCache as MemoryCache)?.Dispose();
+            Cache.Dispose();
         }
     }
 }

@@ -82,7 +82,7 @@ public partial class PlayerService : IPlayerProfileService
         {
             ToonId = request.ToonId, Name = profile!.Name, RegionId = profile.RegionId,
             RatingType = request.RatingType, Ratings = profile.Ratings,
-            PercentileMaxRank = await GetPercentileMaxRank(request.RatingType, context, token),
+            PercentileMaxRank = await GetPercentileMaxRank(request.RatingType, token),
             History = calculated.Ratings, CurrentStreak = calculated.CurrentStreak,
             LongestWinStreak = calculated.LongestWinStreak, LongestLoseStreak = calculated.LongestLoseStreak,
             TopRating = calculated.TopRating,

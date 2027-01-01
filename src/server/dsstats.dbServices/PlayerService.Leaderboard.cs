@@ -1,7 +1,6 @@
 using dsstats.db;
 using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 
 namespace dsstats.dbServices;
@@ -36,17 +35,18 @@ public partial class PlayerService
                 && request.Page == 1 && request.Skip == 0
                 && string.IsNullOrEmpty(request.Name) && request.RegionId == 0
                 && !request.IsActive && (request.Orders == null || request.Orders.Count == 0);
-            var cacheKey = $"topRatings_{request.RatingType}_{request.Take}";
-            if (cacheTop && memoryCache.TryGetValue(cacheKey, out List<PlayerRatingListItem>? cached) && cached is not null)
-                return cached;
+            async ValueTask<List<PlayerRatingListItem>> Load(PlayerRatingsRequest queryRequest, CancellationToken ct)
+            {
+                await using var context = await contextFactory.CreateDbContextAsync(ct);
+                var query = GetOrderedRatings(GetRatingsQueryable(queryRequest, context), queryRequest);
+                var rows = await query.AsNoTracking().Skip((int)skip).Take(queryRequest.Take).ToListAsync(ct);
+                return rows.Select(s => s.ToPlayerRatingListItem()).ToList();
+            }
 
-            await using var context = await contextFactory.CreateDbContextAsync(token);
-            var query = GetOrderedRatings(GetRatingsQueryable(request, context), request);
-            var rawData = await query.AsNoTracking().Skip((int)skip).Take(request.Take).ToListAsync(token);
-            var items = rawData.Select(s => s.ToPlayerRatingListItem()).ToList();
-            if (cacheTop)
-                memoryCache.Set(cacheKey, items, TimeSpan.FromHours(1));
-            return items;
+            if (!cacheTop) return await Load(request, token);
+            var top = new PlayerRatingsRequest { RatingType = request.RatingType, Take = request.Take };
+            return await cache.GetOrCreateAsync($"topRatings_{top.RatingType}_{top.Take}",
+                ct => Load(top, ct), CachePolicies.Hourly, cancellationToken: token);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
