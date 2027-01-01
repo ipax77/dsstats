@@ -13,11 +13,6 @@ public sealed class UnitLifeCostService(
     HybridCache cache) : IUnitLifeCostService
 {
     private const string CacheKey = "units:life-cost:v2";
-    private static readonly HybridCacheEntryOptions CatalogOptions = new()
-    {
-        Expiration = CachePolicies.Daily.Expiration,
-        Flags = HybridCacheEntryFlags.DisableDistributedCache
-    };
 
     // The entire graph is frozen, including the init-only unit records.
     [ImmutableObject(true)]
@@ -37,7 +32,7 @@ public sealed class UnitLifeCostService(
             return current.DistinctBy(u => u.Name).ToFrozenDictionary(u => u.Name, StringComparer.Ordinal);
         }
 
-        var catalog = await cache.GetOrCreateAsync(CacheKey, LoadCatalog, CatalogOptions, cancellationToken: token);
+        var catalog = await cache.GetOrCreateAsync(CacheKey, LoadCatalog, CachePolicies.LocalDaily, cancellationToken: token);
         return catalog.Units.GetValueOrDefault(commander) ?? FrozenDictionary<string, DsUnitLifeCostDto>.Empty;
     }
 

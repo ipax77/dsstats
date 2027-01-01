@@ -1,6 +1,9 @@
 using dsstats.db;
 using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
+using System.Collections.Frozen;
+using System.Collections.Immutable;
+using System.ComponentModel;
 
 namespace dsstats.dbServices.Builds;
 
@@ -51,15 +54,15 @@ public partial class BuildsService
             var sample = await cache.GetOrCreateAsync(sampleKey, async sampleToken =>
             {
                 await using var context = await contextFactory.CreateDbContextAsync(sampleToken);
-                return (await LoadSample(context, builds, period, sampleToken)).Snapshot();
-            }, CachePolicies.Daily, cancellationToken: ct);
+                return await LoadSample(context, builds, period, sampleToken);
+            }, CachePolicies.LocalDaily, cancellationToken: ct);
             ct.ThrowIfCancellationRequested();
-            return PilotMatchups.Calculate(request, period, sample.Restore(), balance.Data, balance.Revision,
+            return PilotMatchups.Calculate(request, period, sample, balance.Data, balance.Revision,
                 Publication.VerifiedCosts, settings);
         }, CachePolicies.Stats, cancellationToken: token);
     }
 
-    private static async Task<PairedSample> LoadSample(DsstatsContext db, BuildsRequest request,
+    private static async Task<PairedSampleSnapshot> LoadSample(DsstatsContext db, BuildsRequest request,
         TimePeriodInfo period, CancellationToken token)
     {
         int cutoff = GetBreakpointSeconds(request.Breakpoint);
@@ -88,7 +91,7 @@ public partial class BuildsService
                     : enemy.Upgrades.Any(u => u.Gameloop <= cutoff && u.Upgrade!.Name == reactor)
             }).Distinct().ToListAsync(token);
 
-        var sample = new PairedSample();
+        var sample = new PairedSampleBuilder();
         foreach (var batch in pairs.Chunk(400))
         {
             var ids = batch.SelectMany(p => new[] { p.Own, p.Enemy }).ToArray();
@@ -121,40 +124,34 @@ public partial class BuildsService
                 }
             }
         }
-        return sample;
+        return sample.Snapshot();
     }
 }
 
-internal sealed class PairExposure
+internal sealed class PairedSampleBuilder
 {
-    public int Count;
-    public int Reactor;
-    public HashSet<int> Replays { get; init; } = [];
-}
-
-internal sealed class PairedSample
-{
-    public int Count;
-    public HashSet<int> Replays { get; init; } = [];
-    public Dictionary<string, long> Own { get; init; } = [];
-    public Dictionary<string, long> Enemy { get; init; } = [];
-    public Dictionary<(string Own, string Enemy), PairExposure> Pairs { get; init; } = [];
-
-    public PairedSampleSnapshot Snapshot() => new(Count, Replays, Own, Enemy,
-        Pairs.Select(p => new ExposureRow(p.Key.Own, p.Key.Enemy, p.Value.Count, p.Value.Reactor, p.Value.Replays)).ToArray());
-}
-
-internal sealed record ExposureRow(string Own, string Enemy, int Count, int Reactor, HashSet<int> Replays);
-
-internal sealed record PairedSampleSnapshot(int Count, HashSet<int> Replays,
-    Dictionary<string, long> Own, Dictionary<string, long> Enemy, ExposureRow[] Pairs)
-{
-    internal PairedSample Restore() => new()
+    internal sealed class PairExposure
     {
-        Count = Count, Replays = Replays, Own = Own, Enemy = Enemy,
-        Pairs = Pairs.ToDictionary(p => (p.Own, p.Enemy), p => new PairExposure
-        {
-            Count = p.Count, Reactor = p.Reactor, Replays = p.Replays
-        })
-    };
+        public int Count;
+        public int Reactor;
+        public HashSet<int> Replays { get; } = [];
+    }
+
+    public int Count;
+    public HashSet<int> Replays { get; } = [];
+    public Dictionary<string, long> Own { get; } = [];
+    public Dictionary<string, long> Enemy { get; } = [];
+    public Dictionary<(string Own, string Enemy), PairExposure> Pairs { get; } = [];
+
+    // Keep insertion order for the public matchup list. Replay IDs are already distinct.
+    public PairedSampleSnapshot Snapshot() => new(Count, [.. Replays],
+        Own.ToFrozenDictionary(StringComparer.Ordinal), Enemy.ToFrozenDictionary(StringComparer.Ordinal),
+        Pairs.Select(p => new ExposureRow(p.Key.Own, p.Key.Enemy, p.Value.Count,
+            p.Value.Reactor, [.. p.Value.Replays])).ToImmutableArray());
 }
+
+internal readonly record struct ExposureRow(string Own, string Enemy, int Count, int Reactor, ImmutableArray<int> Replays);
+
+[ImmutableObject(true)]
+internal sealed record PairedSampleSnapshot(int Count, ImmutableArray<int> Replays,
+    FrozenDictionary<string, long> Own, FrozenDictionary<string, long> Enemy, ImmutableArray<ExposureRow> Pairs);

@@ -89,23 +89,55 @@ public sealed partial class BuildsServiceTests
     public async Task PairedSample_PreservesExposureAndUnitTotalsAcrossCacheReads()
     {
         using var caching = new TestCache();
-        var sample = new PairedSample { Count = 2 };
+        var sample = new PairedSampleBuilder { Count = 2 };
         sample.Replays.UnionWith([7, 9]);
         sample.Own[Sbc] = 8;
         sample.Enemy[Goliath] = 4;
-        sample.Pairs[(Sbc, Goliath)] = new() { Count = 2, Reactor = 1, Replays = [7, 9] };
-        await caching.Cache.SetAsync("paired:test", sample.Snapshot());
+        sample.Pairs[(Sbc, Goliath)] = new() { Count = 2, Reactor = 1, Replays = { 7, 9 } };
+        var original = sample.Snapshot();
+        await caching.Cache.SetAsync("paired:test", original);
+        sample.Own.Clear();
+        sample.Enemy.Clear();
+        sample.Replays.Clear();
+        sample.Pairs[(Sbc, Goliath)].Replays.Clear();
+        sample.Pairs.Clear();
         var snapshot = await caching.Cache.GetOrCreateAsync<PairedSampleSnapshot>("paired:test",
             _ => throw new AssertFailedException("Expected a cached paired sample."));
-        var restored = snapshot.Restore();
-        Assert.AreEqual(2, restored.Count);
-        Assert.IsTrue(restored.Replays.SetEquals([7, 9]));
-        Assert.AreEqual(8L, restored.Own[Sbc]);
-        Assert.AreEqual(4L, restored.Enemy[Goliath]);
-        var exposure = restored.Pairs[(Sbc, Goliath)];
+        Assert.AreSame(original, snapshot);
+        Assert.AreEqual(2, snapshot.Count);
+        CollectionAssert.AreEquivalent(new[] { 7, 9 }, snapshot.Replays.ToArray());
+        Assert.AreEqual(8L, snapshot.Own[Sbc]);
+        Assert.AreEqual(4L, snapshot.Enemy[Goliath]);
+        var exposure = snapshot.Pairs.Single();
+        Assert.AreEqual((Sbc, Goliath), (exposure.Own, exposure.Enemy));
         Assert.AreEqual(2, exposure.Count);
         Assert.AreEqual(1, exposure.Reactor);
-        Assert.IsTrue(exposure.Replays.SetEquals([7, 9]));
+        CollectionAssert.AreEquivalent(new[] { 7, 9 }, exposure.Replays.ToArray());
+    }
+
+    [TestMethod]
+    public async Task BreakpointScenariosShareThePairedSampleUntilDailyExpiry()
+    {
+        var clock = new ImpactClock();
+        await using var fixture = await TestFixture.CreateAsync(clock);
+        var service = await SeedProfiles(fixture);
+        await SeedPair(fixture, 1);
+        var request = new UpgradeBreakpointRequest(PilotRequest(), UpgradeDirection.Weapons, 0);
+        var original = await service.GetUpgradeBreakpoints(request);
+        Assert.AreEqual(1, original.EligiblePairs);
+
+        await SeedPair(fixture, 2);
+        clock.Now = clock.Now.AddHours(23);
+        var changed = await service.GetUpgradeBreakpoints(request with { EnemyLevel = 2 });
+        Assert.AreEqual(1, changed.EligiblePairs);
+        Assert.AreEqual(1, changed.Matchups.Single(m => m.Weapon == "Mini Yamato Gun").ResearchedPairs);
+        var rebuilt = await service.GetUpgradeBreakpoints(request);
+        Assert.AreEqual(JsonSerializer.Serialize(original), JsonSerializer.Serialize(rebuilt));
+
+        clock.Now = clock.Now.AddHours(1);
+        var refreshed = await service.GetUpgradeBreakpoints(request with { EnemyLevel = 3 });
+        Assert.AreEqual(2, refreshed.EligiblePairs);
+        Assert.AreEqual(2, refreshed.DistinctReplays);
     }
 
     [TestMethod]

@@ -127,12 +127,12 @@ public sealed class VolleyCalculatorTests
     private static UpgradeBreakpointResponse Scenario(string own, string enemy, UpgradeDirection direction, int level)
     {
         var publication = PilotBalance.Current.Value;
-        var sample = new PairedSample { Count = 10, Own = { [own] = 2 }, Enemy = { [enemy] = 3 } };
-        var pair = new PairExposure { Count = 10 };
+        var sample = new PairedSampleBuilder { Count = 10, Own = { [own] = 2 }, Enemy = { [enemy] = 3 } };
+        var pair = new PairedSampleBuilder.PairExposure { Count = 10 };
         pair.Replays.UnionWith(Enumerable.Range(1, 10));
         sample.Pairs[(own, enemy)] = pair;
         var builds = new BuildsRequest { Interest = Commander.Horner, Versus = Commander.Nova };
         return PilotMatchups.Calculate(new(builds, direction, level), Data.GetTimePeriodInfo(builds.TimePeriod),
-            sample, publication.Data, publication.Revision, publication.VerifiedCosts, new());
+            sample.Snapshot(), publication.Data, publication.Revision, publication.VerifiedCosts, new());
     }
 }

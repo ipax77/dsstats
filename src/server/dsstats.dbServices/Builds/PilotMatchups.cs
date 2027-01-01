@@ -38,7 +38,7 @@ internal static class PilotMatchups
     };
 
     internal static UpgradeBreakpointResponse Calculate(UpgradeBreakpointRequest request, TimePeriodInfo period,
-        PairedSample sample, PilotBalance data, BalanceRevision revision, Dictionary<string, int[]> costs,
+        PairedSampleSnapshot sample, PilotBalance data, BalanceRevision revision, Dictionary<string, int[]> costs,
         BreakpointThresholds settings)
     {
         var builds = request.Builds;
@@ -48,7 +48,7 @@ internal static class PilotMatchups
         var result = new UpgradeBreakpointResponse
         {
             Revision = revision, Thresholds = settings, ReplayPeriod = period.Name, Historical = historical,
-            EligiblePairs = sample.Count, DistinctReplays = sample.Replays.Count,
+            EligiblePairs = sample.Count, DistinctReplays = sample.Replays.Length,
             Assumptions = "Full base HP, +1 armor per level. All hits land on one target. No healing, buffs, burns, splash or extra attacks."
         };
         var profiles = data.Units.GroupBy(u => (u.Commander, u.Name))
@@ -60,8 +60,10 @@ internal static class PilotMatchups
         var total = ownCosts.Values.Sum() + enemyCosts.Values.Sum();
         var exclusions = new HashSet<string>();
 
-        foreach (var ((ownRaw, enemyRaw), observed) in sample.Pairs)
+        foreach (var observed in sample.Pairs)
         {
+            var ownRaw = observed.Own;
+            var enemyRaw = observed.Enemy;
             var own = Resolve(builds.Interest, ownRaw);
             var enemy = Resolve(builds.Versus, enemyRaw);
             if (own is null || enemy is null)
@@ -129,7 +131,7 @@ internal static class PilotMatchups
                 string? review = mode.Review ?? revision.ReviewReason;
                 if (target.Name == "Nova") review ??= "Hero armor upgrade eligibility needs confirmation.";
                 if (historical) review ??= "Balance dates cannot be matched to these builds.";
-                bool limited = sample.Count == 0 || observed.Replays.Count < settings.MinimumReplays;
+                bool limited = sample.Count == 0 || observed.Replays.Length < settings.MinimumReplays;
                 var evidence = review != null ? BreakpointEvidence.NeedsReview
                     : limited ? BreakpointEvidence.LimitedData : BreakpointEvidence.Verified;
                 var reason = review ?? (limited ? $"Requires {settings.MinimumReplays} distinct replays and a usable sample."
@@ -148,7 +150,7 @@ internal static class PilotMatchups
                     mode.Prerequisite, revision.ReviewReason == null
                         ? attacker.Upgrades.FirstOrDefault(u => u.Name == mode.Prerequisite)?.Cost : null,
                     mode.Prerequisite == null ? null : observed.Reactor,
-                    target.Life, target.Armor, profile.Hits, observed.Count, observed.Replays.Count,
+                    target.Life, target.Armor, profile.Hits, observed.Count, observed.Replays.Length,
                     exposure, share, evidence, reason, levels, changes));
             }
         }
