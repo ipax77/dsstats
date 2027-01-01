@@ -257,8 +257,11 @@ coalesce within one host. The following cases have additional rules.
 ## Local validation
 
 All five build targets above passed. The test solution passed 1,241 tests
-with 20 skipped. The test project still reports NuGet warning `NU1902` for
-[`System.Formats.Cbor` 9.0.0](https://github.com/advisories/GHSA-vmv3-wvjp-wqpj).
+with 20 skipped. The [test project](../src/tests/dsstats.tests/dsstats.tests.csproj)
+now references `Microsoft.AspNetCore.App` directly. NuGet prunes the standalone
+`System.Formats.Cbor` 9.0.0 dependency, and the audited restore completed
+without `NU1902`.
+
 Dependency resolution was checked in an isolated harness
 using the relevant registrations from all six hosts. The checks did not
 start workers, run migrations or launch the desktop UI.
