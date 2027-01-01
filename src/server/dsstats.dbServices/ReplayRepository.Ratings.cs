@@ -1,7 +1,6 @@
 using dsstats.db;
 using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
-using System.Linq.Expressions;
 
 namespace dsstats.dbServices;
 
@@ -16,36 +15,48 @@ public partial class ReplayRepository
         if (context.Database.ProviderName == "Microsoft.EntityFrameworkCore.Sqlite")
             ratings = ratings.AsSplitQuery();
 
-        return ratings.Select(RatingProjection);
+        return QueryRatingRows(ratings).Select(r => r.Rating);
     }
 
-    internal static readonly Expression<Func<ReplayRating, ReplayRatingDto>> RatingProjection =
-        s => new ReplayRatingDto
-        {
-            RatingType = s.RatingType,
-            LeaverType = s.LeaverType,
-            ExpectedWinProbability = s.ExpectedWinProbability,
-            IsPreRating = s.IsPreRating,
-            AvgRating = s.AvgRating,
-            ReplayPlayerRatings = s.ReplayPlayerRatings.Select(t => new ReplayPlayerRatingDto
-            {
-                RatingType = t.RatingType,
-                RatingBefore = t.RatingBefore,
-                RatingDelta = t.RatingDelta,
-                Games = t.Games,
-                ToonId = new()
-                {
-                    Realm = t.Player!.ToonId.Realm,
-                    Region = t.Player.ToonId.Region,
-                    Id = t.Player.ToonId.Id
-                }
-            }).ToList(),
-        };
-
-    public async Task<ReplayRatingDto?> GetReplayRating(string replayHash)
+    internal sealed class RatingRow
     {
-        await using var context = await contextFactory.CreateDbContextAsync();
-        return await QueryRatings(context, replayHash).FirstOrDefaultAsync(r => r.RatingType == RatingType.All);
+        public int ReplayId { get; init; }
+        public required ReplayRatingDto Rating { get; init; }
+    }
+
+    internal static IQueryable<RatingRow> QueryRatingRows(IQueryable<ReplayRating> ratings) =>
+        ratings.Select(r => new RatingRow
+        {
+            ReplayId = r.ReplayId,
+            Rating = new ReplayRatingDto
+            {
+                RatingType = r.RatingType,
+                LeaverType = r.LeaverType,
+                ExpectedWinProbability = r.ExpectedWinProbability,
+                IsPreRating = r.IsPreRating,
+                AvgRating = r.AvgRating,
+                ReplayPlayerRatings = r.ReplayPlayerRatings
+                    .Select(p => new ReplayPlayerRatingDto
+                    {
+                        RatingType = p.RatingType,
+                        RatingBefore = p.RatingBefore,
+                        RatingDelta = p.RatingDelta,
+                        Games = p.Games,
+                        ToonId = new()
+                        {
+                            Realm = p.Player!.ToonId.Realm,
+                            Region = p.Player.ToonId.Region,
+                            Id = p.Player.ToonId.Id
+                        }
+                    }).ToList()
+            }
+        });
+
+    public async Task<ReplayRatingDto?> GetReplayRating(string replayHash, CancellationToken token = default)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(token);
+        return await QueryRatings(context, replayHash)
+            .FirstOrDefaultAsync(r => r.RatingType == RatingType.All, token);
     }
 
     public async Task<List<ReplayRatingDto>> GetReplayRatings(string replayHash, CancellationToken token = default)

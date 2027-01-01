@@ -120,7 +120,7 @@ public class SpawnPlaybackSidecarCacheTests
 
         public Task<ReplayDetails?> GetReplayDetails(string replayHash) => throw new NotImplementedException();
         public Task<ReplaySpawnPositionsDto?> GetReplaySpawnPositions(string replayHash, CancellationToken token = default) => throw new NotImplementedException();
-        public Task<ReplayRatingDto?> GetReplayRating(string replayHash) => throw new NotImplementedException();
+        public Task<ReplayRatingDto?> GetReplayRating(string replayHash, CancellationToken token = default) => throw new NotImplementedException();
         public Task<List<ReplayRatingDto>> GetReplayRatings(string replayHash, CancellationToken token = default) => throw new NotImplementedException();
         public Task<ReplayDetails?> GetLatestReplay() => throw new NotImplementedException();
         public Task<ReplayDetails?> GetNextReplay(bool after, string replayHash) => throw new NotImplementedException();

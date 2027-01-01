@@ -72,15 +72,13 @@ public class ReplayRepository(IHttpClientFactory httpClientFactory) : IReplayRep
         }
     }
 
-    public async Task<ReplayRatingDto?> GetReplayRating(string replayHash)
+    public async Task<ReplayRatingDto?> GetReplayRating(string replayHash, CancellationToken token = default)
     {
         try
         {
-            var response = await _httpClient.GetAsync($"api10/Replays/rating/{replayHash}");
-            response.EnsureSuccessStatusCode();
-            return await response.Content.ReadFromJsonAsync<ReplayRatingDto>();
+            return await _httpClient.GetFromJsonAsync<ReplayRatingDto>($"api10/Replays/rating/{replayHash}", token);
         }
-        catch (Exception)
+        catch (Exception) when (!token.IsCancellationRequested)
         {
             return null;
         }

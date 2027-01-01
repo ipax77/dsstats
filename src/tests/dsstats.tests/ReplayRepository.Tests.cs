@@ -723,6 +723,16 @@ public sealed class ReplayRepositoryTests
     }
 
     [TestMethod]
+    public async Task RatingLookupsHonorCancellation()
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+        var token = new CancellationToken(canceled: true);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => fixture.Repository.GetReplayRating("hash-1", token));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => fixture.Repository.GetReplayRatings("hash-1", token));
+    }
+
+    [TestMethod]
     [DataRow(RatingType.Standard)]
     [DataRow(RatingType.StandardTE)]
     [DataRow(RatingType.Commanders)]

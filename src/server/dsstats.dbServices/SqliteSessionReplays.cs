@@ -17,6 +17,7 @@ public static class SqliteSessionReplays
 
         // A legacy All rating alone doesn't tell us whether the decoder fetched the full collection.
         var complete = db.Database.SqlQuery<int>($"SELECT ReplayId AS Value FROM DecoderRatingCollections");
+        var ratings = ReplayRepository.QueryRatingRows(db.ReplayRatings);
         var rows = await window.AsSplitQuery().Select(r => new
         {
             r.ReplayHash, r.Gametime, r.GameMode, r.Duration, r.WinnerTeam, r.Title,
@@ -24,7 +25,7 @@ public static class SqliteSessionReplays
             {
                 Region = p.Player!.ToonId.Region, Realm = p.Player.ToonId.Realm, Id = p.Player.ToonId.Id
             }, p.TeamId)).ToList(),
-            Ratings = r.Ratings.AsQueryable().Select(ReplayRepository.RatingProjection).ToList(),
+            Ratings = ratings.Where(row => row.ReplayId == r.ReplayId).Select(row => row.Rating).ToList(),
             Complete = complete.Any(id => id == r.ReplayId)
         }).ToListAsync(token);
 
