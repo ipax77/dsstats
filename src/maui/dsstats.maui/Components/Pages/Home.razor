@@ -96,7 +96,8 @@
 		<div class="session-panel">
 			<SessionProgressCard Title="@(Loc["Session Progress"])" ProfileUrl="config" ProfileLinkText="@(Loc["Settings"])"
 				UploadEnabled="uploadEnabled" RefreshVersion="sessionVersion" EnableUpload="EnableUploadAndRefresh"
-				OpenReplay="LoadReplay" RatingsLoaded="details => replayComponent?.ApplySessionRatings(details)" />
+				OpenReplay="LoadReplay" CurrentReplayHash="@replayDetails?.ReplayHash"
+				RatingsLoaded="ratings => replayComponent?.ApplySessionRatings(ratings)" />
 		</div>
 	</div>
 

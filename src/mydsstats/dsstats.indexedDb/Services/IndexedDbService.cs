@@ -222,22 +222,17 @@ public partial class IndexedDbService : IReplayRatingCache
         await module.InvokeVoidAsync("clearInHouseSession");
     }
 
-    public async Task<ProfileDetectionDto> RefreshTrackedProfiles()
+    public async Task<ProfileDetectionDto> RefreshTrackedProfiles(bool skipTrackedRegions = false, CancellationToken token = default)
     {
         var module = await _moduleTask;
-        return await module.InvokeAsync<ProfileDetectionDto>("refreshTrackedProfiles");
+        return await module.InvokeAsync<ProfileDetectionDto>("refreshTrackedProfiles", token, skipTrackedRegions);
     }
 
-    public async Task<List<string>> GetRecentReplayHashes(int limit)
+    public async Task<List<SessionReplaySummary>> GetSessionReplaysAsync(SessionWindowSettings settings, CancellationToken token)
     {
         var module = await _moduleTask;
-        return await module.InvokeAsync<List<string>>("getRecentReplayHashes", limit);
-    }
-
-    public async Task<List<string>> GetReplayHashesSince(DateTime fromUtc)
-    {
-        var module = await _moduleTask;
-        return await module.InvokeAsync<List<string>>("getReplayHashesSince", fromUtc.ToUniversalTime().ToString("O"));
+        var fromUtc = settings.Mode == SessionWindowMode.Time ? DateTime.UtcNow.AddHours(-settings.Hours).ToString("O") : null;
+        return await module.InvokeAsync<List<SessionReplaySummary>>("getSessionReplays", token, settings.ReplayCount, fromUtc);
     }
 
     public async Task TriggerBackup()

@@ -21,128 +21,127 @@ public class CountStatsProvider(IDbContextFactory<DsstatsContext> contextFactory
             ? context.ReplayRatings.Where(r => r.RatingType == RatingType.Brawl)
             : context.ReplayRatings;
 
-    public override async Task<CountResponse> GetStatsAsync(StatsRequest request, CancellationToken token = default)
+    public override Task<CountResponse> GetStatsAsync(StatsRequest request, CancellationToken token = default)
+        => GetCountsAsync(request, null, token);
+
+    public override Task<CountResponse> GetUserStatsAsync(StatsRequest request, ToonIdDto toonId, CancellationToken token = default)
+        => GetCountsAsync(request, toonId, token);
+
+    private async Task<CountResponse> GetCountsAsync(StatsRequest request, ToonIdDto? toonId, CancellationToken token)
     {
         var memKey = request.GetMemKey(StatsType);
+        if (toonId != null)
+            memKey += $"|{toonId.Id}|{toonId.Realm}|{toonId.Region}";
 
         return await memoryCache.GetOrCreateAsync(memKey, async entry =>
         {
             entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(3);
-
-            var countEnts = await GetCountBaseData(request, token);
-            var countStats = await GetCountStats(request, token);
-
-            var response = new CountResponse()
+            await using var context = await contextFactory.CreateDbContextAsync(token);
+            int? playerId = null;
+            if (toonId != null)
             {
-                Count = countStats.Count,
-                ReplaysWithLeaver = countStats.ReplaysWithLeaver,
-                ReplaysWithoutRating = countStats.ReplaysWithoutRating,
-                NoResult = countStats.NoResult,
-                Under5Min = countStats.Under5Min,
-                BrawlCoverage = countStats.BrawlCoverage,
-                CountEnts =  FilterEnts(countEnts, request.RatingType),
+                playerId = await context.Players
+                    .Where(p => p.ToonId.Id == toonId.Id && p.ToonId.Region == toonId.Region && p.ToonId.Realm == toonId.Realm)
+                    .Select(p => (int?)p.PlayerId)
+                    .FirstOrDefaultAsync(token);
+                if (playerId == null)
+                    return new CountResponse();
+            }
+
+            var filter = StatsFilterResolver.Resolve(request);
+            var games = QueryGames(context, request.RatingType, filter);
+            var entries = await QueryCommanders(context, games, request, filter, playerId).ToListAsync(token);
+
+            // ReplayId + RatingType is unique. An existence check preserves one row per
+            // replay even if a player occupies multiple slots.
+            if (playerId.HasValue)
+                games = games.Where(g => g.Replay.Players.Any(p => p.PlayerId == playerId.Value));
+
+            bool coverage = playerId == null && request.RatingType == RatingType.Brawl;
+            var totals = await QueryTotals(games, coverage).SingleOrDefaultAsync(token) ?? new();
+            return new CountResponse
+            {
+                Count = totals.Count,
+                ReplaysWithLeaver = totals.ReplaysWithLeaver,
+                ReplaysWithoutRating = totals.ReplaysWithoutRating,
+                NoResult = totals.NoResult,
+                Under5Min = totals.Under5Min,
+                BrawlCoverage = coverage ? await GetCoverageAsync(games, totals, token) : null,
+                CountEnts = FilterEnts(entries, request.RatingType)
             };
-            return response;
         }) ?? new();
     }
 
-    private async Task<List<CountEnt>> GetCountBaseData(StatsRequest request, CancellationToken token)
+    internal sealed class CountGame
     {
-        await using var context = await contextFactory.CreateDbContextAsync(token);
-        var f = StatsFilterResolver.Resolve(request);
-
-        var query =
-            from r in GetReplays(context, request.RatingType)
-            from rp in r.Players
-            join rr in GetRatings(context, request.RatingType)
-                on r.ReplayId equals rr.ReplayId into rrGrouping
-            from grr in rrGrouping.DefaultIfEmpty()
-            join rpr in context.Set<ReplayPlayerRating>()
-                on new { rp.ReplayPlayerId, grr.ReplayRatingId }
-                equals new { rpr.ReplayPlayerId, rpr.ReplayRatingId } into rprGrouping
-            from grpr in rprGrouping.DefaultIfEmpty()
-            where
-                r.Gametime >= f.FromDate &&
-                (!f.HasToDate || r.Gametime < f.ToDate) &&
-                (grr == null || grr.RatingType == request.RatingType) &&
-                (request.WithLeavers || grr == null || grr.LeaverType == LeaverType.None) &&
-                (f.RatingFrom == null || grpr.RatingBefore >= f.RatingFrom) &&
-                (f.RatingTo == null || grpr.RatingBefore <= f.RatingTo) &&
-                (f.DurationFrom == null || r.Duration >= f.DurationFrom) &&
-                (f.DurationTo == null || r.Duration <= f.DurationTo) &&
-                (f.Exp2WinFrom == null || grr.ExpectedWinProbability >= f.Exp2WinFrom) &&
-                (f.Exp2WinTo == null || grr.ExpectedWinProbability <= f.Exp2WinTo) &&
-                (f.TeamRatingTo == null || grr.AvgRating <= f.TeamRatingTo) &&
-                (f.TeamRatingFrom == null || grr.AvgRating >= f.TeamRatingFrom) &&
-                (request.Interest == Commander.None || rp.Race == request.Interest)
-            group new { r, rp } by rp.Race into g
-            select new CountEnt()
-            {
-                Commander = g.Key,
-                Count = g.Count(),
-            };
-
-        var ents = await query.ToListAsync(token);
-        return ents.OrderByDescending(o => o.Count).ToList();
+        public required Replay Replay { get; init; }
+        public ReplayRating? Rating { get; init; }
     }
 
-    private async Task<CountStats> GetCountStats(StatsRequest request, CancellationToken token)
+    internal static IQueryable<CountGame> QueryGames(DsstatsContext context, RatingType type, ResolvedStatsFilter f)
+        => from r in GetReplays(context, type)
+           join rr in GetRatings(context, type) on r.ReplayId equals rr.ReplayId into ratings
+           from rating in ratings.DefaultIfEmpty()
+           where r.Gametime >= f.FromDate &&
+               (!f.HasToDate || r.Gametime < f.ToDate) &&
+               (rating == null || rating.RatingType == type) &&
+               (f.DurationFrom == null || r.Duration >= f.DurationFrom) &&
+               (f.DurationTo == null || r.Duration <= f.DurationTo) &&
+               (f.Exp2WinFrom == null || rating.ExpectedWinProbability >= f.Exp2WinFrom) &&
+               (f.Exp2WinTo == null || rating.ExpectedWinProbability <= f.Exp2WinTo) &&
+               (f.TeamRatingTo == null || rating.AvgRating <= f.TeamRatingTo) &&
+               (f.TeamRatingFrom == null || rating.AvgRating >= f.TeamRatingFrom)
+           select new CountGame { Replay = r, Rating = rating };
+
+    // Leaver, commander and individual rating filters apply to appearances only.
+    internal static IQueryable<CountEnt> QueryCommanders(DsstatsContext context, IQueryable<CountGame> games,
+        StatsRequest request, ResolvedStatsFilter f, int? playerId)
     {
-        await using var context = await contextFactory.CreateDbContextAsync(token);
-        var f = StatsFilterResolver.Resolve(request);
+        var players = from game in games
+                      from p in game.Replay.Players
+                      where (playerId == null || p.PlayerId == playerId) &&
+                          (request.WithLeavers || game.Rating == null || game.Rating.LeaverType == LeaverType.None) &&
+                          (request.Interest == Commander.None || p.Race == request.Interest)
+                      select new { p.Race, p.ReplayPlayerId, RatingId = (int?)game.Rating!.ReplayRatingId };
 
-        var baseQuery =
-            from r in GetReplays(context, request.RatingType)
-            join rr in GetRatings(context, request.RatingType)
-                on r.ReplayId equals rr.ReplayId into rrGrouping
-            from grr in rrGrouping.DefaultIfEmpty()
-            where
-                r.Gametime >= f.FromDate &&
-                (!f.HasToDate || r.Gametime < f.ToDate) &&
-                (grr == null || grr.RatingType == request.RatingType) &&
-                (f.DurationFrom == null || r.Duration >= f.DurationFrom) &&
-                (f.DurationTo == null || r.Duration <= f.DurationTo) &&
-                (f.Exp2WinFrom == null || grr.ExpectedWinProbability >= f.Exp2WinFrom) &&
-                (f.Exp2WinTo == null || grr.ExpectedWinProbability <= f.Exp2WinTo) &&
-                (f.TeamRatingTo == null || grr.AvgRating <= f.TeamRatingTo) &&
-                (f.TeamRatingFrom == null || grr.AvgRating >= f.TeamRatingFrom)
-            select new
-            {
-                Replay = r,
-                HasLeaver = grr != null && grr.LeaverType != LeaverType.None,
-                HasRating = grr != null,
-                NoResult = r.WinnerTeam == 0,
-                Under5Min = r.Duration < 300
-            };
-
-        if (request.RatingType == RatingType.Brawl)
+        if (f.RatingFrom.HasValue || f.RatingTo.HasValue)
         {
-            // Presence checks keep this at one row per replay, even for six Aura slots.
-            var games = baseQuery.Select(x => new
+            players = players.Where(p => context.ReplayPlayerRatings.Any(r =>
+                r.ReplayRatingId == p.RatingId && r.ReplayPlayerId == p.ReplayPlayerId &&
+                (f.RatingFrom == null || r.RatingBefore >= f.RatingFrom) &&
+                (f.RatingTo == null || r.RatingBefore <= f.RatingTo)));
+        }
+
+        return players.GroupBy(p => p.Race).Select(g => new CountEnt { Commander = g.Key, Count = g.Count() });
+    }
+
+    internal sealed record CountTotals(int Count = 0, int ReplaysWithLeaver = 0, int ReplaysWithoutRating = 0,
+        int NoResult = 0, int Under5Min = 0, int Decoded = 0, int DecodedWithAura = 0);
+
+    internal static IQueryable<CountTotals> QueryTotals(IQueryable<CountGame> games, bool coverage)
+        => games.GroupBy(_ => 1).Select(g => new CountTotals(
+            g.Count(),
+            g.Count(x => x.Rating != null && x.Rating.LeaverType != LeaverType.None),
+            g.Count(x => x.Rating == null),
+            g.Count(x => x.Replay.WinnerTeam == 0),
+            g.Count(x => x.Replay.Duration < 300),
+            coverage ? g.Count(x => x.Replay.BrawlModifiers!.Any()) : 0,
+            coverage ? g.Count(x => x.Replay.BrawlModifiers!.Any(m => m.ModifierId == BrawlModifier.Aura)) : 0));
+
+    private static async Task<BrawlModifierCoverage> GetCoverageAsync(
+        IQueryable<CountGame> games, CountTotals totals, CancellationToken token)
+    {
+        // Only replays without decoded modifiers need the in-memory schedule lookup.
+        int scheduled = 0, scheduledAura = 0;
+        if (totals.Count > totals.Decoded)
+        {
+            var missing = games.Where(x => !x.Replay.BrawlModifiers!.Any()).Select(x => new
             {
-                x.HasLeaver, x.HasRating, x.NoResult, x.Under5Min,
                 x.Replay.RegionId, x.Replay.GameStartTime, x.Replay.Gametime, x.Replay.Duration,
-                x.Replay.WinnerTeam, x.Replay.RecordingDurationMs,
-                HasModifiers = x.Replay.BrawlModifiers!.Any(),
-                HasAura = x.Replay.BrawlModifiers!.Any(m => m.ModifierId == BrawlModifier.Aura)
+                x.Replay.WinnerTeam, x.Replay.RecordingDurationMs
             });
-            int total = 0, leavers = 0, unrated = 0, unfinished = 0, shortGames = 0;
-            int decoded = 0, scheduled = 0, decodedAura = 0, scheduledAura = 0;
-            await foreach (var game in games.AsAsyncEnumerable().WithCancellation(token))
+            await foreach (var game in missing.AsAsyncEnumerable().WithCancellation(token))
             {
-                total++;
-                if (game.HasLeaver) leavers++;
-                if (!game.HasRating) unrated++;
-                if (game.NoResult) unfinished++;
-                if (game.Under5Min) shortGames++;
-
-                if (game.HasModifiers)
-                {
-                    decoded++;
-                    if (game.HasAura) decodedAura++;
-                    continue;
-                }
-
                 var start = game.GameStartTime
                     ?? ReplayTiming.HeaderStart(game.Gametime, game.Duration, game.RecordingDurationMs)
                     ?? ReplayTiming.LegacyStart(game.Gametime, game.Duration, game.WinnerTeam);
@@ -153,128 +152,10 @@ public class CountStatsProvider(IDbContextFactory<DsstatsContext> contextFactory
                     if (modifiers.AuraSlots > 0) scheduledAura++;
                 }
             }
-            return new(total, leavers, unrated, unfinished, shortGames,
-                new(decoded, scheduled, decodedAura, scheduledAura));
         }
-
-        var stats = await baseQuery.Select(x => new
-        {
-            x.Replay.ReplayId, x.HasLeaver, x.HasRating, x.NoResult, x.Under5Min
-        }).ToListAsync(token);
-
-        var count = stats.Select(s => s.ReplayId).Distinct().Count();
-        var replaysWithLeaver = stats.Where(x => x.HasLeaver).Select(s => s.ReplayId).Distinct().Count();
-        var replaysWithoutRating = stats.Where(x => !x.HasRating).Select(s => s.ReplayId).Distinct().Count();
-        var noResult = stats.Where(x => x.NoResult).Select(s => s.ReplayId).Distinct().Count();
-        var under5min = stats.Where(x => x.Under5Min).Select(s => s.ReplayId).Distinct().Count();
-        return new(count, replaysWithLeaver, replaysWithoutRating, noResult, under5min);
+        return new(totals.Decoded, scheduled, totals.DecodedWithAura, scheduledAura);
     }
 
-    public override async Task<CountResponse> GetUserStatsAsync(StatsRequest request, ToonIdDto toonId, CancellationToken token = default)
-    {
-        var memKey = request.GetMemKey(StatsType) + $"|{toonId.Id}|{toonId.Realm}|{toonId.Region}";
-
-        return await memoryCache.GetOrCreateAsync(memKey, async entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(3);
-
-            var countResponse = await GetUserCountResponse(request, toonId, token);
-
-            return countResponse;
-        }) ?? new();
-    }
-
-    private async Task<CountResponse> GetUserCountResponse(StatsRequest request, ToonIdDto toonId, CancellationToken token)
-    {
-        await using var context = await contextFactory.CreateDbContextAsync(token);
-        var f = StatsFilterResolver.Resolve(request);
-
-        var playerId = await context.Players.Where(f => f.ToonId.Id == toonId.Id
-            && f.ToonId.Region == toonId.Region
-            && f.ToonId.Realm == toonId.Realm)
-            .Select(s => s.PlayerId)
-            .FirstOrDefaultAsync(token);
-
-        if (playerId == 0) return new();
-
-        var query =
-            from r in GetReplays(context, request.RatingType)
-            from rp in r.Players
-            join rr in GetRatings(context, request.RatingType)
-                on r.ReplayId equals rr.ReplayId into rrGrouping
-            from grr in rrGrouping.DefaultIfEmpty()
-            join rpr in context.Set<ReplayPlayerRating>()
-                on new { rp.ReplayPlayerId, grr.ReplayRatingId }
-                equals new { rpr.ReplayPlayerId, rpr.ReplayRatingId } into rprGrouping
-            from grpr in rprGrouping.DefaultIfEmpty()
-            where
-                r.Gametime >= f.FromDate &&
-                (!f.HasToDate || r.Gametime < f.ToDate) &&
-                (grr == null || grr.RatingType == request.RatingType) &&
-                (request.WithLeavers || grr == null || grr.LeaverType == LeaverType.None) &&
-                (f.RatingFrom == null || grpr.RatingBefore >= f.RatingFrom) &&
-                (f.RatingTo == null || grpr.RatingBefore <= f.RatingTo) &&
-                (f.DurationFrom == null || r.Duration >= f.DurationFrom) &&
-                (f.DurationTo == null || r.Duration <= f.DurationTo) &&
-                (f.Exp2WinFrom == null || grr.ExpectedWinProbability >= f.Exp2WinFrom) &&
-                (f.Exp2WinTo == null || grr.ExpectedWinProbability <= f.Exp2WinTo) &&
-                (f.TeamRatingTo == null || grr.AvgRating <= f.TeamRatingTo) &&
-                (f.TeamRatingFrom == null || grr.AvgRating >= f.TeamRatingFrom) &&
-                (request.Interest == Commander.None || rp.Race == request.Interest) &&
-                rp.PlayerId == playerId
-            group new { r, rp } by rp.Race into g
-            select new CountEnt()
-            {
-                Commander = g.Key,
-                Count = g.Count(),
-            };
-
-        var ents = await query.ToListAsync(token);
-
-        var baseQuery =
-            from r in GetReplays(context, request.RatingType)
-            from rp in r.Players
-            join rr in GetRatings(context, request.RatingType)
-                on r.ReplayId equals rr.ReplayId into rrGrouping
-            from grr in rrGrouping.DefaultIfEmpty()
-            where
-                r.Gametime >= f.FromDate &&
-                (!f.HasToDate || r.Gametime < f.ToDate) &&
-                (grr == null || grr.RatingType == request.RatingType) &&
-                (f.DurationFrom == null || r.Duration >= f.DurationFrom) &&
-                (f.DurationTo == null || r.Duration <= f.DurationTo) &&
-                (f.Exp2WinFrom == null || grr.ExpectedWinProbability >= f.Exp2WinFrom) &&
-                (f.Exp2WinTo == null || grr.ExpectedWinProbability <= f.Exp2WinTo) &&
-                (f.TeamRatingTo == null || grr.AvgRating <= f.TeamRatingTo) &&
-                (f.TeamRatingFrom == null || grr.AvgRating >= f.TeamRatingFrom) &&
-                rp.PlayerId == playerId
-            select new
-            {
-                r.ReplayId,
-                HasLeaver = grr != null && grr.LeaverType != LeaverType.None,
-                HasRating = grr != null,
-                NoResult = r.WinnerTeam == 0,
-                Under5Min = r.Duration < 300
-            };
-
-        var stats = await baseQuery.ToListAsync(token);
-
-        var count = stats.Select(s => s.ReplayId).Distinct().Count();
-        var replaysWithLeaver = stats.Where(x => x.HasLeaver).Select(s => s.ReplayId).Distinct().Count();
-        var replaysWithoutRating = stats.Where(x => !x.HasRating).Select(s => s.ReplayId).Distinct().Count();
-        var noResult = stats.Where(x => x.NoResult).Select(s => s.ReplayId).Distinct().Count();
-        var under5min = stats.Where(x => x.Under5Min).Select(s => s.ReplayId).Distinct().Count();
-
-        return new()
-        {
-            Count = count,
-            ReplaysWithLeaver = replaysWithLeaver,
-            ReplaysWithoutRating = replaysWithoutRating,
-            NoResult = noResult,
-            Under5Min = under5min,
-            CountEnts = FilterEnts(ents, request.RatingType)
-        };
-    }
     private static List<CountEnt> FilterEnts(List<CountEnt> ents, RatingType ratingType)
     {
         return (ratingType switch
@@ -286,9 +167,4 @@ public class CountStatsProvider(IDbContextFactory<DsstatsContext> contextFactory
         }).OrderByDescending(o => o.Count).ToList();
     }
 }
-
-
-
-internal sealed record CountStats(int Count, int ReplaysWithLeaver, int ReplaysWithoutRating, int NoResult,
-    int Under5Min, BrawlModifierCoverage? BrawlCoverage = null);
 

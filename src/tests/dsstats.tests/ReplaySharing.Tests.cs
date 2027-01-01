@@ -5,6 +5,7 @@ using dsstats.parser;
 using dsstats.ratings;
 using dsstats.shared;
 using dsstats.shared.Interfaces;
+using dsstats.web.Components.Pages;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Caching.Memory;
@@ -25,6 +26,24 @@ public sealed partial class SpawnPlaybackUploadServiceTests
         replay.Gametime = new DateTime(2026, 5, 23, 23, 50, 0, DateTimeKind.Utc).AddSeconds(seconds + offset);
         replay.RecordingDurationMs = seconds * 1000;
         return replay;
+    }
+
+    [TestMethod]
+    public void SharedReplayPrerender_IsBoundToOnePageLoadAndDigest()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var digest = new string('a', 64);
+        var first = new ReplayDetails { PublicMatchDigest = digest };
+        var second = new ReplayDetails { PublicMatchDigest = digest };
+        var firstKey = SharedReplayPrerender.Store(cache, first)!.Value;
+        var secondKey = SharedReplayPrerender.Store(cache, second)!.Value;
+
+        Assert.AreNotEqual(firstKey, secondKey);
+        Assert.IsNull(SharedReplayPrerender.Take(cache, firstKey, new string('b', 64)));
+        Assert.AreSame(first, SharedReplayPrerender.Take(cache, firstKey, digest));
+        Assert.IsNull(SharedReplayPrerender.Take(cache, firstKey, digest));
+        Assert.AreSame(second, SharedReplayPrerender.Take(cache, secondKey, digest));
+        Assert.IsNull(SharedReplayPrerender.Store(cache, new ReplayDetails()));
     }
 
     [TestMethod]

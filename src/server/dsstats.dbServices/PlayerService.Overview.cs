@@ -30,7 +30,7 @@ public partial class PlayerService : IPlayerProfileService
 
         var profile = await GetBasicPlayerStats(playerId.Value, context, token);
         // Only the selected player's participation and rating are loaded across their history.
-        var history = await (
+        var history = (
             from rp in context.ReplayPlayers
             join rr in context.ReplayRatings on rp.ReplayId equals rr.ReplayId
             from rating in context.ReplayPlayerRatings
@@ -45,40 +45,38 @@ public partial class PlayerService : IPlayerProfileService
                 Before = rating == null ? (double?)null : rating.RatingBefore,
                 Delta = rating == null ? 0 : rating.RatingDelta,
                 Games = rating == null ? 0 : rating.Games
-            }).TagWith("PlayerOverview: self history").AsNoTracking().ToListAsync(token);
+            }).TagWith("PlayerOverview: self history").AsAsyncEnumerable();
 
-        var replays = new List<PlayerReplayData>(history.Count);
-        var ratings = new Dictionary<int, PlayerReplayRatingData>(history.Count);
-        foreach (var row in history)
+        var calculated = new PlayerRatingHistory();
+        var recentKeys = new Queue<int>(PlayerRatingDetailsCalculator.RecentReplayCount);
+        long totalScans = 0;
+        int scanCountReplays = 0;
+        await foreach (var row in history.WithCancellation(token))
         {
-            replays.Add(new()
-            {
-                ReplayId = row.ReplayId, Gametime = row.Gametime, WinnerTeam = row.WinnerTeam,
-                Players = [new() { PlayerId = playerId.Value, TeamId = row.TeamId }]
-            });
-            if (row.Before is { } before)
-                ratings[row.ReplayId] = new()
-                {
-                    PlayerRatings = [new()
-                    {
-                        PlayerId = playerId.Value, RatingBefore = before,
-                        RatingDelta = row.Delta, Games = row.Games
-                    }]
-                };
-        }
-        var calculated = PlayerRatingDetailsCalculator.Calculate(replays, ratings, playerId.Value,
-            includeRecent: false, includeRelationships: false);
-        var scanCounts = history.Where(x => x.ScanCount.HasValue).Select(x => x.ScanCount!.Value).ToList();
+            if (recentKeys.Count == PlayerRatingDetailsCalculator.RecentReplayCount)
+                recentKeys.Dequeue();
+            recentKeys.Enqueue(row.ReplayId);
 
-        var recentKeys = await context.ReplayPlayers
-            .Where(p => p.PlayerId == playerId.Value && p.Replay!.Ratings.Any(r => r.RatingType == request.RatingType))
-            .OrderByDescending(p => p.Replay!.Gametime).ThenByDescending(p => p.ReplayId)
-            .Take(12).Select(p => p.ReplayId).ToListAsync(token);
-        var recentIds = context.Replays.Where(r => recentKeys.Contains(r.ReplayId)).Select(r => r.ReplayId);
-        var recentReplays = await LoadReplays(context, request.RatingType, recentIds, token);
-        var recentRatings = await LoadReplayRatings(context, request.RatingType, recentIds, token);
-        var recent = PlayerRatingDetailsCalculator.Calculate(recentReplays, recentRatings, playerId.Value,
-            includeHistory: false, includeRelationships: false);
+            if (row.ScanCount is { } scans)
+            {
+                totalScans += scans;
+                scanCountReplays++;
+            }
+
+            if (row.Before is { } before)
+                calculated.Add(row.Gametime, row.TeamId == row.WinnerTeam, before + row.Delta, row.Games);
+        }
+
+        List<ReplayListDto> recent = [];
+        if (recentKeys.Count > 0)
+        {
+            var keys = recentKeys.ToArray();
+            var recentIds = context.Replays.Where(r => keys.Contains(r.ReplayId)).Select(r => r.ReplayId);
+            var recentReplays = await LoadReplays(context, request.RatingType, recentIds, token);
+            var recentRatings = await LoadReplayRatings(context, request.RatingType, recentIds, token);
+            recent = PlayerRatingDetailsCalculator.Calculate(recentReplays, recentRatings, playerId.Value,
+                includeHistory: false, includeRelationships: false).Replays;
+        }
 
         return new()
         {
@@ -88,10 +86,10 @@ public partial class PlayerService : IPlayerProfileService
             History = calculated.Ratings, CurrentStreak = calculated.CurrentStreak,
             LongestWinStreak = calculated.LongestWinStreak, LongestLoseStreak = calculated.LongestLoseStreak,
             TopRating = calculated.TopRating,
-            AverageScanCount = scanCounts.Count == 0 ? null : Math.Round(scanCounts.Average(), 2),
-            ScanCountReplays = scanCounts.Count,
+            AverageScanCount = scanCountReplays == 0 ? null : Math.Round((double)totalScans / scanCountReplays, 2),
+            ScanCountReplays = scanCountReplays,
             ReplayCounts = await GetReplayCounts(playerId.Value, context, token),
-            Replays = recent.Replays
+            Replays = recent
         };
     }
 

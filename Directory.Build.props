@@ -5,10 +5,10 @@
     <DsstatsParserLine>4</DsstatsParserLine>
 
     <DsstatsParserPatch>0</DsstatsParserPatch>
-    <DsstatsMyDsstatsPatch>8</DsstatsMyDsstatsPatch>
-    <DsstatsServicePatch>6</DsstatsServicePatch>
-    <DsstatsMauiPatch>8</DsstatsMauiPatch>
-    <DsstatsServerPatch>10</DsstatsServerPatch>
+    <DsstatsMyDsstatsPatch>9</DsstatsMyDsstatsPatch>
+    <DsstatsServicePatch>7</DsstatsServicePatch>
+    <DsstatsMauiPatch>9</DsstatsMauiPatch>
+    <DsstatsServerPatch>11</DsstatsServerPatch>
 
     <DsstatsVersionBase>$(DsstatsVersionMajor).$(DsstatsParserLine)</DsstatsVersionBase>
     <DsstatsParserVersion>$(DsstatsVersionBase).$(DsstatsParserPatch)</DsstatsParserVersion>
@@ -21,7 +21,7 @@
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'dsstats.parser'">
     <DsstatsProductVersion>$(DsstatsParserVersion)</DsstatsProductVersion>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'dsstats.pwa'">
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'dsstats.pwa' Or '$(MSBuildProjectName)' == 'dsstats.indexedDb'">
     <DsstatsProductVersion>$(DsstatsMyDsstatsVersion)</DsstatsProductVersion>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'dsstats.service'">

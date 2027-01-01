@@ -65,9 +65,9 @@ public class ReplaysController(
 
     [EnableRateLimiting("fixed")]
     [HttpGet("rating/{replayHash}")]
-    public async Task<IActionResult> GetReplayRating(string replayHash)
+    public async Task<IActionResult> GetReplayRating(string replayHash, CancellationToken token)
     {
-        var rating = await replayRepository.GetReplayRating(replayHash);
+        var rating = await replayRepository.GetReplayRating(replayHash, token);
         if (rating == null)
         {
             return NotFound();

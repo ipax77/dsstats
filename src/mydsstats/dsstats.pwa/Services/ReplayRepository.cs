@@ -68,8 +68,8 @@ public class ReplayRepository(IndexedDbService dbService, ILogger<ReplayReposito
         throw new NotImplementedException();
     }
 
-    public async Task<ReplayRatingDto?> GetReplayRating(string replayHash)
-        => (await GetReplayRatings(replayHash)).FirstOrDefault(r => r.RatingType == RatingType.All);
+    public async Task<ReplayRatingDto?> GetReplayRating(string replayHash, CancellationToken token = default)
+        => (await GetReplayRatings(replayHash, token)).FirstOrDefault(r => r.RatingType == RatingType.All);
 
     public async Task<List<ReplayRatingDto>> GetReplayRatings(string replayHash, CancellationToken token = default)
         => (await dbService.ReadAsync(replayHash, token)).Ratings;
