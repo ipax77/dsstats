@@ -2,7 +2,6 @@ using dsstats.db;
 using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
-using Microsoft.Extensions.Caching.Memory;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
@@ -29,7 +28,7 @@ public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory
     private sealed record Snapshot(DateTime AsOf, List<BrawlGame> Games);
 
     // Keep each bounded matrix cache alive only as long as its exact snapshot.
-    private static readonly ConditionalWeakTable<Snapshot, MemoryCache> Matrices = new();
+    private static readonly ConditionalWeakTable<Snapshot, BrawlMatrixCache> Matrices = new();
 
     public override async Task<BrawlStatsResponse> GetStatsAsync(StatsRequest request, CancellationToken token = default)
     {
@@ -43,14 +42,13 @@ public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory
             return new Snapshot(now, await LoadGames(db, ct));
         }, History, cancellationToken: token);
 
-        BrawlStatsResponse Calculate() =>
-            BrawlAggregation.Calculate(snapshot.Games, snapshot.AsOf, request, ResolveFilter(request), token);
-        if (request.Brawl!.View != BrawlStatsView.Matrix) return Calculate();
+        var filter = ResolveFilter(request);
+        BrawlStatsResponse Calculate(CancellationToken ct) =>
+            BrawlAggregation.Calculate(snapshot.Games, snapshot.AsOf, request, filter, ct);
+        if (request.Brawl!.View != BrawlStatsView.Matrix) return Calculate(token);
 
-        var matrices = Matrices.GetValue(snapshot, static _ => new(new MemoryCacheOptions { SizeLimit = 32 }));
-        var key = request.GetMemKey(StatsType);
-        if (matrices.TryGetValue(key, out BrawlStatsResponse? hit)) return hit!;
-        return matrices.Set(key, Calculate(), new MemoryCacheEntryOptions().SetSize(1));
+        var matrices = Matrices.GetValue(snapshot, static _ => new());
+        return await matrices.GetAsync(request.GetMemKey(StatsType), Calculate, token);
     }
 
     internal static ResolvedStatsFilter ResolveFilter(StatsRequest request)

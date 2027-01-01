@@ -47,6 +47,86 @@ public sealed class BrawlStatsTests
     }
 
     [TestMethod]
+    public async Task ConcurrentMatrixMissesShareWorkOnlyWithinTheSameSnapshotAndKey()
+    {
+        var matrices = new BrawlMatrixCache();
+        var key = new string('a', 1500);
+        using var caller = new CancellationTokenSource();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var resume = new ManualResetEventSlim();
+        int calls = 0;
+        BrawlStatsResponse Calculate(CancellationToken ct)
+        {
+            Interlocked.Increment(ref calls);
+            started.TrySetResult();
+            if (!resume.Wait(TimeSpan.FromSeconds(10), ct)) throw new TimeoutException();
+            return new();
+        }
+
+        var first = matrices.GetAsync(key, Calculate, caller.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        try
+        {
+            var second = matrices.GetAsync(key, Calculate, default);
+            var third = matrices.GetAsync(key, Calculate, default);
+            caller.Cancel();
+            await Assert.ThrowsAsync<OperationCanceledException>(() => first.WaitAsync(TimeSpan.FromSeconds(5)));
+
+            var next = new BrawlMatrixCache();
+            var refreshed = await next.GetAsync(key, _ => new(), default)
+                .WaitAsync(TimeSpan.FromSeconds(5));
+            var other = await matrices.GetAsync("other", _ => new(), default)
+                .WaitAsync(TimeSpan.FromSeconds(5));
+            resume.Set();
+            var result = await second;
+            Assert.AreSame(result, await third);
+            Assert.AreSame(result, await matrices.GetAsync(key, Calculate, default));
+            Assert.AreNotSame(other, result);
+            Assert.AreNotSame(refreshed, result);
+            Assert.AreSame(refreshed, await next.GetAsync(key, Calculate, default));
+            Assert.AreEqual(1, calls);
+        }
+        finally
+        {
+            resume.Set();
+        }
+    }
+
+    [TestMethod]
+    public async Task CancelledAndFailedMatrixCalculationsCanBeRetried()
+    {
+        var matrices = new BrawlMatrixCache();
+        using var caller = new CancellationTokenSource();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = matrices.GetAsync("matrix", ct =>
+        {
+            started.SetResult();
+            try
+            {
+                if (!ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+                ct.ThrowIfCancellationRequested();
+                return new();
+            }
+            finally { stopped.SetResult(); }
+        }, caller.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        using var last = new CancellationTokenSource();
+        var joined = matrices.GetAsync("matrix", _ => throw new AssertFailedException(), last.Token);
+        caller.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => cancelled);
+        Assert.IsFalse(stopped.Task.IsCompleted);
+        last.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => joined);
+        await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
+            await matrices.GetAsync("matrix", _ => throw new InvalidOperationException(), default));
+        var retry = await matrices.GetAsync("matrix", _ => new(), default);
+        Assert.AreSame(retry, await matrices.GetAsync("matrix", _ => throw new AssertFailedException(), default));
+    }
+
+    [TestMethod]
     public async Task MatrixCacheIsBoundedAndCancellationDoesNotReplaceTheSnapshot()
     {
         var counter = new QueryCount();
