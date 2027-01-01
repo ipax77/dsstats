@@ -112,8 +112,41 @@ public class PlayerProfileTests
         var collectionQueries = capture.Commands.Where(c => c.Contains("ReplayHash") || c.Contains("ExpectedWinProbability")).ToList();
         Assert.HasCount(2, collectionQueries);
         foreach (var query in collectionQueries) StringAssert.Contains(query, "IN");
-        Assert.IsTrue(capture.Commands.Any(c => c.Contains("LIMIT")));
-        Assert.IsTrue(overview.Replays.All(r => int.Parse(r.ReplayHash) >= 19));
+        Assert.HasCount(3, capture.Commands.Where(c => c.Contains("\"ReplayPlayers\"") || c.Contains("\"ReplayRatings\"")).ToList());
+        CollectionAssert.AreEqual(Enumerable.Range(19, 12).Reverse().ToArray(),
+            overview.Replays.Select(r => int.Parse(r.ReplayHash)).ToArray());
+    }
+
+    [TestMethod]
+    public async Task Overview_UsesLastWeeklyRatingAndKeepsMissingRatingsInRecentReplaysAndScans()
+    {
+        using var fixture = new PlayerServiceTests.Fixture();
+        using (var db = fixture.CreateContext())
+        {
+            for (int i = 1; i <= 5; i++) PlayerServiceTests.AddReplay(db, i, 1, RatingType.Commanders);
+            await db.SaveChangesAsync();
+            var rows = db.ReplayPlayerRatings.Local.OrderBy(r => r.ReplayPlayer!.ReplayId).ToArray();
+            rows[0].ReplayPlayer!.Replay!.Gametime = new(2021, 1, 1);
+            rows[1].Games = 17;
+            rows[1].RatingDelta = 80;
+            rows[2].ReplayPlayer!.Replay!.WinnerTeam = 2;
+            rows[3].ReplayPlayer!.Replay!.WinnerTeam = 2;
+            rows[4].ReplayPlayer!.ScanCount = 3;
+            db.Remove(rows[4]);
+            await db.SaveChangesAsync();
+        }
+
+        var overview = (await fixture.Service.GetOverview(Request()))!;
+        Assert.HasCount(2, overview.History);
+        Assert.AreEqual((2020, 53), (overview.History[0].Year, overview.History[0].Week));
+        Assert.AreEqual((17, 1004f), (overview.History[1].Games, overview.History[1].Rating));
+        Assert.AreEqual(1080d, overview.TopRating.Rating);
+        Assert.AreEqual(2, overview.LongestWinStreak.Count);
+        Assert.AreEqual(2, overview.LongestLoseStreak.Count);
+        Assert.AreEqual(-2, overview.CurrentStreak!.Count);
+        Assert.AreEqual("5", overview.Replays[0].ReplayHash);
+        Assert.AreEqual(3d, overview.AverageScanCount);
+        Assert.AreEqual(1, overview.ScanCountReplays);
     }
 
     [TestMethod]

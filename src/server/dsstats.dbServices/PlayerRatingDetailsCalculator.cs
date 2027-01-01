@@ -1,10 +1,10 @@
 using dsstats.shared;
-using System.Globalization;
 
 namespace dsstats.dbServices;
 
 internal static class PlayerRatingDetailsCalculator
 {
+    internal const int RecentReplayCount = 12;
     private static readonly TimePeriod _defaultGainTimePeriod = TimePeriod.Last90Days;
 
     // Replays must be ordered by Gametime, then ReplayId.
@@ -28,8 +28,6 @@ internal static class PlayerRatingDetailsCalculator
             if (includeRecent) ProcessLastReplays(state, ctx);
             ProcessSelfPlayer(state, ctx, includeHistory);
             if (includeRelationships) ProcessOtherPlayers(state, ctx);
-            if (includeHistory) ProcessStreaks(state, ctx);
-            if (includeHistory) ProcessTopRating(state, ctx);
         }
 
         return BuildFinalDetails(state);
@@ -64,7 +62,7 @@ internal static class PlayerRatingDetailsCalculator
     private static void ProcessLastReplays(StatsState s, ReplayContext ctx)
     {
         // Keep up to 12 most recent replays.
-        if (ctx.Index < ctx.TotalCount - 12)
+        if (ctx.Index < ctx.TotalCount - RecentReplayCount)
             return;
 
         var replay = ctx.Replay;
@@ -152,8 +150,9 @@ internal static class PlayerRatingDetailsCalculator
                 }
             }
 
-            // rating history entry
-            if (includeHistory) s.RatingHistory.Add((ctx.Replay.Gametime, (float)(ctx.SelfRating.RatingBefore + ctx.SelfRating.RatingDelta), ctx.SelfRating.Games));
+            if (includeHistory)
+                s.History.Add(ctx.Replay.Gametime, self.TeamId == ctx.Replay.WinnerTeam,
+                    ctx.SelfRating.RatingBefore + ctx.SelfRating.RatingDelta, ctx.SelfRating.Games);
         }
     }
 
@@ -221,103 +220,6 @@ internal static class PlayerRatingDetailsCalculator
         }
     }
 
-    private static void ProcessStreaks(StatsState s, ReplayContext ctx)
-    {
-        var self = ctx.SelfPlayer;
-        var selfRating = ctx.SelfRating;
-        if (self is null || selfRating is null)
-            return;
-
-        bool isWin = self.TeamId == ctx.Replay.WinnerTeam;
-
-        if (s.CurrentWin.Count == 0 && s.CurrentLose.Count == 0)
-        {
-            // initialize
-            if (isWin)
-            {
-                s.OnWinStreak = true;
-                s.CurrentWin.Count = 1;
-                s.CurrentWin.StartDate = ctx.Replay.Gametime;
-                s.CurrentWin.EndDate = ctx.Replay.Gametime;
-            }
-            else
-            {
-                s.OnWinStreak = false;
-                s.CurrentLose.Count = 1;
-                s.CurrentLose.StartDate = ctx.Replay.Gametime;
-                s.CurrentLose.EndDate = ctx.Replay.Gametime;
-            }
-            return;
-        }
-
-        if (isWin)
-        {
-            if (s.OnWinStreak)
-            {
-                // Continue win streak
-                s.CurrentWin.Count++;
-                s.CurrentWin.EndDate = ctx.Replay.Gametime;
-            }
-            else
-            {
-                // Switching from lose to win streak
-                // Only update BestLose if current lose streak was longer
-                if (s.CurrentLose.Count > s.BestLose.Count)
-                {
-                    s.BestLose = s.CurrentLose with { };
-                }
-                s.CurrentWin = new StreakPlayerStats
-                {
-                    Count = 1,
-                    StartDate = ctx.Replay.Gametime,
-                    EndDate = ctx.Replay.Gametime
-                };
-                s.OnWinStreak = true;
-            }
-        }
-        else
-        {
-            if (!s.OnWinStreak)
-            {
-                // Continue lose streak
-                s.CurrentLose.Count++;
-                s.CurrentLose.EndDate = ctx.Replay.Gametime;
-            }
-            else
-            {
-                // Switching from win to lose streak
-                // Only update BestWin if current win streak was longer
-                if (s.CurrentWin.Count > s.BestWin.Count)
-                {
-                    s.BestWin = s.CurrentWin with { };
-                }
-                s.CurrentLose = new StreakPlayerStats
-                {
-                    Count = 1,
-                    StartDate = ctx.Replay.Gametime,
-                    EndDate = ctx.Replay.Gametime
-                };
-                s.OnWinStreak = false;
-            }
-        }
-    }
-
-    private static void ProcessTopRating(StatsState s, ReplayContext ctx)
-    {
-        if (ctx.SelfRating is null)
-            return;
-
-        double newRating = ctx.SelfRating.RatingBefore + ctx.SelfRating.RatingDelta;
-        if (newRating > s.TopRating.Rating)
-        {
-            s.TopRating = new TopRating
-            {
-                Rating = newRating,
-                DateAchieved = ctx.Replay.Gametime
-            };
-        }
-    }
-
     private static RatingDetails BuildFinalDetails(StatsState s)
     {
         foreach (var gain in s.CommanderAvgGains.Values)
@@ -335,16 +237,7 @@ internal static class PlayerRatingDetailsCalculator
                 .Select(kvp => new CommanderCount { Commander = kvp.Key, Count = kvp.Value })
                 .ToList(),
 
-            Ratings = s.RatingHistory
-                .GroupBy(x => (Year: ISOWeek.GetYear(x.Date), Week: ISOWeek.GetWeekOfYear(x.Date)))
-                .Select(g => new RatingAtDateTime
-                {
-                    Year = g.Key.Year,
-                    Week = g.Key.Week,
-                    Games = g.Max(x => x.Games),
-                    Rating = g.Last().Rating
-                })
-                .ToList(),
+            Ratings = s.History.Ratings,
 
             Replays = s.LastReplays.AsEnumerable().Reverse().ToList(),
 
@@ -362,10 +255,10 @@ internal static class PlayerRatingDetailsCalculator
             PosStats = s.PosStats.Values.ToList(),
             AvgTeammateRating = s.TeammateRatingsCount == 0 ? 0 : (int)(s.TeammateRatings / s.TeammateRatingsCount),
             AvgOpponentRating = s.OpponentRatingsCount == 0 ? 0 : (int)(s.OpponentRatings / s.OpponentRatingsCount),
-            LongestWinStreak = s.BestWin.Count >= s.CurrentWin.Count ? s.BestWin : s.CurrentWin,
-            LongestLoseStreak = s.BestLose.Count >= s.CurrentLose.Count ? s.BestLose : s.CurrentLose,
-            CurrentStreak = s.OnWinStreak ? s.CurrentWin : s.CurrentLose with { Count = s.CurrentLose.Count * -1 },
-            TopRating = s.TopRating
+            LongestWinStreak = s.History.LongestWinStreak,
+            LongestLoseStreak = s.History.LongestLoseStreak,
+            CurrentStreak = s.History.CurrentStreak,
+            TopRating = s.History.TopRating
         };
 
         return details;
@@ -380,19 +273,11 @@ internal static class PlayerRatingDetailsCalculator
         public Dictionary<ToonIdRec, OtherPlayerStats> Teammates { get; } = new();
         public Dictionary<ToonIdRec, OtherPlayerStats> Opponents { get; } = new();
         public Dictionary<int, PosPlayerStats> PosStats { get; } = new();
-        public List<(DateTime Date, float Rating, int Games)> RatingHistory { get; } = new();
+        public PlayerRatingHistory History { get; } = new();
         public long TeammateRatings { get; set; } = 0;
         public long OpponentRatings { get; set; } = 0;
         public int TeammateRatingsCount { get; set; } = 0;
         public int OpponentRatingsCount { get; set; } = 0;
-
-        public bool OnWinStreak { get; set; }
-        public StreakPlayerStats CurrentWin { get; set; } = new();
-        public StreakPlayerStats CurrentLose { get; set; } = new();
-        public StreakPlayerStats BestWin { get; set; } = new();
-        public StreakPlayerStats BestLose { get; set; } = new();
-
-        public TopRating TopRating { get; set; } = new() { Rating = 0, DateAchieved = DateTime.MinValue };
 
         public DateTime Past90Days { get; set; }
     }
