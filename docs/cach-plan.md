@@ -223,7 +223,7 @@ coalesce within one host. The following cases have additional rules.
   keeps typed challenges locally. `SharedReplayPrerender` keeps a single-use
   entry and consumes its value atomically. Both use local memory with expiry.
 - Brawl history is private to the provider and read-only after construction.
-  HybridCache shares it locally without serialization. Each history snapshot
+  HybridCache reuses the same object on local hits. Each history snapshot
   owns a separate [bounded Matrix cache](../src/server/dsstats.dbServices/Stats/BrawlMatrixCache.cs)
   through a weak association. Concurrent misses for the same key share one
   calculation, even if the 32-entry cache declines the completed result.
@@ -236,6 +236,18 @@ coalesce within one host. The following cases have additional rules.
   reuses just the requested commander's map without deserializing the catalog.
   JSON fields are unchanged. C# callers must set these properties at construction
   or use a `with` expression. Horner and Nova still read live profiles.
+- [Breakpoint calculations](../src/server/dsstats.dbServices/Builds/PilotMatchups.cs)
+  iterate the immutable, ordered exposure rows from the 24-hour sample.
+  The builder deduplicates replay IDs before copying them to immutable arrays.
+  Unit totals use frozen dictionaries. The three-hour scenario cache and live
+  balance review still apply independently.
+- [Distribution scoring](../src/server/dsstats.dbServices/Builds/BuildsService.Priorities.cs)
+  shares frozen unit-pair counts for each observed combination of upgrade
+  levels. The three-hour sample is local only. HybridCache 10.0.0
+  [serializes on local writes to measure size](https://github.com/dotnet/extensions/blob/v10.0.0/src/Libraries/Microsoft.Extensions.Caching.Hybrid/Internal/DefaultHybridCache.StampedeStateT.cs#L288-L308).
+  JSON reads the counts as named rows during that step because tuple keys
+  cannot be JSON property names. Scoring uses the frozen lookup directly.
+  A distributed tier would need a format that also rebuilds these lookups.
 - The Windows service and arcade migration tool omit the optional arcade
   count cache. Scope validation exposed existing importer registration issues.
   The Windows service now uses one EF factory registration and a singleton
@@ -244,7 +256,7 @@ coalesce within one host. The following cases have additional rules.
 
 ## Local validation
 
-All five build targets above passed. The test solution passed 1,239 tests
+All five build targets above passed. The test solution passed 1,241 tests
 with 20 skipped. The test project still reports NuGet warning `NU1902` for
 [`System.Formats.Cbor` 9.0.0](https://github.com/advisories/GHSA-vmv3-wvjp-wqpj).
 Dependency resolution was checked in an isolated harness
@@ -342,3 +354,78 @@ Clearing the Brawl cache and collecting garbage released about 32.04 MB
 in all three versions. The larger initial live-memory delta includes
 process overhead whose exact source remains unconfirmed. The P1 changes
 primarily reduce temporary allocations under concurrent requests.
+
+### P2 benchmark rerun
+
+The P2 comparison used the same read-only local MySQL database and Release
+configuration. The baselines were `main` at `14d13f8a` and P1 at `ec49ec5c`.
+P2 was measured at `d80cafb6`. Both windows used Horner versus Nova at five
+minutes. The 90-day sample had 62 pairs and the all-time sample had 6,958.
+
+To exercise the daily sample independently of the scenario cache, each
+round started with empty caches and primed Weapons at enemy level zero.
+The next seven requests covered the remaining combinations of direction
+and enemy level. Repeating those seven measured completed scenario hits.
+The distribution workload averaged ten reads of a primed distribution.
+Each version ran in three fresh processes in rotating order, with one warmup
+and three measured rounds per window in each process. Figures below are
+medians of the nine per-round averages for a single request.
+
+| Workload | Main ms | P1 ms | P2 ms | Main bytes | P1 bytes | P2 bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 90 days, new scenario | 10.86 | 10.96 | 10.45 | 1,169,829 | 1,271,413 | 1,202,292 |
+| 90 days, scenario hit | 10.97 | 10.89 | 11.82 | 1,138,396 | 1,159,491 | 1,159,937 |
+| 90 days, distribution | 3.68 | 3.76 | 4.02 | 604,692 | 620,176 | 604,900 |
+| All time, new scenario | 6.94 | 11.30 | 7.28 | 1,226,632 | 4,395,122 | 1,312,915 |
+| All time, scenario hit | 6.52 | 6.65 | 6.51 | 1,139,444 | 1,223,020 | 1,223,120 |
+| All time, distribution | 6.01 | 5.94 | 5.78 | 2,433,032 | 2,567,974 | 2,445,856 |
+
+Serialized response checksums agreed across versions for all eight scenarios
+and the distribution, excluding only the distribution load timestamp.
+Each breakpoint request still made six live review queries. Warm distribution
+reads made none. Bytes measure cumulative managed allocations per request.
+
+For the all-time sample, switching scenarios allocated 70% fewer bytes than
+P1 and took 36% less time. Reuse of the observed pair counts reduced warm
+distribution allocations by 2.5% over 90 days and 4.8% over all time.
+The 90-day distribution and scenario-hit medians were slower, with overlapping
+timing ranges across the runs. Repeated hits bypass the paired sample entirely.
+
+The original four-query benchmark also ran three times per version.
+Timeline, Brawl, distribution and breakpoint results had the same counts
+and database reads across all nine runs. The following table compares
+the median first load in a fresh process with the median of three cache
+reloads after warmup in one process. A reload clears all local entries,
+including the paired sample, before measuring a new request.
+
+| Query | First load ms, main / P1 / P2 | Reload ms, main / P1 / P2 |
+| --- | ---: | ---: |
+| Timeline | 779 / 797 / 796 | 653 / 647 / 651 |
+| Brawl Matrix | 3,444 / 3,522 / 3,552 | 2,408 / 2,424 / 2,409 |
+| 90-day distribution | 293 / 315 / 332 | 40.9 / 43.4 / 41.1 |
+| 90-day breakpoints | 152 / 183 / 191 | 31.9 / 32.4 / 31.2 |
+| All-time distribution | — | 1,189 / 1,133 / 1,156 |
+| All-time breakpoints | — | 693 / 710 / 707 |
+
+First reads of both 90-day queries were slower than P1 in this sample.
+Cache reload times were mixed. The all-time distribution allocated 149.5 MB
+on reload versus 149.3 MB with P1. The all-time breakpoint reload allocated
+37.7 MB versus 41.0 MB with P1. These measurements include EF Core work.
+
+A separate memory check primed two all-time requests, then kept eight more
+equivalent samples cached under distinct upper rating bounds at or above the
+maximum. All returned 6,958 pairs. After each addition the harness forced
+collection and measured the change in live managed bytes. A breakpoint
+request adds a sample and one scenario. A distribution request adds one
+sample. The median change across eight additions estimates the incremental
+cost, with noise from runtime allocations and buffer pools.
+
+| Additional all-time request | Main | P1 | P2 |
+| --- | ---: | ---: | ---: |
+| Breakpoint sample and scenario | 1,683 KB | 656 KB | 428 KB |
+| Distribution sample | 192 KB | 149 KB | 213 KB |
+
+The frozen pair lookups use about 64 KB more live memory per all-time
+distribution than P1 in this check. They save about 122 KB of temporary
+allocations per warm calculation. Monitor the number of distinct cached
+distributions alongside the hit rate.
