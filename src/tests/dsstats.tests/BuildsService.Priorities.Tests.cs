@@ -18,6 +18,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using System.Collections.Frozen;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -137,7 +138,10 @@ public sealed partial class BuildsServiceTests
         // The average armies contain all four pairings. Only two were observed.
         var modeled = new PriorityScores();
         scoring.Score(modeled, army, army, left, right.ToCharArray(), 5,
-            new() { [(first, second)] = 2, [(second, first)] = 3 });
+            new Dictionary<(ArmyUnit, ArmyUnit), int>
+            {
+                [(first, second)] = 2, [(second, first)] = 3
+            }.ToFrozenDictionary());
         Assert.IsFalse(Step(modeled).Changes.Any(c => c.Attacker == "Adept" && c.Target == "Marine"));
         Assert.IsFalse(Step(modeled).Contributions.Any(c => c.Attacker == "Adept" && c.Target == "Marine"));
         Assert.IsTrue(Step(modeled).Changes.All(c => c.Comparable is 2 or 3));
@@ -616,6 +620,29 @@ public sealed partial class BuildsServiceTests
                 }));
             return WebUtility.HtmlDecode(panel.ToHtmlString());
         });
+    }
+
+    [TestMethod]
+    public async Task DistributionOverridesShareObservationsUntilThreeHourExpiry()
+    {
+        var clock = new ImpactClock { Now = DateTime.UtcNow.Date.AddHours(8) };
+        await using var f = await TestFixture.CreateAsync(clock);
+        await SeedPriorityMatch(f, 1, clock.Now.AddDays(-1));
+        var builds = PriorityBuilds();
+        builds.ToRating = Data.MaxBuildRating;
+        var request = new UpgradePriorityRequest(builds, true);
+        var original = await f.Service.GetUpgradePriorities(request);
+        Assert.AreEqual(1, original.Snapshots);
+
+        await SeedPriorityMatch(f, 2, clock.Now.AddDays(-1));
+        clock.Now = clock.Now.AddHours(2);
+        var changed = await f.Service.GetUpgradePriorities(request with { Enemy = new() { ["Ground Armor"] = 2 } });
+        Assert.AreEqual(1, changed.Snapshots);
+        Assert.AreEqual(original.UpdatedUtc, changed.UpdatedUtc);
+        AssertSameScores(original, await f.Service.GetUpgradePriorities(request));
+
+        clock.Now = clock.Now.AddHours(1);
+        Assert.AreEqual(2, (await f.Service.GetUpgradePriorities(request)).Snapshots);
     }
 
     [TestMethod]

@@ -2,6 +2,7 @@ using dsstats.db;
 using dsstats.shared;
 using dsstats.shared.UpgradeImpact;
 using Microsoft.EntityFrameworkCore;
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
@@ -37,7 +38,7 @@ public partial class BuildsService
             await foreach (var pair in Pairs(context, ratings, builds.Breakpoint, balance, ct))
                 distribution.Add(pair);
             return distribution.Snapshot();
-        }, CachePolicies.Stats, cancellationToken: token);
+        }, CachePolicies.LocalStats, cancellationToken: token);
         return sample.Calculate(balance.Matchup(builds.Interest, builds.Versus), own, enemy, request, token);
     }
 
@@ -72,13 +73,22 @@ public partial class BuildsService
             ours.Select(x => new UnitTotal(x.Key, x.Value)).ToImmutableArray(),
             theirs.Select(x => new UnitTotal(x.Key, x.Value)).ToImmutableArray(),
             frequencies.Select(x => new LevelFrequency(x.Key.Own, x.Key.Enemy, x.Value.Count,
-                x.Value.Pairs.Select(p => new PairCount(p.Key.Own, p.Key.Enemy, p.Value)).ToImmutableArray())).ToImmutableArray(),
+                x.Value.Pairs.ToFrozenDictionary())).ToImmutableArray(),
             [.. warnings], loaded, count);
     }
 
     private sealed record UnitTotal(ArmyUnit Unit, double Total);
-    private sealed record PairCount(ArmyUnit Own, ArmyUnit Enemy, int Count);
-    private sealed record LevelFrequency(string Own, string Enemy, int Count, ImmutableArray<PairCount> Pairs);
+    private sealed record LevelFrequency(string Own, string Enemy, int Count,
+        [property: System.Text.Json.Serialization.JsonIgnore] FrozenDictionary<(ArmyUnit Own, ArmyUnit Enemy), int> Pairs)
+    {
+        // HybridCache sizes local entries with JSON. Project the tuple keys only on write,
+        // so the shared snapshot keeps just one lookup per observed level combination.
+        public IEnumerable<PairCount> Observations =>
+            Pairs.Select(p => new PairCount(p.Key.Own, p.Key.Enemy, p.Value));
+    }
+
+    private readonly record struct PairCount(ArmyUnit Own, ArmyUnit Enemy, int Count);
+
     [ImmutableObject(true)]
     private sealed record DistributionSnapshot(ImmutableArray<UnitTotal> Ours, ImmutableArray<UnitTotal> Theirs,
         ImmutableArray<LevelFrequency> Frequencies, ImmutableArray<string> Warnings, DateTime Loaded, int Count)
@@ -94,8 +104,7 @@ public partial class BuildsService
             {
                 token.ThrowIfCancellationRequested();
                 model.Score(scores, a, b, own.Apply(observed.Own, request.Own),
-                    enemy.Apply(observed.Enemy, request.Enemy), observed.Count,
-                    observed.Pairs.ToDictionary(p => (p.Own, p.Enemy), p => p.Count));
+                    enemy.Apply(observed.Enemy, request.Enemy), observed.Count, observed.Pairs);
             }
             return scores.Result(Loaded, own, enemy, composition: true);
         }
