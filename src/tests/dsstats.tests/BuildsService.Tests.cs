@@ -181,6 +181,30 @@ public sealed partial class BuildsServiceTests
     }
 
     [TestMethod]
+    public async Task UnitLifeCostService_RefreshesDailyAndKeepsPilotProfilesLive()
+    {
+        var clock = new ImpactClock();
+        await using var fixture = await TestFixture.CreateAsync(clock);
+        var service = fixture.UnitLifeCostService;
+        foreach (var commander in new[] { Commander.Abathur, Commander.Horner, Commander.Nova })
+            await fixture.AddDsUnitAsync("Probe", commander, 100, 200);
+
+        var original = await service.GetUnitLifeCosts(Commander.Abathur);
+        foreach (var unit in fixture.Context.DsUnits.Where(u => u.Name == "Probe"))
+            unit.Cost = 300;
+        await fixture.Context.SaveChangesAsync();
+
+        clock.Now = clock.Now.AddHours(23);
+        Assert.AreSame(original, await service.GetUnitLifeCosts(Commander.Abathur));
+        Assert.AreEqual(100, original["Probe"].Cost);
+        foreach (var pilot in new[] { Commander.Horner, Commander.Nova })
+            Assert.AreEqual(300, (await service.GetUnitLifeCosts(pilot))["Probe"].Cost);
+
+        clock.Now = clock.Now.AddHours(1);
+        Assert.AreEqual(300, (await service.GetUnitLifeCosts(Commander.Abathur))["Probe"].Cost);
+    }
+
+    [TestMethod]
     public async Task UnitLifeCostService_CachesProjectionAndSeparatesCommanders()
     {
         await using var fixture = await TestFixture.CreateAsync();
@@ -202,6 +226,10 @@ public sealed partial class BuildsServiceTests
 
         var cachedAbathurUnits = await fixture.UnitLifeCostService.GetUnitLifeCosts(Commander.Abathur);
 
+        Assert.AreSame(abathurUnits, cachedAbathurUnits);
+        var json = System.Text.Json.JsonSerializer.Serialize(cachedAbathurUnits);
+        var copy = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, DsUnitLifeCostDto>>(json);
+        Assert.AreEqual(abathurUnits["SharedName"], copy!["SharedName"]);
         Assert.IsFalse(cachedAbathurUnits.ContainsKey("sharedname"));
         Assert.AreEqual(100, cachedAbathurUnits["SharedName"].Cost);
         Assert.AreEqual(200, cachedAbathurUnits["SharedName"].Life);

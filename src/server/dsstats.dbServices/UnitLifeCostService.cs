@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.ComponentModel;
 using dsstats.db;
 using dsstats.shared;
 using dsstats.shared.Interfaces;
@@ -11,8 +12,16 @@ public sealed class UnitLifeCostService(
     IDbContextFactory<DsstatsContext> contextFactory,
     HybridCache cache) : IUnitLifeCostService
 {
-    private const string CacheKey = "unit_life_costs_by_commander";
-    private static readonly IReadOnlyDictionary<string, DsUnitLifeCostDto> Empty = new Dictionary<string, DsUnitLifeCostDto>();
+    private const string CacheKey = "units:life-cost:v2";
+    private static readonly HybridCacheEntryOptions CatalogOptions = new()
+    {
+        Expiration = CachePolicies.Daily.Expiration,
+        Flags = HybridCacheEntryFlags.DisableDistributedCache
+    };
+
+    // The entire graph is frozen, including the init-only unit records.
+    [ImmutableObject(true)]
+    private sealed record Catalog(FrozenDictionary<Commander, FrozenDictionary<string, DsUnitLifeCostDto>> Units);
 
     public async Task<IReadOnlyDictionary<string, DsUnitLifeCostDto>> GetUnitLifeCosts(
         Commander commander,
@@ -28,32 +37,21 @@ public sealed class UnitLifeCostService(
             return current.DistinctBy(u => u.Name).ToFrozenDictionary(u => u.Name, StringComparer.Ordinal);
         }
 
-        var maps = await cache.GetOrCreateAsync(CacheKey, async ct =>
-        {
-            await using var context = await contextFactory.CreateDbContextAsync(ct);
-            var units = await context.DsUnits
-                .AsNoTracking()
-                .Select(unit => new DsUnitLifeCostDto
-                {
-                    Name = unit.Name,
-                    Commander = unit.Commander,
-                    Cost = unit.Cost,
-                    Life = unit.Life
-                })
-                .ToListAsync(ct);
+        var catalog = await cache.GetOrCreateAsync(CacheKey, LoadCatalog, CatalogOptions, cancellationToken: token);
+        return catalog.Units.GetValueOrDefault(commander) ?? FrozenDictionary<string, DsUnitLifeCostDto>.Empty;
+    }
 
-            return units
-                .GroupBy(unit => unit.Commander)
-                .ToDictionary(
-                    group => group.Key,
-                    group => (IReadOnlyDictionary<string, DsUnitLifeCostDto>)group
-                        .GroupBy(unit => unit.Name, StringComparer.Ordinal)
-                        .Select(group => group.First())
-                        .ToDictionary(unit => unit.Name, StringComparer.Ordinal));
-        }, CachePolicies.Daily, cancellationToken: token);
+    private async ValueTask<Catalog> LoadCatalog(CancellationToken token)
+    {
+        await using var context = await contextFactory.CreateDbContextAsync(token);
+        var units = await context.DsUnits.AsNoTracking()
+            .Where(u => u.Commander != Commander.Horner && u.Commander != Commander.Nova)
+            .Select(u => new DsUnitLifeCostDto { Commander = u.Commander, Name = u.Name, Life = u.Life, Cost = u.Cost })
+            .ToListAsync(token);
 
-        return maps.TryGetValue(commander, out var map)
-            ? map
-            : Empty;
+        return new Catalog(units.GroupBy(u => u.Commander).ToFrozenDictionary(
+            group => group.Key,
+            group => group.DistinctBy(u => u.Name, StringComparer.Ordinal)
+                .ToFrozenDictionary(u => u.Name, StringComparer.Ordinal)));
     }
 }
