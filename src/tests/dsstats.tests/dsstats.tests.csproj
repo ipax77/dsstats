@@ -21,6 +21,7 @@
     <None Include="..\..\tools\dsstats.aiEval\Cases\stats-v1.json" Link="AI\stats-cases.json" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
     <Compile Include="..\..\server\dsstats.web\AI\*.cs" Link="AI\%(Filename)%(Extension)" />
+    <Compile Include="..\..\server\dsstats.web\Components\Pages\SharedReplayPrerender.cs" Link="Web\SharedReplayPrerender.cs" />
     <Compile Include="..\..\maui\dsstats.maui\Services\MauiReplayMetadata.cs" Link="Maui\MauiReplayMetadata.cs" />
     <Compile Include="..\..\maui\dsstats.maui\Services\MauiReplayDiscovery.cs" Link="Maui\MauiReplayDiscovery.cs" />
     <Compile Include="..\..\maui\dsstats.maui\Services\WatchService.cs" Link="Maui\WatchService.cs" />

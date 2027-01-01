@@ -3,6 +3,7 @@
 @using dsstats.weblib.Replays
 @using dsstats.weblib.Players
 @inject dsstats.shared.Interfaces.IReplayRepository Repository
+@inject Microsoft.Extensions.Caching.Memory.IMemoryCache Cache
 @inject IConfiguration Configuration
 @rendermode InteractiveServer
 @implements IDisposable
@@ -26,7 +27,7 @@
 {
     <div class="ds-detail-view my-3" style="background-color: var(--detail-surface);">
         <ReplayComponent @key="details" ReplayDetails="details" ModalPresentation="true" IsCloseable="false"
-                         OnPlayerRequest="e => players?.Show(e)" OnPlayerProfileRequest="e => players?.ShowProfile(e)" />
+                         OnPlayerRequest="e => players?.Show(e)" OnPlayerProfileRequest="e => players?.ShowProfile(e) ?? Task.CompletedTask" />
     </div>
     <PlayerModal @ref="players" />
     <button class="btn btn-outline-light" @onclick="Retry">Refresh replay</button>
@@ -45,17 +46,31 @@ else
 
 @code {
     [Parameter] public string Digest { get; set; } = "";
+    [PersistentState] public Guid? PrerenderKey { get; set; }
     [CascadingParameter] private HttpContext? RequestContext { get; set; }
     private PlayerModal? players;
     private ReplayDetails? details;
     private bool waiting;
     private CancellationTokenSource? lookup;
+    private string? loadedDigest;
     private string Address => MatchHashV1.Url(Configuration["ReplaySharing:WebOrigin"] ?? "https://dsstats.pax77.org", Digest);
 
-    protected override Task OnParametersSetAsync()
+    protected override async Task OnParametersSetAsync()
     {
         if (RequestContext != null) RequestContext.Response.Headers.CacheControl = "no-store";
-        return Retry();
+        if (loadedDigest == Digest) return;
+        loadedDigest = Digest;
+
+        if (PrerenderKey is { } key)
+        {
+            PrerenderKey = null;
+            details = SharedReplayPrerender.Take(Cache, key, Digest);
+            if (details != null) return;
+        }
+
+        await Retry();
+        if (!RendererInfo.IsInteractive && details != null)
+            PrerenderKey = SharedReplayPrerender.Store(Cache, details);
     }
 
     private async Task Retry()
