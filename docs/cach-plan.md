@@ -25,7 +25,7 @@ plus manual lookups, writes and invalidation. An isolated .NET 10 probe used
 | Observation | Consequence |
 | --- | --- |
 | Representative Count, Winrate, Synergy, Timeline, dashboard, player, build and priority responses retained the tested values. Repeated reads returned separate instances. | Verify values and database query counts. Measure allocation costs on realistic data. |
-| The unit-cost `FrozenDictionary` failed to deserialize. | Cache a serializable representation and verify lookup semantics. |
+| The unit-cost `FrozenDictionary` failed to deserialize. | Share an immutable, local-only catalog and verify lookup semantics. |
 | `PairedSample` lost collection contents. A populated tuple-keyed dictionary threw during serialization. | Map the full sample to an explicit snapshot before caching it. |
 | Removing a key while its factory was running allowed later callers to receive the old result. | Use versioned keys for invalidation that must survive concurrent reads. |
 | Cancelling one caller left another caller able to complete a shared load. | Use the factory token throughout the shared work. |
@@ -111,7 +111,7 @@ group with its tests and keep each change independently buildable.
 | [x] | [Builds and timings](../src/server/dsstats.dbServices/Builds/BuildsService.cs) | 24 h | Distinguish spawn and anecdotal flags. Reapply current life and cost to fresh compositions |
 | [x] | [Player queries](../src/server/dsstats.dbServices/PlayerService.cs) | 1 h leaderboard, 12 h strength, 20 h max rank, 24 h distribution | Restrict leaderboard caching to eligible top requests. Give max-rank loads their own context |
 | [x] | [Patch notes](../src/server/dsstats.dbServices/PatchNotesService.cs) | 24 h | Preserve name ordering and distinctness. Cache the latest 50 dates before slicing |
-| [x] | [Unit life and cost](../src/server/dsstats.dbServices/UnitLifeCostService.cs) | 24 h | Keep Horner and Nova live. Test duplicate names and ordinal lookup with a serializable map |
+| [x] | [Unit life and cost](../src/server/dsstats.dbServices/UnitLifeCostService.cs) | 24 h | Keep Horner and Nova live. Reuse a frozen catalog with ordinal lookup and first-match handling for duplicate names |
 | [x] | [Top replays](../src/server/dsstats.dbServices/ReplayRepository.cs) | 1 h | Preserve landing-page eligibility and identity revision. Cache only nonempty successful reads |
 | [x] | [Ratings preview](../src/server/dsstats.web/Components/Pages/RatingsPage.razor) | 15 min | Key by region, realm, ID and rating type. Preserve the 3-second timeout and skip missing profiles |
 
@@ -224,9 +224,18 @@ coalesce within one host. The following cases have additional rules.
   entry and consumes its value atomically. Both use local memory with expiry.
 - Brawl history is private to the provider and read-only after construction.
   HybridCache shares it locally without serialization. Each history snapshot
-  owns a separate bounded Matrix cache through a weak association. Expiring
-  history also retires its Matrix results. Timeline shares immutable steps
-  and creates fresh response lists for each caller.
+  owns a separate [bounded Matrix cache](../src/server/dsstats.dbServices/Stats/BrawlMatrixCache.cs)
+  through a weak association. Concurrent misses for the same key share one
+  calculation, even if the 32-entry cache declines the completed result.
+  The last waiter to cancel removes the pending calculation and signals it
+  to stop. A late completion cannot replace a retry or a refreshed snapshot.
+  Example pages still bypass the Matrix cache.
+- Timeline shares immutable steps and creates fresh response lists for each caller.
+- The unit life and cost catalog uses local-only HybridCache with frozen
+  dictionaries and init-only `DsUnitLifeCostDto` records. A warm lookup
+  reuses just the requested commander's map without deserializing the catalog.
+  JSON fields are unchanged. C# callers must set these properties at construction
+  or use a `with` expression. Horner and Nova still read live profiles.
 - The Windows service and arcade migration tool omit the optional arcade
   count cache. Scope validation exposed existing importer registration issues.
   The Windows service now uses one EF factory registration and a singleton
@@ -235,14 +244,14 @@ coalesce within one host. The following cases have additional rules.
 
 ## Local validation
 
-All five build targets above passed. The test solution passed 1,236 tests
+All five build targets above passed. The test solution passed 1,239 tests
 with 20 skipped. The test project still reports NuGet warning `NU1902` for
 [`System.Formats.Cbor` 9.0.0](https://github.com/advisories/GHSA-vmv3-wvjp-wqpj).
 Dependency resolution was checked in an isolated harness
 using the relevant registrations from all six hosts. The checks did not
 start workers, run migrations or launch the desktop UI.
 
-### MySQL comparison
+### Initial MySQL comparison (before the P1 fixes)
 
 A read-only Release-mode sample used separate processes for the original
 implementation (`14d13f8a`) and HybridCache. Each operation ran once with a
@@ -270,3 +279,66 @@ Cold reads took longer and live memory increased in this sample. A single
 run cannot establish a latency trend. The concurrency tests verify the
 benefit of sharing an in-flight load. Monitor memory, especially during Brawl
 refresh, and cold latency alongside query counts during rollout.
+
+### P1 benchmark rerun
+
+The comparison used `main` at `14d13f8a`, HybridCache before the two fixes
+at `9f86f787`, and the revised code at `b7497bf1`. Three Release processes ran
+per version in rotating order against local MySQL using read-only queries.
+The table reports medians. Allocations are cumulative across each group of
+callers. They do not measure peak memory or the retained size of an entry.
+
+| Workload | Main | Before fixes | After fixes |
+| --- | ---: | ---: | ---: |
+| Warm Abathur catalog lookup, bytes per call | 248 | 67,502 | 256 |
+| Warm Abathur catalog lookup, µs per call | 0.80 | 1,075 | 0.48 |
+| Four Matrix requests, cold history, MB allocated | 954.2 | 958.6 | 509.4 |
+| Four Matrix requests, cold history, ms elapsed | 3,842 | 3,770 | 3,341 |
+| Four Matrix misses, warm history, MB allocated | 789.2 | 789.3 | 197.6 |
+| Four Matrix misses, warm history, ms elapsed | 702 | 880 | 616 |
+| Four Matrix hits, warm history, ms elapsed | 0.18 | 0.16 | 0.20 |
+| Single Matrix miss, warm history, MB allocated | 197.3 | 197.3 | 197.2 |
+
+The catalog test primed the map, ran ten warmups and averaged 100 reads.
+All versions returned 15 Abathur entries with matching cost and life totals
+and zero warm queries. Sub-microsecond timings vary between runs.
+
+The Matrix test synchronized four callers requesting all-time Brawl data
+(140,306 games), toggled leavers to miss only the Matrix cache, then repeated
+the same request. All versions read history with 46 queries and issued zero
+further queries for the two warm-history groups. Both miss groups produced
+one shared response in the revised version and four distinct responses in
+each baseline. One calculation still allocates about 197 MB. Different
+filters can still run concurrently.
+
+The original single-request benchmark also ran three times per version.
+All nine runs returned the same counts and query totals as the initial
+comparison. The following are median first reads in a fresh process, with
+ten warm calls following each first read.
+
+| Query | Main ms | Before fixes ms | After fixes ms | Warm bytes per call before → after fixes |
+| --- | ---: | ---: | ---: | ---: |
+| Timeline | 837 | 838 | 794 | 4,856 → 4,856 |
+| Brawl Matrix | 3,563 | 3,573 | 3,470 | 2,148 → 2,500 |
+| Upgrade distribution | 296 | 339 | 309 | 620,392 → 620,392 |
+| Breakpoints | 152 | 188 | 187 | 1,173,496 → 1,173,689 |
+
+The coordinator added about 350 bytes to a warm Matrix hit in this sample.
+The single-request timing differences are small or noisy. The repeatable
+benefits were fewer duplicate calculations and lower catalog allocations.
+
+To distinguish process startup from cache refresh, a separate run warmed up
+each operation once and then cleared the local cache before three more
+loads in the same process. Median reload times were as follows.
+
+| Query | Main ms | Before fixes ms | After fixes ms |
+| --- | ---: | ---: | ---: |
+| Timeline | 646 | 646 | 661 |
+| Brawl Matrix | 2,449 | 2,362 | 2,447 |
+| Upgrade distribution | 40.8 | 45.4 | 41.8 |
+| Breakpoints | 32.1 | 33.7 | 31.2 |
+
+Clearing the Brawl cache and collecting garbage released about 32.04 MB
+in all three versions. The larger initial live-memory delta includes
+process overhead whose exact source remains unconfirmed. The P1 changes
+primarily reduce temporary allocations under concurrent requests.
