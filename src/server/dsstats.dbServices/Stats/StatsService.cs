@@ -62,40 +62,29 @@ public sealed class StatsService(IEnumerable<IStatsProvider> providers) : IStats
 
 public static class StatsRequestExtensions
 {
-    public static string GetMemKey(this StatsRequest request, StatsType statsType)
-        => GetMemKey(request, statsType, includeInterest: true);
-
-    public static string GetMemKeyWithoutInterest(this StatsRequest request, StatsType statsType)
-        => GetMemKey(request, statsType, includeInterest: false);
-
-    private static string GetMemKey(this StatsRequest request, StatsType statsType, bool includeInterest)
+    public static string GetMemKey(this StatsRequest request, StatsType statsType, ToonIdDto? player = null)
     {
-        var interestPart = includeInterest ? request.Interest.ToString() : "all";
+        var scope = player is null ? "global"
+            : FormattableString.Invariant($"player|{player.Region}|{player.Realm}|{player.Id}");
+        var interest = statsType is StatsType.Synergy or StatsType.Timeline ? "all" : request.Interest.ToString();
+        var key = FormattableString.Invariant($"stats:v2:{statsType}|{scope}|{request.RatingType}|{interest}|{request.WithLeavers}");
         if (statsType == StatsType.Brawl && request.Brawl is { } b)
         {
             var f = BrawlStatsProvider.ResolveFilter(request);
-            return FormattableString.Invariant($"Brawl:v1|{request.RatingType}|{interestPart}|{request.WithLeavers}|{f.FromDate:yyyyMMdd}|{f.ToDate:yyyyMMdd}|{f.RatingFrom}-{f.RatingTo}|{f.TeamRatingFrom}-{f.TeamRatingTo}|{f.DurationFrom}-{f.DurationTo}|{f.Exp2WinFrom}-{f.Exp2WinTo}|{b.View}|{b.RegionId}|{b.IncludeScheduled}|{b.Exact}|{BrawlStatsOptions.Key(b.Modifiers)}|{b.Page}");
+            return key + FormattableString.Invariant($"|{f.FromDate.Ticks}|{f.ToDate.Ticks}|{f.HasToDate}|{f.RatingFrom}|{f.RatingTo}|{f.TeamRatingFrom}|{f.TeamRatingTo}|{f.DurationFrom}|{f.DurationTo}|{f.Exp2WinFrom}|{f.Exp2WinTo}|{b.View}|{b.RegionId}|{b.IncludeScheduled}|{b.Exact}|{BrawlStatsOptions.Key(b.Modifiers)}|{b.Page}");
         }
 
-        var comparisonPart = request.Comparison is null
-            ? string.Empty
-            : $"|compare:{request.Comparison.ChangeDate:yyyy-MM-dd}:{request.Comparison.AfterToDate:yyyy-MM-dd}";
+        if (request.Comparison is { } comparison)
+            key += FormattableString.Invariant($"|compare|{comparison.ChangeDate.Date.Ticks}|{comparison.AfterToDate.Date.Ticks}");
 
-        if (request.Filter is null)
-        {
-            return $"{statsType}:{request.TimePeriod}|{request.RatingType}|{interestPart}|{request.WithLeavers}{comparisonPart}";
-        }
+        if (request.Filter is not { } filter)
+            return $"{key}|period|{request.TimePeriod}";
 
-        return $"{statsType}:{request.RatingType}|{interestPart}|{request.WithLeavers}"
-            + $"{request.Filter.DateRange.From:yyyy-MM-dd}|{request.Filter.DateRange.To:yyyy-MM-dd}"
-            + $"{request.Filter.RatingRange.From}|{request.Filter.RatingRange.To}"
-            + $"{request.Filter.DurationRange.From}|{request.Filter.DurationRange.To}"
-            + $"{request.Filter.Exp2WinRange.From}|{request.Filter.Exp2WinRange.To}"
-            + $"{request.Filter.TeamRatingRange.From}|{request.Filter.TeamRatingRange.To}"
-            + comparisonPart;
+        return key
+            + FormattableString.Invariant($"|dates|{filter.DateRange.From.Ticks}|{filter.DateRange.To.Ticks}")
+            + FormattableString.Invariant($"|rating|{filter.RatingRange.From}|{filter.RatingRange.To}")
+            + FormattableString.Invariant($"|duration|{filter.DurationRange.From}|{filter.DurationRange.To}")
+            + FormattableString.Invariant($"|exp|{filter.Exp2WinRange.From}|{filter.Exp2WinRange.To}")
+            + FormattableString.Invariant($"|team|{filter.TeamRatingRange.From}|{filter.TeamRatingRange.To}");
     }
 }
-
-
-
-

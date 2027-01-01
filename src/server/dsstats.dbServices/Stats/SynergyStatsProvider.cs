@@ -11,7 +11,7 @@ public sealed class SynergyStatsProvider(IDbContextFactory<DsstatsContext> conte
 
     public override async Task<SynergyResponse> GetStatsAsync(StatsRequest request, CancellationToken token = default)
     {
-        var memKey = request.GetMemKeyWithoutInterest(StatsType);
+        var memKey = request.GetMemKey(StatsType);
 
         return await memoryCache.GetOrCreateAsync(memKey, async entry =>
         {
@@ -24,7 +24,7 @@ public sealed class SynergyStatsProvider(IDbContextFactory<DsstatsContext> conte
 
     public override async Task<SynergyResponse> GetUserStatsAsync(StatsRequest request, ToonIdDto toonId, CancellationToken token = default)
     {
-        var memKey = request.GetMemKeyWithoutInterest(StatsType) + $"|{toonId.Id}|{toonId.Realm}|{toonId.Region}";
+        var memKey = request.GetMemKey(StatsType, toonId);
 
         return await memoryCache.GetOrCreateAsync(memKey, async entry =>
         {

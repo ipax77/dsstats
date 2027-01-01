@@ -319,7 +319,7 @@ public class WinrateStatsProvider(IDbContextFactory<DsstatsContext> contextFacto
 
     public override async Task<WinrateResponse> GetUserStatsAsync(StatsRequest request, ToonIdDto toonId, CancellationToken token = default)
     {
-        var memKey = request.GetMemKey(StatsType) + $"|{toonId.Id}|{toonId.Realm}|{toonId.Region}";
+        var memKey = request.GetMemKey(StatsType, toonId);
 
         return await memoryCache.GetOrCreateAsync(memKey, async entry =>
         {

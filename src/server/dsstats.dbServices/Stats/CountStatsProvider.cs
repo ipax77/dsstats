@@ -29,9 +29,7 @@ public class CountStatsProvider(IDbContextFactory<DsstatsContext> contextFactory
 
     private async Task<CountResponse> GetCountsAsync(StatsRequest request, ToonIdDto? toonId, CancellationToken token)
     {
-        var memKey = request.GetMemKey(StatsType);
-        if (toonId != null)
-            memKey += $"|{toonId.Id}|{toonId.Realm}|{toonId.Region}";
+        var memKey = request.GetMemKey(StatsType, toonId);
 
         return await memoryCache.GetOrCreateAsync(memKey, async entry =>
         {
