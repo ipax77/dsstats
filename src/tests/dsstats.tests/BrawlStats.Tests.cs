@@ -77,6 +77,28 @@ public sealed class BrawlStatsTests
     }
 
     [TestMethod]
+    public async Task ZeratulIsExcludedFromBrawlStatsWithoutDroppingOtherPlayers()
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+        await SeedReplayAsync(fixture.Context, 1, Date, GameMode.BrawlCommanders, ratingType: RatingType.Brawl,
+            team2: [Commander.Dehaka, Commander.Zagara, Commander.Zeratul]);
+        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var request = Request("Aura");
+        var result = await provider.GetStatsAsync(request);
+
+        Assert.AreEqual(1, result.Coverage.ExcludedCommanders);
+        Assert.AreEqual(5, result.Baselines.Values.Sum(sample => sample.Appearances));
+        Assert.IsFalse(result.Baselines.ContainsKey(Commander.Zeratul));
+        var aura = result.Columns.Single(column => column.Key == "Aura");
+        Assert.IsFalse(aura.Cells.ContainsKey(Commander.Zeratul));
+        Assert.AreEqual(1, aura.Cells[Commander.Zagara].With.Appearances);
+
+        request.Interest = Commander.Zeratul;
+        request.Brawl = request.Brawl! with { View = BrawlStatsView.Examples };
+        Assert.IsNotNull(BrawlStatsOptions.Validate(request));
+    }
+
+    [TestMethod]
     public async Task RepeatsMirrorsAndUnknownGamesKeepSeparateDenominators()
     {
         await using var fixture = await TestFixture.CreateAsync();

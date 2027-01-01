@@ -82,6 +82,30 @@ prove the correctness of old links or reassign them. Production-scale runtime
 of the revised full historical pass has not been benchmarked; it is not part
 of normal daily matching.
 
+## Rerunning the live crawl
+
+After an interrupted crawl, send an authenticated POST with an empty body.
+
+```http
+POST /api10/Admin/trigger-arcade-crawl
+Authorization: <value of dsstats:AdminAuth>
+```
+
+The API starts a fresh NA and EU crawl from the newest lobbies back to UTC
+midnight five days ago. It checks existing lobby keys, imports missing games
+and matches new results to uploads. Duplicate cleanup and the full rating
+rebuild remain on their normal schedule. Avoid starting a manual run close
+to 03:30 UTC because the scheduled job skips its run if the lock is held.
+
+HTTP `200` with `{"started":true}` confirms acceptance. Check the two
+`SC2Arcade crawl finished` log entries for `stopReason=DateCutoffReached`
+and `requestFailures=0`. A regional error can stop both regions even when
+the background task returns normally.
+
+HTTP `409` reports `already running` when an Arcade job holds the lock or
+`crawling disabled` when `SC2Arcade:CrawlEnabled` is false. An invalid or
+missing key returns `401`. The usual admin rate limit applies.
+
 ## Running recovery through the admin API
 
 Send an authenticated POST with no request body:

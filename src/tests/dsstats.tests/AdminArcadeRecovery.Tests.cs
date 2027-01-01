@@ -11,6 +11,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using sc2arcade.crawler;
 
 namespace dsstats.tests;
 
@@ -26,11 +27,72 @@ public class AdminArcadeRecoveryTests
     {
         using var fixture = new Fixture(expected);
         var controller = fixture.Controller(provided);
+        Assert.IsInstanceOfType<UnauthorizedResult>(controller.TriggerArcadeCrawl());
         Assert.IsInstanceOfType<UnauthorizedResult>(controller.TriggerArcadeMatchRecovery());
         Assert.IsInstanceOfType<UnauthorizedResult>(controller.TriggerFullRatingCalculation());
         Assert.IsInstanceOfType<UnauthorizedResult>(await controller.TriggerUpgradeImpact(null!, default));
+        fixture.Crawler.VerifyNoOtherCalls();
         fixture.Ratings.VerifyNoOtherCalls();
         Assert.IsFalse(fixture.Job.IsRunning);
+    }
+
+    [TestMethod]
+    public async Task Crawl_UsesScheduledWindowAndExcludesOtherJobsWithoutRunningMaintenance()
+    {
+        using var fixture = new Fixture();
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Crawler.Setup(c => c.GetLobbyHistory(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .Returns(pending.Task);
+        var controller = fixture.Controller("secret");
+        var cutoff = DateTime.UtcNow.Date.AddDays(-5);
+        try
+        {
+            Assert.IsInstanceOfType<OkObjectResult>(controller.TriggerArcadeCrawl());
+            var latestCutoff = DateTime.UtcNow.Date.AddDays(-5);
+            fixture.Crawler.Verify(c => c.GetLobbyHistory(
+                It.Is<DateTime>(d => d.Kind == DateTimeKind.Utc && (d == cutoff || d == latestCutoff)),
+                It.IsAny<CancellationToken>()), Times.Once);
+            Assert.IsTrue(fixture.Job.IsRunning);
+            Assert.IsInstanceOfType<ConflictObjectResult>(controller.TriggerArcadeCrawl());
+            Assert.IsInstanceOfType<ConflictObjectResult>(controller.TriggerArcadeMatchRecovery());
+            Assert.IsInstanceOfType<ConflictObjectResult>(controller.TriggerFullRatingCalculation());
+            Assert.IsFalse(await fixture.Job.RunAsync());
+            Assert.IsFalse(await fixture.Job.RunCalcAsync());
+        }
+        finally
+        {
+            pending.TrySetResult();
+            await WaitForCompletion(fixture.Job);
+        }
+
+        fixture.Crawler.VerifyNoOtherCalls();
+        fixture.Import.VerifyNoOtherCalls();
+        fixture.Ratings.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public void Crawl_RespectsDisabledConfiguration()
+    {
+        using var fixture = new Fixture(crawlEnabled: false);
+        Assert.IsInstanceOfType<ConflictObjectResult>(fixture.Controller("secret").TriggerArcadeCrawl());
+        Assert.IsFalse(fixture.Job.IsRunning);
+        fixture.Crawler.VerifyNoOtherCalls();
+    }
+
+    [TestMethod]
+    public async Task Crawl_ReleasesLockAfterFailureAndAllowsRetry()
+    {
+        using var fixture = new Fixture();
+        fixture.Crawler.SetupSequence(c => c.GetLobbyHistory(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("crawl failed"))
+            .Returns(Task.CompletedTask);
+        var controller = fixture.Controller("secret");
+        Assert.IsInstanceOfType<OkObjectResult>(controller.TriggerArcadeCrawl());
+        await WaitForCompletion(fixture.Job);
+        Assert.IsInstanceOfType<OkObjectResult>(controller.TriggerArcadeCrawl());
+        await WaitForCompletion(fixture.Job);
+        fixture.Crawler.Verify(c => c.GetLobbyHistory(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
     }
 
     [TestMethod]
@@ -54,6 +116,7 @@ public class AdminArcadeRecoveryTests
             Assert.IsTrue(fixture.Job.IsRunning);
             fixture.Ratings.Verify(r => r.FindSc2ArcadeMatches(), Times.Once);
             fixture.Ratings.Verify(r => r.CreateRatings(), Times.Never);
+            Assert.IsInstanceOfType<ConflictObjectResult>(controller.TriggerArcadeCrawl());
             Assert.IsInstanceOfType<ConflictObjectResult>(controller.TriggerArcadeMatchRecovery());
             Assert.IsInstanceOfType<ConflictObjectResult>(controller.TriggerFullRatingCalculation());
             Assert.IsFalse(await fixture.Job.RunCalcAsync());
@@ -172,16 +235,19 @@ public class AdminArcadeRecoveryTests
 
     private sealed class Fixture : IDisposable
     {
-        private readonly ServiceProvider services = new ServiceCollection().BuildServiceProvider();
+        private readonly ServiceProvider services;
         private readonly IConfiguration configuration;
+        public Mock<ICrawlerService> Crawler { get; } = new();
         public Mock<IImportService> Import { get; } = new();
         public Mock<IRatingService> Ratings { get; } = new();
         public ArcadeJobService Job { get; }
 
-        public Fixture(string? adminKey = "secret")
+        public Fixture(string? adminKey = "secret", bool? crawlEnabled = null)
         {
-            configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-                { ["dsstats:AdminAuth"] = adminKey }).Build();
+            services = new ServiceCollection().AddScoped(_ => Crawler.Object).BuildServiceProvider(validateScopes: true);
+            var settings = new Dictionary<string, string?> { ["dsstats:AdminAuth"] = adminKey };
+            if (crawlEnabled.HasValue) settings["SC2Arcade:CrawlEnabled"] = crawlEnabled.Value.ToString();
+            configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
             Job = new(services.GetRequiredService<IServiceScopeFactory>(), Import.Object, Ratings.Object,
                 NullLogger<ArcadeJobService>.Instance, configuration);
         }

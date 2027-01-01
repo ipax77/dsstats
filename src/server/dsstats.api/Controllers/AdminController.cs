@@ -31,6 +31,23 @@ public class AdminController(
         return Ok(new { started = true });
     }
 
+    [HttpPost("trigger-arcade-crawl")]
+    [EnableRateLimiting("admin")]
+    public IActionResult TriggerArcadeCrawl()
+    {
+        if (!IsAuthorized())
+        {
+            return Unauthorized();
+        }
+
+        if (!arcadeJobService.TryStartCrawl(out var reason))
+        {
+            return Conflict(new { started = false, reason });
+        }
+
+        return Ok(new { started = true });
+    }
+
     [HttpPost("trigger-arcade-match-recovery")]
     [EnableRateLimiting("admin")]
     public IActionResult TriggerArcadeMatchRecovery()

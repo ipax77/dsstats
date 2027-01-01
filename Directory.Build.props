@@ -5,10 +5,10 @@
     <DsstatsParserLine>4</DsstatsParserLine>
 
     <DsstatsParserPatch>0</DsstatsParserPatch>
-    <DsstatsMyDsstatsPatch>7</DsstatsMyDsstatsPatch>
-    <DsstatsServicePatch>5</DsstatsServicePatch>
-    <DsstatsMauiPatch>7</DsstatsMauiPatch>
-    <DsstatsServerPatch>9</DsstatsServerPatch>
+    <DsstatsMyDsstatsPatch>8</DsstatsMyDsstatsPatch>
+    <DsstatsServicePatch>6</DsstatsServicePatch>
+    <DsstatsMauiPatch>8</DsstatsMauiPatch>
+    <DsstatsServerPatch>10</DsstatsServerPatch>
 
     <DsstatsVersionBase>$(DsstatsVersionMajor).$(DsstatsParserLine)</DsstatsVersionBase>
     <DsstatsParserVersion>$(DsstatsVersionBase).$(DsstatsParserPatch)</DsstatsParserVersion>

@@ -14,6 +14,20 @@ public class ArcadeJobService(
     private readonly SemaphoreSlim _lock = new(1, 1);
 
     public bool IsRunning => _lock.CurrentCount == 0;
+    private bool CrawlEnabled => configuration.GetValue("SC2Arcade:CrawlEnabled", true);
+
+    public bool TryStartCrawl(out string? reason)
+    {
+        if (!CrawlEnabled)
+        {
+            reason = "crawling disabled";
+            return false;
+        }
+
+        var started = TryStartJob(() => CrawlAsync(CancellationToken.None), "Manual Arcade crawl");
+        reason = started ? null : "already running";
+        return started;
+    }
 
     /// <summary>
     /// Starts explicit historical matching followed by ratings/counts publication.
@@ -53,6 +67,13 @@ public class ArcadeJobService(
         }
     }
 
+    private async Task CrawlAsync(CancellationToken token)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var crawler = scope.ServiceProvider.GetRequiredService<ICrawlerService>();
+        await crawler.GetLobbyHistory(DateTime.UtcNow.Date.AddDays(-5), token);
+    }
+
     private async Task RunMatchRecoveryAsync()
     {
         await ratingService.FindSc2ArcadeMatches();
@@ -75,12 +96,9 @@ public class ArcadeJobService(
         try
         {
             logger.LogInformation("Arcade job started.");
-            using var scope = scopeFactory.CreateAsyncScope();
-
-            if (configuration.GetValue("SC2Arcade:CrawlEnabled", true))
+            if (CrawlEnabled)
             {
-                var crawlerService = scope.ServiceProvider.GetRequiredService<ICrawlerService>();
-                await crawlerService.GetLobbyHistory(DateTime.UtcNow.Date.AddDays(-5), token);
+                await CrawlAsync(token);
             }
             else
             {

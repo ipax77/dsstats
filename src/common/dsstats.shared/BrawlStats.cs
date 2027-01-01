@@ -19,7 +19,7 @@ public sealed record BrawlStatsOptions
     public static string Key(IEnumerable<string> names) => string.Join(",", names.Order(StringComparer.Ordinal));
 
     public static bool IsCommander(Commander commander) =>
-        commander is >= Commander.Abathur and < Commander.Random && Enum.IsDefined(commander);
+        commander is >= Commander.Abathur and < Commander.Random and not Commander.Zeratul && Enum.IsDefined(commander);
 
     public static string? Validate(StatsRequest request)
     {

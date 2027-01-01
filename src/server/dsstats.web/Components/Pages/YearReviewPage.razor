@@ -6,7 +6,7 @@
 @using dsstats.weblib.Replays
 @using dsstats.weblib.Players.Profile
 @using static dsstats.shared.YearHighlight
-@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@rendermode InteractiveServer
 @implements IDisposable
 @inject IYearReviewService Reviews
 @inject IReplayRepository Replays
@@ -189,7 +189,7 @@
     private int replayVersion;
     private int currentIndex = -1;
     private string? openingHash, failedHash;
-    private bool loading, failed;
+    private bool loading = true, failed;
     private bool Personal => Toon.HasValue;
     private RenderFragment PlayerName(HighlightPlayer player) => @<text>
         @if (!Personal && player.ToonId is { } toon)
@@ -217,7 +217,8 @@
         : failedHash is not null ? "Couldn’t load replay. Use the arrows to retry."
         : $"2026 · {currentIndex + 1} of {playlist.Length} · {playlist[currentIndex].Title}";
 
-    protected override Task OnParametersSetAsync() => LoadAsync();
+    protected override Task OnParametersSetAsync() =>
+        RendererInfo.IsInteractive ? LoadAsync() : Task.CompletedTask;
 
     private async Task LoadAsync()
     {
