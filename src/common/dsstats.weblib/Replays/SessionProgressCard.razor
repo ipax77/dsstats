@@ -194,7 +194,8 @@
     [Parameter] public int RefreshVersion { get; set; }
     [Parameter] public EventCallback EnableUpload { get; set; }
     [Parameter] public EventCallback<string> OpenReplay { get; set; }
-    [Parameter] public EventCallback<ReplayDetails> RatingsLoaded { get; set; }
+    [Parameter] public string? CurrentReplayHash { get; set; }
+    [Parameter] public EventCallback<SessionRatingUpdate> RatingsLoaded { get; set; }
 
     private static readonly int[] timeWindows = [3, 6, 12, 24];
     private static readonly int[] replayWindows = [10, 20, 30, 50];
@@ -257,7 +258,8 @@
             {
                 token.ThrowIfCancellationRequested();
                 result = update.Result;
-                await RatingsLoaded.InvokeAsync(update.Details);
+                if (update.Ratings.ReplayHash == CurrentReplayHash && update.Ratings.ReplayRatings.Count > 0)
+                    await RatingsLoaded.InvokeAsync(update.Ratings);
                 StateHasChanged();
             }
         }

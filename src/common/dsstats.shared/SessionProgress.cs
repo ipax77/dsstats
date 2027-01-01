@@ -1,3 +1,5 @@
+using dsstats.shared.Interfaces;
+
 namespace dsstats.shared;
 
 public enum SessionRatingMode
@@ -31,6 +33,14 @@ public sealed record SessionWindowSettings
 }
 
 public sealed record SessionProfile(string Name, ToonIdDto ToonId);
+
+public sealed record SessionParticipant(ToonIdDto ToonId, int TeamId);
+
+public sealed record SessionReplaySummary(string ReplayHash, DateTime Gametime, GameMode GameMode,
+    int Duration, int WinnerTeam, bool TournamentEdition, List<SessionParticipant> Players,
+    CachedReplayRatings CachedRatings);
+
+public sealed record SessionRatingUpdate(string ReplayHash, List<ReplayRatingDto> ReplayRatings);
 
 public sealed record SessionReplay(string ReplayHash, DateTime Gametime, GameMode GameMode,
     int Duration, bool IsWin, RatingType? RatingType, double? RatingGain);

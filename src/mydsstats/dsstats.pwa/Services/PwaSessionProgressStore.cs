@@ -30,7 +30,7 @@ public class PwaSessionProgressStore(IndexedDbService dbService) : ISessionProgr
 
     public async Task<List<SessionProfile>> GetActiveProfilesAsync(CancellationToken token)
     {
-        var detection = await RefreshTrackedProfilesAsync();
+        var detection = await dbService.RefreshTrackedProfiles(skipTrackedRegions: true, token);
         token.ThrowIfCancellationRequested();
         return detection.Profiles
             .Where(p => p.Active && p.ToonId.Id > 0)
@@ -39,8 +39,6 @@ public class PwaSessionProgressStore(IndexedDbService dbService) : ISessionProgr
             .ToList();
     }
 
-    public Task<List<string>> GetReplayHashesAsync(SessionWindowSettings settings, CancellationToken token)
-        => settings.Mode == SessionWindowMode.Time
-            ? dbService.GetReplayHashesSince(DateTime.UtcNow.AddHours(-settings.Hours))
-            : dbService.GetRecentReplayHashes(settings.ReplayCount);
+    public Task<List<SessionReplaySummary>> GetSessionReplaysAsync(SessionWindowSettings settings, CancellationToken token)
+        => dbService.GetSessionReplaysAsync(settings, token);
 }

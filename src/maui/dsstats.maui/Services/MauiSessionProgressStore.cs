@@ -1,5 +1,6 @@
 using dsstats.db;
 using dsstats.shared;
+using dsstats.dbServices;
 using dsstats.shared.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
@@ -84,17 +85,12 @@ public sealed class MauiSessionProgressStore(IServiceScopeFactory scopeFactory, 
         }
     }
 
-    public async Task<List<string>> GetReplayHashesAsync(SessionWindowSettings settings, CancellationToken token)
+    public async Task<List<SessionReplaySummary>> GetSessionReplaysAsync(SessionWindowSettings settings, CancellationToken token)
     {
         using var scope = scopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<DsstatsContext>();
 
-        var newest = context.Replays.AsNoTracking().OrderByDescending(replay => replay.Gametime);
-        var fromUtc = DateTime.UtcNow.AddHours(-settings.Hours);
-        var window = settings.Mode == SessionWindowMode.Time
-            ? newest.Where(replay => replay.Gametime >= fromUtc)
-            : newest.Take(settings.ReplayCount);
-        return await window.Select(replay => replay.ReplayHash).ToListAsync(token);
+        return await SqliteSessionReplays.ReadAsync(context, settings, DateTime.UtcNow, token);
     }
 
     public async Task<List<SessionProfile>> GetActiveProfilesAsync(CancellationToken token)

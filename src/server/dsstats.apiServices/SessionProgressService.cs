@@ -4,10 +4,10 @@ using System.Runtime.CompilerServices;
 
 namespace dsstats.apiServices;
 
-public sealed class SessionProgressService(ISessionProgressStore store, IReplayRepository repository,
-    DecoderReplayRatings decoderRatings) : ISessionProgressService
+public sealed class SessionProgressService(ISessionProgressStore store, DecoderReplayRatings decoderRatings)
+    : ISessionProgressService
 {
-    public async IAsyncEnumerable<(SessionReplayResult Result, ReplayDetails Details)> GetProgressAsync(
+    public async IAsyncEnumerable<(SessionReplayResult Result, SessionRatingUpdate Ratings)> GetProgressAsync(
         SessionWindowSettings settings, IReadOnlyList<SessionProfile> profiles,
         [EnumeratorCancellation] CancellationToken token)
     {
@@ -16,26 +16,28 @@ public sealed class SessionProgressService(ISessionProgressStore store, IReplayR
 
         List<SessionReplay> replays = [];
         Dictionary<ToonIdDto, SessionProfileRating> latest = [];
-        var hashes = await store.GetReplayHashesAsync(settings, token);
-        foreach (var hash in hashes)
+        var window = await store.GetSessionReplaysAsync(settings, token);
+        token.ThrowIfCancellationRequested();
+        foreach (var replay in window)
         {
             token.ThrowIfCancellationRequested();
-            var details = await repository.GetReplayDetails(hash);
-            if (details is null || (settings.GameMode != GameMode.None && details.Replay.GameMode != settings.GameMode))
+            if (settings.GameMode != GameMode.None && replay.GameMode != settings.GameMode)
                 continue;
 
-            var replay = details.Replay;
-            var matching = profiles.Where(profile => replay.Players.Any(p => p.Player.ToonId == profile.ToonId)).ToList();
+            var matching = profiles.Where(profile => replay.Players.Any(p => p.ToonId == profile.ToonId)).ToList();
             if (matching.Count == 0)
                 continue;
 
-            await decoderRatings.LoadAsync(details, token: token);
+            var ratings = await decoderRatings.LoadSessionAsync(replay, token);
             token.ThrowIfCancellationRequested();
-            var rating = settings.RatingMode == SessionRatingMode.All ? details.GetAllRating() : details.GetDefaultRating();
+            var type = settings.RatingMode == SessionRatingMode.All ? RatingType.All
+                : ReplayRules.GetDefaultRatingType(replay.GameMode, replay.Players.Count, replay.TournamentEdition);
+            var rating = ratings.FirstOrDefault(r => r.RatingType == type)
+                ?? ratings.FirstOrDefault(r => r.RatingType == RatingType.All);
             var tracked = matching[0].ToonId;
             var gain = rating?.ReplayPlayerRatings.FirstOrDefault(p => p.ToonId == tracked)?.RatingDelta;
-            var player = replay.Players.First(p => p.Player.ToonId == tracked);
-            var row = new SessionReplay(hash, replay.Gametime, replay.GameMode, replay.Duration,
+            var player = replay.Players.First(p => p.ToonId == tracked);
+            var row = new SessionReplay(replay.ReplayHash, replay.Gametime, replay.GameMode, replay.Duration,
                 player.TeamId == replay.WinnerTeam, gain.HasValue ? rating?.RatingType : null, gain);
             replays.Add(row);
 
@@ -53,7 +55,8 @@ public sealed class SessionProgressService(ISessionProgressStore store, IReplayR
             }
 
             yield return (new SessionReplayResult(replays.ToArray(),
-                latest.Values.OrderBy(p => p.Profile.Name).ThenBy(p => p.Profile.ToonId.Region).ToList()), details);
+                latest.Values.OrderBy(p => p.Profile.Name).ThenBy(p => p.Profile.ToonId.Region).ToList()),
+                new SessionRatingUpdate(replay.ReplayHash, ratings));
         }
     }
 }

@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closeDB, DB_NAME, openDB, STORES } from '../db-core';
 import {
     refreshTrackedProfiles,
-    getRecentReplayHashes,
-    getReplayHashesSince,
+    getSessionReplays,
+    saveReplayRatings,
     getSessionWindowSettings,
     getTrackedProfiles,
     saveReplayFull,
@@ -31,6 +31,7 @@ async function saveGame(region: number, day: number, ids: number[]) {
 
 describe('session progress helpers', () => {
     afterEach(async () => {
+        vi.restoreAllMocks();
         closeDB();
         await new Promise<void>((resolve, reject) => {
             const deleteRequest = indexedDB.deleteDatabase(DB_NAME);
@@ -99,7 +100,7 @@ describe('session progress helpers', () => {
         expect(await getSessionWindowSettings()).toEqual({ ...settings, ratingMode: 1 });
     });
 
-    it('detects recent replay profile candidates and session replay hashes', async () => {
+    it('detects profiles and reads newest-first session summaries without fetching full replays', async () => {
         const replay1 = getTestReplay(1);
         replay1.players[0].player.name = 'MainPlayer';
         replay1.players[0].player.toonId.id = 7;
@@ -128,11 +129,63 @@ describe('session progress helpers', () => {
         expect(candidates[0].toonId.id).toBe(7);
         expect(candidates[0].count).toBe(2);
 
-        const recentHashes = await getRecentReplayHashes(2);
-        expect(recentHashes).toEqual([replay1.compatHash, replay2.compatHash]);
+        const rating = { ratingType: 3, avgRating: 1500, leaverType: 0, isPreRating: false,
+            expectedWinProbability: 0.5, replayPlayerRatings: [] };
+        await saveReplayRatings(replay2.compatHash, [rating]);
+        const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
+        const transactions = vi.spyOn(IDBDatabase.prototype, 'transaction');
+        const recent = await getSessionReplays(2, null);
+        expect(transactions).toHaveBeenCalledTimes(1);
+        expect(recent.map(r => r.replayHash)).toEqual([replay1.compatHash, replay2.compatHash]);
+        expect(recent[0].players).toEqual(replay1.players.map(p => ({ toonId: p.player.toonId, teamId: p.teamId })));
+        expect(recent[0].cachedRatings).toEqual({ ratings: [], isComplete: false });
+        expect(recent[1].tournamentEdition).toBe(true);
+        expect(recent[1].cachedRatings).toEqual({ ratings: [rating], isComplete: true });
+        expect(await getSessionReplays(1, replay2.gametime)).toEqual(recent);
+        expect(reads.mock.contexts.some(s => s.name === STORES.replays)).toBe(false);
+    });
 
-        const timeWindowHashes = await getReplayHashesSince('2026-04-12T09:00:00.000Z');
-        expect(timeWindowHashes).toEqual([replay1.compatHash, replay2.compatHash]);
+    it('backfills only selected legacy lists once and preserves incomplete ratings', async () => {
+        const db = await openDB();
+        const older = getTestReplay(1);
+        const newer = getTestReplay(2);
+        const legacy = { replayHash: newer.compatHash, ratingType: 0, replayPlayerRatings: [] };
+        await new Promise<void>((resolve, reject) => {
+            const tx = db.transaction([STORES.lists, STORES.replays, STORES.ratings], 'readwrite');
+            for (const replay of [older, newer]) {
+                tx.objectStore(STORES.replays).put({ ...replay, replayHash: replay.compatHash });
+                tx.objectStore(STORES.lists).put(getTestReplayList(replay));
+            }
+            tx.objectStore(STORES.ratings).put(legacy);
+            tx.oncomplete = () => resolve();
+            tx.onabort = () => reject(tx.error);
+        });
+        const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
+        const window = await getSessionReplays(1, null);
+        expect(window).toHaveLength(1);
+        expect(window[0].cachedRatings).toEqual({ ratings: [legacy], isComplete: false });
+        expect(window[0].players[1]).toEqual({ toonId: newer.players[1].player.toonId, teamId: 2 });
+        closeDB();
+        expect(await getSessionReplays(1, null)).toEqual(window);
+        expect(reads.mock.contexts.filter(s => s.name === STORES.replays)).toHaveLength(1);
+    });
+
+    it('skips tracked regions on Home while discovering a new region', async () => {
+        await saveTrackedProfiles([{ name: 'Manual', active: true, autoDetected: false,
+            toonId: { region: 2, realm: 1, id: 8 } }]);
+        for (let day = 1; day <= 5; day++) {
+            await saveGame(2, day, [8]);
+            await saveGame(1, day, [7]);
+        }
+        const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
+        const result = await refreshTrackedProfiles(true);
+        expect(result.profiles.map(p => p.toonId.id)).toEqual([8, 7]);
+        expect(result.regions.map(r => r.region)).toEqual([1]);
+        expect(reads.mock.contexts.filter(s => s.name === STORES.replays)).toHaveLength(5);
+        reads.mockClear();
+        expect((await refreshTrackedProfiles(true)).regions).toEqual([]);
+        expect(reads.mock.contexts.filter(s => s.name === STORES.replays)).toHaveLength(0);
+        expect((await refreshTrackedProfiles()).regions).toHaveLength(2);
     });
 
     it('uses the newest ten games per region even when all EU games are newer than NA', async () => {

@@ -43,6 +43,10 @@ function sameRecording(a: ReplayDto, b: ReplayDto): boolean {
         && JSON.stringify(a.players) === JSON.stringify(b.players);
 }
 
+function sessionPlayers(replay: ReplayDto) {
+    return replay.players.map(p => ({ toonId: p.player.toonId, teamId: p.teamId }));
+}
+
 // Save replay and its projection + meta in one transaction
 export async function saveReplayFull(
     replayHash: string,
@@ -76,7 +80,7 @@ export async function saveReplayFull(
         function write(saved?: ReplayMeta) {
             replays.put({ ...replay, replayHash });
             metas.put(saved ? { ...saved, filePath: meta.filePath, size: meta.size, lastModified: meta.lastModified } : meta);
-            lists.put({ ...list, gametime: list.gametime });
+            lists.put({ ...list, sessionPlayers: sessionPlayers(replay) });
             if (hasSpawnPlayback) {
                 tx.objectStore(STORES.spawnPlayback).put({ replayHash, payload: preparedSpawnPlaybackPayload });
             }
@@ -1064,20 +1068,19 @@ export async function saveReplayRatings(replayHash: string, ratings: ReplayRatin
     });
 }
 
+function cachedRatings(record?: ReplayRatingDto | { ratings: ReplayRatingDto[] }) {
+    if (record && "ratings" in record)
+        return { ratings: record.ratings, isComplete: record.ratings.length > 0 };
+    return { ratings: record ? [record] : [], isComplete: false };
+}
+
 export async function getReplayRatings(replayHash: string): Promise<{ ratings: ReplayRatingDto[]; isComplete: boolean }> {
     const database = await openDB();
     return new Promise((resolve, reject) => {
         const tx = database.transaction(STORES.ratings, "readonly");
         const store = tx.objectStore(STORES.ratings);
         const request = store.get(replayHash);
-        request.onsuccess = () => {
-            const record = request.result;
-            if (Array.isArray(record?.ratings)) {
-                resolve({ ratings: record.ratings, isComplete: record.ratings.length > 0 });
-            } else {
-                resolve({ ratings: record ? [record] : [], isComplete: false });
-            }
-        };
+        request.onsuccess = () => resolve(cachedRatings(request.result));
         request.onerror = () => reject(request.error);
     });
 }
@@ -1095,8 +1098,9 @@ type RegionalCandidates = {
 
 const PROFILE_SAMPLE_SIZE = 10;
 
-export async function refreshTrackedProfiles() {
-    const regions = await detectRegionalCandidates();
+export async function refreshTrackedProfiles(skipTrackedRegions = false) {
+    const tracked = skipTrackedRegions ? (await getTrackedProfiles()).map(p => p.toonId.region) : [];
+    const regions = await detectRegionalCandidates(tracked);
     const profiles = await updateTrackedProfiles((previous, dismissed) => {
         const additions: TrackedProfileDto[] = [];
         for (const { region, replayCount, candidates } of regions) {
@@ -1116,13 +1120,16 @@ export async function refreshTrackedProfiles() {
     return { profiles, regions };
 }
 
-async function detectRegionalCandidates(): Promise<RegionalCandidates[]> {
+async function detectRegionalCandidates(tracked: number[]): Promise<RegionalCandidates[]> {
     const database = await openDB();
 
     return new Promise((resolve, reject) => {
         const tx = database.transaction(STORES.replays, "readonly");
-        const index = tx.objectStore(STORES.replays).index("regionGametime");
-        const request = index.openCursor(null, "prev");
+        const replays = tx.objectStore(STORES.replays);
+        const index = replays.index("regionGametime");
+        // Home only needs candidates in regions without a profile. Skip entire
+        // tracked regions by key, avoiding reads of the full replay records.
+        const request = tracked.length ? index.openKeyCursor(null, "prev") : index.openCursor(null, "prev");
         const regions: RegionalCandidates[] = [];
         const counts = new Map<string, ProfileCandidateDto>();
         let current: RegionalCandidates | undefined;
@@ -1137,12 +1144,20 @@ async function detectRegionalCandidates(): Promise<RegionalCandidates[]> {
                 return;
             }
 
-            const replay = cursor.value as ReplayDto;
-            const region = replay.regionId;
-            if (!Number.isInteger(region) || region <= 0) {
+            const [region] = cursor.key as [number, string];
+            if (!Number.isInteger(region) || region <= 0 || tracked.includes(region)) {
                 cursor.continue([region]);
                 return;
             }
+            if ("value" in cursor) {
+                collect(cursor, region, cursor.value as ReplayDto);
+            } else {
+                const detail = replays.get(cursor.primaryKey);
+                detail.onsuccess = () => collect(cursor, region, detail.result);
+            }
+        };
+
+        function collect(cursor: IDBCursor, region: number, replay: ReplayDto) {
             if (current?.region !== region) {
                 current = { region, replayCount: 0, candidates: [] };
                 regions.push(current);
@@ -1179,67 +1194,66 @@ async function detectRegionalCandidates(): Promise<RegionalCandidates[]> {
             // [region] sorts before all [region, gametime] keys. Skip the older games.
             if (current.replayCount === PROFILE_SAMPLE_SIZE) cursor.continue([region]);
             else cursor.continue();
-        };
+        }
 
         tx.onabort = () => reject(tx.error);
     });
 }
 
-export async function getRecentReplayHashes(limit: number = 10): Promise<string[]> {
+type SessionReplaySummary = Pick<ReplayListDto, "replayHash" | "gametime" | "gameMode" | "duration" | "winnerTeam"> & {
+    tournamentEdition: boolean;
+    players: ReturnType<typeof sessionPlayers>;
+    cachedRatings: ReturnType<typeof cachedRatings>;
+};
+
+export async function getSessionReplays(limit: number, fromUtc: string | null): Promise<SessionReplaySummary[]> {
+    const cutoff = fromUtc === null ? null : Date.parse(fromUtc);
     const database = await openDB();
 
     return new Promise((resolve, reject) => {
-        const tx = database.transaction(STORES.lists, "readonly");
-        const store = tx.objectStore(STORES.lists);
-        const index = store.index("gametime");
-        const request = index.openCursor(null, "prev");
-        const hashes: string[] = [];
+        const tx = database.transaction([STORES.lists, STORES.ratings, STORES.replays], "readwrite");
+        const lists = tx.objectStore(STORES.lists);
+        const request = lists.index("gametime").openCursor(null, "prev");
+        const rows: SessionReplaySummary[] = [];
+        let visited = 0;
+        tx.oncomplete = () => resolve(rows);
+        tx.onabort = () => reject(tx.error);
 
-        request.onsuccess = (event) => {
-            const cursor = (event.target as IDBRequest<IDBCursorWithValue>).result;
-            if (!cursor || hashes.length >= limit) {
-                resolve(hashes);
+        request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor || (cutoff === null && visited >= limit)) return;
+            const item = cursor.value as ReplayListDto;
+            const time = new Date(item.gametime);
+            if (cutoff !== null && time.getTime() < cutoff) return;
+            visited++;
+            if (!Number.isFinite(time.getTime())) {
+                cursor.continue();
                 return;
             }
 
-            const replay = cursor.value as ReplayListDto;
-            hashes.push(replay.replayHash);
+            // Older lists lack player identities. Backfill just the requested window once.
+            if (!item.sessionPlayers || item.tournamentEdition === undefined) {
+                const detail = tx.objectStore(STORES.replays).get(item.replayHash);
+                detail.onsuccess = () => {
+                    const replay = detail.result as ReplayDto | undefined;
+                    if (!replay) return;
+                    item.sessionPlayers = sessionPlayers(replay);
+                    item.tournamentEdition = replay.title.endsWith("TE");
+                    lists.put(item);
+                };
+            }
+            // IndexedDB completes requests in issue order, including any backfill above.
+            const ratings = tx.objectStore(STORES.ratings).get(item.replayHash);
+            ratings.onsuccess = () => {
+                if (!item.sessionPlayers) return;
+                const { replayHash, gameMode, duration, winnerTeam } = item;
+                rows.push({ replayHash, gameMode, duration, winnerTeam,
+                    gametime: typeof item.gametime === "string" ? item.gametime : time.toISOString(),
+                    tournamentEdition: item.tournamentEdition ?? false,
+                    players: item.sessionPlayers, cachedRatings: cachedRatings(ratings.result) });
+            };
             cursor.continue();
         };
-
-        request.onerror = () => reject(request.error);
-    });
-}
-
-export async function getReplayHashesSince(isoUtc: string): Promise<string[]> {
-    const cutoff = new Date(isoUtc).getTime();
-    const database = await openDB();
-
-    return new Promise((resolve, reject) => {
-        const tx = database.transaction(STORES.lists, "readonly");
-        const store = tx.objectStore(STORES.lists);
-        const index = store.index("gametime");
-        const request = index.openCursor(null, "prev");
-        const hashes: string[] = [];
-
-        request.onsuccess = (event) => {
-            const cursor = (event.target as IDBRequest<IDBCursorWithValue>).result;
-            if (!cursor) {
-                resolve(hashes);
-                return;
-            }
-
-            const replay = cursor.value as ReplayListDto;
-            if (new Date(replay.gametime).getTime() < cutoff) {
-                resolve(hashes);
-                return;
-            }
-
-            hashes.push(replay.replayHash);
-            cursor.continue();
-        };
-
-        request.onerror = () => reject(request.error);
     });
 }
 

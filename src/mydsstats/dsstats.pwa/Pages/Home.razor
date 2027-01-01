@@ -39,7 +39,8 @@ else if (currentReplayDetails is not null)
         <div class="session-panel">
             <SessionProgressCard ProfileUrl="/my-profiles" ProfileLinkText="My Profiles" UploadEnabled="uploadEnabled"
                                  RefreshVersion="sessionVersion" EnableUpload="AcceptUpload" OpenReplay="LoadReplay"
-                                 RatingsLoaded="details => replayComponent?.ApplySessionRatings(details)" />
+                                 CurrentReplayHash="@currentReplayDetails?.ReplayHash"
+                                 RatingsLoaded="ratings => replayComponent?.ApplySessionRatings(ratings)" />
         </div>
     </div>
 }

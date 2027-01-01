@@ -128,7 +128,7 @@ public partial class ReplayComponent : ComponentBase, IAsyncDisposable
         SetReplayDetails(replayDetails);
     }
 
-    public void ApplySessionRatings(ReplayDetails updatedReplay)
+    public void ApplySessionRatings(SessionRatingUpdate updatedReplay)
     {
         if (ReplayDetails.ReplayHash != updatedReplay.ReplayHash ||
             !updatedReplay.ReplayRatings.Any(r => ReplayDetails.ReplayRatings.All(existing => existing.RatingType != r.RatingType)))

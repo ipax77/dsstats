@@ -228,6 +228,7 @@ export interface UpgradeDto {
 }
 
 export interface ReplayListDto {
+    sessionPlayers?: { toonId: ToonIdDto; teamId: number }[];
     replayHash: string;
     gametime: string;
     gameMode: number;

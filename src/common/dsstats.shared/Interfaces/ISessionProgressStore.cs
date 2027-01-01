@@ -6,5 +6,5 @@ public interface ISessionProgressStore
     Task SaveSettingsAsync(SessionWindowSettings settings);
     Task<List<SessionProfile>> GetActiveProfilesAsync(CancellationToken token);
     // Newest first, so the first rating for each profile is its latest.
-    Task<List<string>> GetReplayHashesAsync(SessionWindowSettings settings, CancellationToken token);
+    Task<List<SessionReplaySummary>> GetSessionReplaysAsync(SessionWindowSettings settings, CancellationToken token);
 }
