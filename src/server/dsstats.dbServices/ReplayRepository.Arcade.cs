@@ -124,7 +124,7 @@ public partial class ReplayRepository
         try
         {
             if (string.IsNullOrWhiteSpace(request.Name))
-                return await ArcadeReplayCountCache.GetAsync(memoryCache, contextFactory, token);
+                return await arcadeCounts.GetAsync(contextFactory, token);
 
             await using var context = await contextFactory.CreateDbContextAsync(token);
             return await FilterArcadeReplays(context, request).CountAsync(token);

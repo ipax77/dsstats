@@ -1,3 +1,4 @@
+using dsstats.dbServices;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,10 +21,12 @@ internal sealed class TestCache : IDisposable
             services.Configure<MemoryCacheOptions>(options => options.Clock = new Clock(time));
         }
         services.AddHybridCache();
+        services.AddSingleton<ArcadeReplayCountCache>();
         Services = services.BuildServiceProvider();
     }
 
     public ServiceProvider Services { get; }
     public HybridCache Cache => Services.GetRequiredService<HybridCache>();
+    public ArcadeReplayCountCache ArcadeCounts => Services.GetRequiredService<ArcadeReplayCountCache>();
     public void Dispose() => Services.Dispose();
 }

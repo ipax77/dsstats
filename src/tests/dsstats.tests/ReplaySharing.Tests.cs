@@ -215,8 +215,8 @@ public sealed partial class SpawnPlaybackUploadServiceTests
         await using var keepAlive = connection;
         var importer = services.GetRequiredService<IImportService>();
         var factory = services.GetRequiredService<IDbContextFactory<DsstatsContext>>();
-        using var cache = new MemoryCache(new MemoryCacheOptions());
-        var repository = new ReplayRepository(factory, cache, NullLogger<ReplayRepository>.Instance);
+        using var cache = new TestCache();
+        var repository = new ReplayRepository(factory, cache.Cache, cache.ArcadeCounts, NullLogger<ReplayRepository>.Instance);
         var games = new[] { Recording(1200), Recording(600), Recording(900) };
         var digest = MatchHashV1.Compute(games[0])!;
         Assert.IsNull(await repository.GetSharedReplay(1, digest));
@@ -246,8 +246,8 @@ public sealed partial class SpawnPlaybackUploadServiceTests
         await using var services = BuildServiceProvider(out var connection, new(MergeHeaders: true));
         await using var keepAlive = connection;
         var factory = services.GetRequiredService<IDbContextFactory<DsstatsContext>>();
-        using var cache = new MemoryCache(new MemoryCacheOptions());
-        var repository = new ReplayRepository(factory, cache, NullLogger<ReplayRepository>.Instance);
+        using var cache = new TestCache();
+        var repository = new ReplayRepository(factory, cache.Cache, cache.ArcadeCounts, NullLogger<ReplayRepository>.Instance);
         var game = Recording(900);
         var digest = MatchHashV1.Compute(game)!;
         await services.GetRequiredService<IImportService>().ImportBatchAsync([new(game, null)], "batch", default);

@@ -3,14 +3,15 @@ using dsstats.shared;
 using dsstats.shared.Interfaces;
 using LinqKit;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
 
 namespace dsstats.dbServices;
 
 public partial class ReplayRepository(
     IDbContextFactory<DsstatsContext> contextFactory,
-    IMemoryCache memoryCache,
+    HybridCache cache,
+    ArcadeReplayCountCache arcadeCounts,
     ILogger<ReplayRepository> logger) : IReplayRepository
 {
     public async Task<ReplayDetails?> GetSharedReplay(int version, string digest, CancellationToken token = default)
@@ -335,20 +336,23 @@ public partial class ReplayRepository(
 
     private async Task<List<ReplayListDto>> GetTopReplays(ReplaysRequest request, CancellationToken token)
     {
+        var top = new ReplaysRequest
+        {
+            RatingType = request.RatingType, PageSize = request.PageSize, Take = request.Take,
+            IncludeReplayUserRatings = true,
+            TableOrders = [new() { Column = nameof(ReplayListDto.ReplayUserScore), Ascending = false }],
+            Filter = new() { RatedOnly = true, TimePeriod = request.Filter!.TimePeriod }
+        };
         await using var db = await contextFactory.CreateDbContextAsync(token);
         var revision = await db.Set<ReplayIdentityLock>().Select(l => l.Revision).SingleAsync(token);
-        var memKey = $"{GetTopReplaysMemKey(request)}_{revision}";
-        if (memoryCache.TryGetValue(memKey, out var value)
-            && value is List<ReplayListDto> items)
-        {
-            return items;
-        }
+        var key = $"{GetTopReplaysMemKey(top)}_{revision}";
+        var cached = await cache.GetOrCreateAsync<List<ReplayListDto>?>(key,
+            static _ => default, CachePolicies.LookupOnly, cancellationToken: token);
+        if (cached != null) return cached;
 
-        items = await GetReplaysUncached(request, token);
+        var items = await GetReplaysUncached(top, token);
         if (items.Count > 0)
-        {
-            memoryCache.Set(memKey, items, TimeSpan.FromHours(1));
-        }
+            await cache.SetAsync(key, items, CachePolicies.Hourly, cancellationToken: token);
         return items;
     }
 

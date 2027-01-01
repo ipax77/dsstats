@@ -46,7 +46,7 @@ public partial class ImportService
             context.ArcadeReplays.AddRange(replays.Select(r => r.ToEntity(toonIdPlayerIdDict)));
         }
         await context.SaveChangesAsync(token);
-        if (replays.Count > 0 && memoryCache is not null)
-            ArcadeReplayCountCache.Invalidate(memoryCache);
+        if (replays.Count > 0)
+            arcadeCounts?.Invalidate();
     }
 }

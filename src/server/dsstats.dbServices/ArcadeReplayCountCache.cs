@@ -1,41 +1,25 @@
 using dsstats.db;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
 
 namespace dsstats.dbServices;
 
-internal static class ArcadeReplayCountCache
+public sealed class ArcadeReplayCountCache(HybridCache cache)
 {
-    private static readonly Lock Gate = new();
-    private const string Key = "ArcadeReplays.Total";
+    private long generation;
 
-    public static Task<int> GetAsync(IMemoryCache cache, IDbContextFactory<DsstatsContext> factory, CancellationToken token)
+    // A committed import can race an older query. Even if that query completes
+    // afterwards, its result belongs only to the generation it started in.
+    public void Invalidate() => Interlocked.Increment(ref generation);
+
+    public async Task<int> GetAsync(IDbContextFactory<DsstatsContext> factory, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        lock (Gate)
+        var key = $"arcade:total:{Interlocked.Read(ref generation)}";
+        return await cache.GetOrCreateAsync(key, async ct =>
         {
-            if (!cache.TryGetValue(Key, out Task<int>? count) || count is null || count.IsFaulted || count.IsCanceled)
-            {
-                // Publish the task before awaiting it. A committed import can evict an in-flight
-                // count without its eventual completion putting the old value back in the cache.
-                count = CountAsync(factory);
-                cache.Set(Key, count, TimeSpan.FromDays(1));
-            }
-
-            return count.WaitAsync(token);
-        }
-    }
-
-    public static void Invalidate(IMemoryCache cache)
-    {
-        lock (Gate)
-            cache.Remove(Key);
-    }
-
-    private static async Task<int> CountAsync(IDbContextFactory<DsstatsContext> factory)
-    {
-        // Each caller can cancel its own wait without cancelling the shared query.
-        await using var db = await factory.CreateDbContextAsync(CancellationToken.None);
-        return await db.ArcadeReplays.CountAsync(CancellationToken.None);
+            await using var db = await factory.CreateDbContextAsync(ct);
+            return await db.ArcadeReplays.CountAsync(ct);
+        }, CachePolicies.Daily, cancellationToken: token);
     }
 }

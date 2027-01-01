@@ -5,7 +5,7 @@ using dsstats.weblib.Replays;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -28,7 +28,8 @@ public sealed class ReplayRepositoryTests
         var factory = new TestDbContextFactory<DsstatsContext>(new DbContextOptionsBuilder<DsstatsContext>()
             .UseSqlite(fixture.Connection, o => o.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery))
             .AddInterceptors(capture).Options);
-        var repository = new ReplayRepository(factory, fixture.ServiceProvider.GetRequiredService<IMemoryCache>(),
+        var repository = new ReplayRepository(factory, fixture.ServiceProvider.GetRequiredService<HybridCache>(),
+            fixture.ServiceProvider.GetRequiredService<ArcadeReplayCountCache>(),
             NullLogger<ReplayRepository>.Instance);
         var cache = new SqliteReplayRatingCache(factory);
         await cache.SaveAsync("alias", [new() { RatingType = RatingType.All }], default);
@@ -123,8 +124,8 @@ public sealed class ReplayRepositoryTests
             .ConfigureWarnings(w => w.Throw(CoreEventId.FirstWithoutOrderByAndFilterWarning))
             .AddInterceptors(new StopBeforeConnection()).Options;
         var factory = new TestDbContextFactory<DsstatsContext>(options);
-        using var cache = new MemoryCache(new MemoryCacheOptions());
-        var repository = new ReplayRepository(factory, cache, NullLogger<ReplayRepository>.Instance);
+        using var cache = new TestCache();
+        var repository = new ReplayRepository(factory, cache.Cache, cache.ArcadeCounts, NullLogger<ReplayRepository>.Instance);
         var ratings = new ReplayUserRatingService(factory, Options.Create(new ReplayUserRatingOptions()),
             NullLogger<ReplayUserRatingService>.Instance);
 
@@ -487,6 +488,7 @@ public sealed class ReplayRepositoryTests
     public async Task GetReplays_TopRatedLandingPageRequest_UsesCache()
     {
         await using var fixture = await TestFixture.CreateAsync();
+        Assert.IsEmpty(await fixture.Repository.GetReplays(CreateTopRatedReplaysRequest()));
         var timeInfo = Data.GetTimePeriodInfo(TimePeriod.Last90Days);
         await SeedReplayAsync(
             fixture.Context,
@@ -916,7 +918,8 @@ public sealed class ReplayRepositoryTests
             Context = context;
             Repository = new ReplayRepository(
                 serviceProvider.GetRequiredService<IDbContextFactory<DsstatsContext>>(),
-                serviceProvider.GetRequiredService<IMemoryCache>(),
+                serviceProvider.GetRequiredService<HybridCache>(),
+                serviceProvider.GetRequiredService<ArcadeReplayCountCache>(),
                 NullLogger<ReplayRepository>.Instance);
         }
 
@@ -931,7 +934,8 @@ public sealed class ReplayRepositoryTests
             await connection.OpenAsync();
 
             var services = new ServiceCollection();
-            services.AddMemoryCache();
+            services.AddHybridCache();
+            services.AddSingleton<ArcadeReplayCountCache>();
             services.AddDbContextFactory<DsstatsContext>(options => options.UseSqlite(connection, sqlite =>
                 sqlite.MigrationsAssembly("dsstats.migrations.sqlite")));
 

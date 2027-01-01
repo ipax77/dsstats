@@ -32,8 +32,8 @@ public sealed class ImportServiceDuplicatesTests
         await fixture.Importer.InsertReplays([game]);
         await using var db = await fixture.Factory.CreateDbContextAsync();
         var ids = await db.Units.ToDictionaryAsync(u => u.Name, u => u.UnitId);
-        using var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
-        var repository = new ReplayRepository(fixture.Factory, cache, NullLogger<ReplayRepository>.Instance);
+        using var cache = new TestCache();
+        var repository = new ReplayRepository(fixture.Factory, cache.Cache, cache.ArcadeCounts, NullLogger<ReplayRepository>.Instance);
         var saved = (await repository.GetReplayDetails(hash))!.Replay;
         var spawn = saved.Players.Single(p => p.GamePos == 1).Spawns.Single();
         var formation = new shared.Builder.BuildFormation(spawn, Commander.Terran, 1);
@@ -111,7 +111,8 @@ public sealed class ImportServiceDuplicatesTests
         Assert.AreEqual(4, await db.ReplayBrawlModifiers.CountAsync());
         Assert.AreEqual(1, await db.ReplayPlayerAuras.CountAsync(x => x.UnknownName == "NewAura"));
         Assert.AreEqual(2, await db.ReplayPlayerAuras.CountAsync(x => x.AuraId == BrawlAura.Force));
-        var repository = new ReplayRepository(fixture.Factory, Mock.Of<Microsoft.Extensions.Caching.Memory.IMemoryCache>(),
+        using var cache = new TestCache();
+        var repository = new ReplayRepository(fixture.Factory, cache.Cache, cache.ArcadeCounts,
             NullLogger<ReplayRepository>.Instance);
         var saved = (await repository.GetReplayDetails(hash))!.Replay;
         CollectionAssert.AreEqual(incoming.BrawlModifiers, saved.BrawlModifiers);
@@ -587,7 +588,8 @@ public sealed class ImportServiceDuplicatesTests
         Assert.AreEqual(1, await db.ReplayHashAliases.CountAsync());
         db.ReplayRatings.Add(new() { ReplayId = id, RatingType = RatingType.All, AvgRating = 1100 });
         await db.SaveChangesAsync();
-        var repository = new ReplayRepository(fixture.Factory, Mock.Of<Microsoft.Extensions.Caching.Memory.IMemoryCache>(),
+        using var cache = new TestCache();
+        var repository = new ReplayRepository(fixture.Factory, cache.Cache, cache.ArcadeCounts,
             NullLogger<ReplayRepository>.Instance);
         var details = await repository.GetReplayDetails(alias);
         Assert.IsNotNull(details);
