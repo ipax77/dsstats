@@ -376,7 +376,7 @@ public sealed partial class BuildsServiceTests
             .UseSqlite(f.Connection, o => o.MigrationsAssembly("dsstats.migrations.sqlite"))
             .ConfigureWarnings(w => w.Throw(CoreEventId.FirstWithoutOrderByAndFilterWarning)).Options;
         var service = new BuildsService(new TestDbContextFactory<DsstatsContext>(options),
-            f.MemoryCache, f.UnitLifeCostService);
+            f.Caching.Cache, f.Caching.Balances, f.UnitLifeCostService);
         if (priorities)
         {
             Assert.AreEqual(2, (await service.GetUpgradePriorities(new(PriorityBuilds()))).Snapshots);
@@ -453,15 +453,17 @@ public sealed partial class BuildsServiceTests
         Assert.AreEqual(0, await f.Service.RefreshUpgradePriorities(default));
         Assert.IsFalse(await f.Context.UpgradeImpactMonthlyTotals.AnyAsync(t => t.Month == date.AddMonths(1)));
         Assert.IsFalse(await f.Context.UpgradeImpactMonths.AnyAsync(m => m.Month == clock.Current));
+        clock.Now = clock.Now.AddSeconds(1);
         var stored = await f.Service.GetUpgradePriorities(request);
-        Assert.AreNotSame(direct, stored);
-        Assert.AreSame(stored, await f.Service.GetUpgradePriorities(request));
+        Assert.AreNotEqual(direct.UpdatedUtc, stored.UpdatedUtc);
+        clock.Now = clock.Now.AddSeconds(1);
+        Assert.AreEqual(stored.UpdatedUtc, (await f.Service.GetUpgradePriorities(request)).UpdatedUtc);
         AssertSameScores(direct, stored);
 
         await f.Context.UpgradeImpactMonths.Where(m => m.Month != date.AddMonths(1))
             .ExecuteUpdateAsync(set => set.SetProperty(m => m.Revision, "old"));
         var fallback = await f.Service.GetUpgradePriorities(request);
-        Assert.AreNotSame(stored, fallback);
+        Assert.AreNotEqual(stored.UpdatedUtc, fallback.UpdatedUtc);
         AssertSameScores(direct, fallback);
         Assert.AreEqual(2, await f.Service.RefreshUpgradePriorities(default));
         await SeedPriorityMatch(f, 6, date);
@@ -625,6 +627,9 @@ public sealed partial class BuildsServiceTests
         var request = new UpgradePriorityRequest(PriorityBuilds(), true);
         var response = await f.Service.GetUpgradePriorities(request);
         Assert.AreEqual(1, response.Snapshots);
+        var warm = await f.Service.GetUpgradePriorities(request);
+        AssertSameScores(response, warm);
+        Assert.AreEqual(response.UpdatedUtc, warm.UpdatedUtc);
         double Gain(UpgradePriorityResult r) => r.Rankings.Single(x => x.Name == "Infantry Weapons").Percent;
         Assert.AreEqual(100 * (15d / 13 - 1), Gain(response), 1e-8);
         var controller = new BuildsController(f.Service, f.UnitLifeCostService);

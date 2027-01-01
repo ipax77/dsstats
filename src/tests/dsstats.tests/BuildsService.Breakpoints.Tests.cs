@@ -49,7 +49,7 @@ public sealed partial class BuildsServiceTests
         await db.SaveChangesAsync();
         var factory = new TestDbContextFactory<DsstatsContext>(new DbContextOptionsBuilder<DsstatsContext>()
             .UseSqlite(fixture.Connection, o => o.MigrationsAssembly("dsstats.migrations.sqlite")).Options);
-        return new(factory, fixture.MemoryCache, fixture.UnitLifeCostService)
+        return new(factory, fixture.Caching.Cache, fixture.Caching.Balances, fixture.UnitLifeCostService)
         {
             Publication = source with { Data = await PilotBalance.ReadAsync(db, default) }
         };
@@ -83,6 +83,29 @@ public sealed partial class BuildsServiceTests
             upgrades: [(Reactor, 380)]);
         AddPosition(fixture, replay, 4, Commander.Nova, Goliath);
         await fixture.Context.SaveChangesAsync();
+    }
+
+    [TestMethod]
+    public async Task PairedSample_PreservesExposureAndUnitTotalsAcrossCacheReads()
+    {
+        using var caching = new TestCache();
+        var sample = new PairedSample { Count = 2 };
+        sample.Replays.UnionWith([7, 9]);
+        sample.Own[Sbc] = 8;
+        sample.Enemy[Goliath] = 4;
+        sample.Pairs[(Sbc, Goliath)] = new() { Count = 2, Reactor = 1, Replays = [7, 9] };
+        await caching.Cache.SetAsync("paired:test", sample.Snapshot());
+        var snapshot = await caching.Cache.GetOrCreateAsync<PairedSampleSnapshot>("paired:test",
+            _ => throw new AssertFailedException("Expected a cached paired sample."));
+        var restored = snapshot.Restore();
+        Assert.AreEqual(2, restored.Count);
+        Assert.IsTrue(restored.Replays.SetEquals([7, 9]));
+        Assert.AreEqual(8L, restored.Own[Sbc]);
+        Assert.AreEqual(4L, restored.Enemy[Goliath]);
+        var exposure = restored.Pairs[(Sbc, Goliath)];
+        Assert.AreEqual(2, exposure.Count);
+        Assert.AreEqual(1, exposure.Reactor);
+        Assert.IsTrue(exposure.Replays.SetEquals([7, 9]));
     }
 
     [TestMethod]
@@ -224,7 +247,7 @@ public sealed partial class BuildsServiceTests
         var db = fixture.Context;
         var factory = new TestDbContextFactory<DsstatsContext>(new DbContextOptionsBuilder<DsstatsContext>()
             .UseSqlite(fixture.Connection, o => o.MigrationsAssembly("dsstats.migrations.sqlite")).Options);
-        var flagged = new BuildsService(factory, fixture.MemoryCache, fixture.UnitLifeCostService)
+        var flagged = new BuildsService(factory, fixture.Caching.Cache, fixture.Caching.Balances, fixture.UnitLifeCostService)
         {
             Publication = service.Publication with
             {
@@ -235,7 +258,7 @@ public sealed partial class BuildsServiceTests
         Assert.IsTrue(held.Matchups.All(m => m.Evidence == BreakpointEvidence.NeedsReview
             && m.Changes.All(c => c.Priority == UpgradePriority.Unranked && c.IncrementalCost == null)));
 
-        var strict = new BuildsService(factory, fixture.MemoryCache, fixture.UnitLifeCostService,
+        var strict = new BuildsService(factory, fixture.Caching.Cache, fixture.Caching.Balances, fixture.UnitLifeCostService,
             new BreakpointThresholds(MinimumReplays: 11)) { Publication = service.Publication };
         var limited = await strict.GetUpgradeBreakpoints(request);
         Assert.AreEqual(BreakpointEvidence.LimitedData, limited.Matchups.Single(p => p.Weapon == "Mini Yamato Gun").Evidence);

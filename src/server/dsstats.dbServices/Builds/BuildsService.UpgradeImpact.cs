@@ -14,7 +14,7 @@ public partial class BuildsService
             .Where(u => u.Commander == request.Attacker || u.Commander == request.Defender), token);
     }
 
-    private static Task<List<ImpactUnit>> ReadRosters(IQueryable<DsUnit> units, CancellationToken token) =>
+    internal static Task<List<ImpactUnit>> ReadRosters(IQueryable<DsUnit> units, CancellationToken token) =>
         units.AsSplitQuery()
             .OrderBy(u => u.Name).ThenBy(u => u.DsUnitId)
             .Select(u => new ImpactUnit(u.DsUnitId, u.Commander, u.Name, u.Life, u.Armor,

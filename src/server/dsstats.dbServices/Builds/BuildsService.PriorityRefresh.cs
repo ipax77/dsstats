@@ -42,7 +42,7 @@ public partial class BuildsService
     public async Task<int> RefreshUpgradePriorities(CancellationToken token)
     {
         await using var db = await contextFactory.CreateDbContextAsync(token);
-        var balance = await GetBalance(db, token, refresh: true);
+        var balance = await balances.GetAsync(db, token, refresh: true);
         if (balance.Rosters.Count == 0) return 0;
         var current = MonthStart(time.GetUtcNow().UtcDateTime);
         var publication = await RatingsPublishedUtc(db, token);
@@ -84,7 +84,7 @@ public partial class BuildsService
                 continue;
             }
             if (await RatingsPublishedUtc(db, token) != publication ||
-                (await GetBalance(db, token, refresh: true)).Revision != balance.Revision)
+                (await balances.GetAsync(db, token, refresh: true)).Revision != balance.Revision)
             {
                 logger?.LogWarning("Ratings or balance changed during the refresh. Leaving unfinished months pending.");
                 break;

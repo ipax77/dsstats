@@ -227,6 +227,7 @@ builder.Services.AddScoped<IInHouseAuthService, InHouseAuthService>();
 builder.Services.AddStats();
 builder.Services.AddSingleton(builder.Configuration.GetSection("UpgradeBreakpoints:Thresholds")
     .Get<dsstats.shared.BreakpointThresholds>() ?? new dsstats.shared.BreakpointThresholds());
+builder.Services.AddSingleton<UpgradeBalanceStore>();
 builder.Services.AddScoped<BuildsService>();
 builder.Services.AddScoped<IBuildsService>(sp => sp.GetRequiredService<BuildsService>());
 builder.Services.AddScoped<IUnitLifeCostService, UnitLifeCostService>();

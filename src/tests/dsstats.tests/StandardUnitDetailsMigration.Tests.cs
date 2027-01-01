@@ -7,7 +7,6 @@ using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace dsstats.tests;
 
@@ -159,9 +158,9 @@ public sealed partial class PlayerReplayCountsMySqlTests
         Assert.IsFalse(await db.DsAbilities.AnyAsync(a => !a.DsUnits.Any() || a.DsUnits.Any(u => u.Commander != a.Commander)));
         Assert.IsFalse(await db.DsUnits.AnyAsync(u => u.Upgrades.Any(x => x.Commander != u.Commander)));
 
-        using var cache = new MemoryCache(new MemoryCacheOptions());
+        using var cache = new TestCache();
         var factory = new TestDbContextFactory<DsstatsContext>((DbContextOptions<DsstatsContext>)db.GetService<IDbContextOptions>());
-        var service = new BuildsService(factory, cache, new UnitLifeCostService(factory, cache));
+        var service = new BuildsService(factory, cache.Cache, cache.Balances, new UnitLifeCostService(factory, cache.Cache));
         var ids = await db.DsUnits.ToDictionaryAsync(u => u.Name, u => u.DsUnitId);
         var marine = await service.GetUnit(ids["Marine"]);
         Assert.AreEqual(WeaponTarget.Air | WeaponTarget.Ground, marine.Weapons.Single().CanTarget);

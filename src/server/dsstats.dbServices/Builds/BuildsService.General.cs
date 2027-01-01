@@ -2,7 +2,6 @@ using dsstats.db;
 using dsstats.shared;
 using dsstats.shared.UpgradeImpact;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using System.Text.Json;
 
 namespace dsstats.dbServices.Builds;
@@ -10,22 +9,22 @@ namespace dsstats.dbServices.Builds;
 public partial class BuildsService
 {
     private const int MaxMissingMonths = 12;
-    private static readonly TimeSpan LiveLifetime = TimeSpan.FromMinutes(15);
     private sealed record Coverage(DateTime Start, List<DateTime> Missing, string Version);
 
     private async Task<Coverage> GetCoverage(DsstatsContext db, DateTime current, Balance balance,
         CancellationToken token)
     {
-        var start = await memoryCache.GetOrCreateAsync(("impact-first", current, balance.LiveVersion), async entry =>
+        var key = $"impact:first:{current.Ticks}:{balance.Revision}:{balance.LiveVersion}";
+        var start = await cache.GetOrCreateAsync(key, async ct =>
         {
-            entry.AbsoluteExpirationRelativeToNow = LiveLifetime;
+            await using var context = await contextFactory.CreateDbContextAsync(ct);
             // A correlated count lets MySQL walk the Gametime index. EXISTS
             // instead chose a full scan and sort of the entire ratings table.
-            var first = await db.Replays.AsNoTracking().Where(r => r.Gametime < current &&
+            var first = await context.Replays.AsNoTracking().Where(r => r.Gametime < current &&
                     r.Ratings.Count(rr => rr.LeaverType == LeaverType.None) > 0)
-                .OrderBy(r => r.Gametime).Select(r => (DateTime?)r.Gametime).FirstOrDefaultAsync(token);
+                .OrderBy(r => r.Gametime).Select(r => (DateTime?)r.Gametime).FirstOrDefaultAsync(ct);
             return first.HasValue ? MonthStart(first.Value) : current;
-        });
+        }, CachePolicies.Live, cancellationToken: token);
         var ready = await db.UpgradeImpactMonths.AsNoTracking()
             .Where(m => m.Month >= start && m.Month < current && m.Revision == balance.Revision)
             .OrderBy(m => m.Month).Select(m => new { m.Month, m.RefreshedUtc, m.SourceHash }).ToListAsync(token);
@@ -58,6 +57,7 @@ public partial class BuildsService
             // a month to be included twice or skipped. Retry against fresh coverage.
             for (int attempt = 0; attempt < 3; attempt++)
             {
+                var version = balance.LiveVersion;
                 var coverage = all ? await GetCoverage(db, current, balance, token) : null;
                 if (coverage?.Missing.Count > MaxMissingMonths)
                     return new()
@@ -65,10 +65,12 @@ public partial class BuildsService
                         Status = await db.UpgradeImpactActivations.AnyAsync(token)
                             ? UpgradePriorityStatus.Refreshing : UpgradePriorityStatus.AwaitingActivation
                     };
-                var key = ("general", match, balance.Revision, balance.LiveVersion, now.Date,
-                    period.Start, period.End, coverage?.Version);
-                if (memoryCache.TryGetValue(key, out UpgradePriorityResult? cached) && cached != null)
-                    return cached;
+                var key = $"impact:general:{builds.Interest}:{builds.Versus}:{builds.RatingType}:{builds.TimePeriod}"
+                    + $":{balance.Revision}:{version}:{now.Date.Ticks}:{period.Start.Ticks}:{period.End.Ticks}:{coverage?.Version}";
+                var cached = await cache.GetOrCreateAsync<UpgradePriorityResult?>(key,
+                    static _ => default, CachePolicies.LookupOnly, cancellationToken: token);
+                if (version != balance.LiveVersion) continue;
+                if (cached != null) return cached;
 
                 PriorityScores scores = new();
                 if (coverage == null)
@@ -89,7 +91,9 @@ public partial class BuildsService
                 }
                 var result = scores.Result(time.GetUtcNow().UtcDateTime, balance.Rosters[builds.Interest],
                     balance.Rosters[builds.Versus]);
-                return memoryCache.Set(key, result, LiveLifetime);
+                if (version != balance.LiveVersion) continue;
+                await cache.SetAsync(key, result, CachePolicies.Live, cancellationToken: token);
+                return result;
             }
             return new() { Status = UpgradePriorityStatus.Refreshing };
         }

@@ -47,6 +47,33 @@ public sealed class BrawlStatsTests
     }
 
     [TestMethod]
+    public async Task MatrixCacheIsBoundedAndCancellationDoesNotReplaceTheSnapshot()
+    {
+        var counter = new QueryCount();
+        await using var fixture = await TestFixture.CreateAsync(counter);
+        await SeedReplayAsync(fixture.Context, 1, Date, GameMode.BrawlCommanders, ratingType: RatingType.Brawl);
+        counter.Reads = 0;
+        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
+        var requests = Enumerable.Range(1, 33).Select(i => Request($"Modifier{i}")).ToArray();
+        var responses = new List<BrawlStatsResponse>();
+        foreach (var request in requests)
+            responses.Add(await provider.GetStatsAsync(request));
+
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => provider.GetStatsAsync(requests[0], cancellation.Token));
+        int reused = 0;
+        for (int i = 0; i < requests.Length; i++)
+        {
+            var next = await provider.GetStatsAsync(requests[i]);
+            if (ReferenceEquals(next, responses[i])) reused++;
+            Assert.AreEqual(responses[i].AsOfUtc, next.AsOfUtc);
+        }
+        Assert.IsTrue(reused is > 0 and <= 32);
+        Assert.AreEqual(2, counter.Reads);
+    }
+
+    [TestMethod]
     public async Task SnapshotUsesTwoQueriesPerPopulatedBatchAndPicksUpEnrichmentOnRefresh()
     {
         var counter = new QueryCount();

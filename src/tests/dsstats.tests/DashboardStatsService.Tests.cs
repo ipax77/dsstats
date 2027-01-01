@@ -19,6 +19,41 @@ public sealed class DashboardStatsServiceTests
     }
 
     [TestMethod]
+    public async Task CancellingAllWaitersCancelsTheSharedLoadAndAllowsRetry()
+    {
+        using var caching = new TestCache();
+        var factory = new Mock<IDbContextFactory<DsstatsContext>>();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loads = 0;
+        factory.Setup(x => x.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+            .Returns(async (CancellationToken ct) =>
+            {
+                if (Interlocked.Increment(ref loads) == 1)
+                {
+                    started.SetResult();
+                    try { await Task.Delay(TimeSpan.FromSeconds(10), ct); }
+                    finally { stopped.TrySetResult(); }
+                }
+                throw new InvalidOperationException("Retried");
+            });
+        var service = new DashboardStatsService(factory.Object, caching.Cache);
+        using var first = new CancellationTokenSource();
+        using var second = new CancellationTokenSource();
+        var a = service.GetDashboardStatsAsync(first.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var b = service.GetDashboardStatsAsync(second.Token);
+        first.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => a);
+        Assert.IsFalse(stopped.Task.IsCompleted);
+        second.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => b);
+        await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => service.GetDashboardStatsAsync());
+        Assert.AreEqual(2, loads);
+    }
+
+    [TestMethod]
     public async Task ConcurrentScopesShareOneLoadUntilExpiryAndCanCancelIndividually()
     {
         await using var connection = new SqliteConnection("Filename=:memory:");

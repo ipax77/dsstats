@@ -45,7 +45,13 @@ public sealed class SynergyStatsProviderTests
         Assert.AreEqual(1, (await counts.GetUserStatsAsync(request, player)).CountEnts.Single().Count);
         Assert.AreEqual(6, (await synergy.GetStatsAsync(request)).SynergyEnts.Sum(x => x.Games));
         Assert.AreEqual(20d, (await synergy.GetUserStatsAsync(request, player)).SynergyEnts.Single().AvgGain);
-        Assert.AreEqual(6, (await timeline.GetStatsAsync(request)).TimelineEnts.Count);
+        var first = await timeline.GetStatsAsync(request);
+        Assert.AreEqual(6, first.TimelineEnts.Count);
+        first.TimelineEnts[0].Steps.Clear();
+        first.TimelineEnts.Clear();
+        var warm = await timeline.GetStatsAsync(request);
+        Assert.AreEqual(6, warm.TimelineEnts.Count);
+        Assert.IsTrue(warm.TimelineEnts.All(e => e.Steps.Count == 1));
         Assert.AreEqual(20d, (await timeline.GetUserStatsAsync(request, player)).TimelineEnts.Single().Steps.Single().AvgGain);
     }
 

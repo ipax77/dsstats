@@ -263,13 +263,22 @@ public class ArcadeArchiveImportTests
         var factory = services.GetRequiredService<IDbContextFactory<DsstatsContext>>();
         await using var context = await factory.CreateDbContextAsync();
         await context.Database.MigrateAsync();
+        using var caching = new TestCache();
+        var reads = new Mock<IDbContextFactory<DsstatsContext>>();
+        reads.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
+            .Returns((CancellationToken token) => factory.CreateDbContextAsync(token));
+        Task<int> Count() => caching.ArcadeCounts.GetAsync(reads.Object, default);
         var importer = new ImportService(factory, services.GetRequiredService<IServiceScopeFactory>(),
-            Mock.Of<IRatingService>(), NullLogger<ImportService>.Instance);
+            Mock.Of<IRatingService>(), NullLogger<ImportService>.Instance, arcadeCounts: caching.ArcadeCounts);
         var replay = Replay();
         replay.S2gsHash = Hash;
+        Assert.AreEqual(0, await Count());
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => importer.ImportArcadeReplays([replay]));
+        Assert.AreEqual(0, await Count());
+        reads.Verify(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()), Times.Once);
         failure.Fail = false;
         await importer.ImportArcadeReplays([replay]);
+        Assert.AreEqual(1, await Count());
         Assert.AreEqual(1, await context.ArcadeReplays.CountAsync());
         Assert.AreEqual(1, await context.ArcadeReplaySummaries.CountAsync());
     }

@@ -3,13 +3,13 @@ using dsstats.db;
 using dsstats.shared;
 using dsstats.shared.Interfaces;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
 
 namespace dsstats.dbServices;
 
 public sealed class UnitLifeCostService(
     IDbContextFactory<DsstatsContext> contextFactory,
-    IMemoryCache memoryCache) : IUnitLifeCostService
+    HybridCache cache) : IUnitLifeCostService
 {
     private const string CacheKey = "unit_life_costs_by_commander";
     private static readonly IReadOnlyDictionary<string, DsUnitLifeCostDto> Empty = new Dictionary<string, DsUnitLifeCostDto>();
@@ -28,11 +28,9 @@ public sealed class UnitLifeCostService(
             return current.DistinctBy(u => u.Name).ToFrozenDictionary(u => u.Name, StringComparer.Ordinal);
         }
 
-        var maps = await memoryCache.GetOrCreateAsync(CacheKey, async entry =>
+        var maps = await cache.GetOrCreateAsync(CacheKey, async ct =>
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(24);
-
-            await using var context = await contextFactory.CreateDbContextAsync(token);
+            await using var context = await contextFactory.CreateDbContextAsync(ct);
             var units = await context.DsUnits
                 .AsNoTracking()
                 .Select(unit => new DsUnitLifeCostDto
@@ -42,19 +40,19 @@ public sealed class UnitLifeCostService(
                     Cost = unit.Cost,
                     Life = unit.Life
                 })
-                .ToListAsync(token);
+                .ToListAsync(ct);
 
             return units
                 .GroupBy(unit => unit.Commander)
-                .ToFrozenDictionary(
+                .ToDictionary(
                     group => group.Key,
                     group => (IReadOnlyDictionary<string, DsUnitLifeCostDto>)group
                         .GroupBy(unit => unit.Name, StringComparer.Ordinal)
                         .Select(group => group.First())
-                        .ToFrozenDictionary(unit => unit.Name, StringComparer.Ordinal));
-        });
+                        .ToDictionary(unit => unit.Name, StringComparer.Ordinal));
+        }, CachePolicies.Daily, cancellationToken: token);
 
-        return maps is not null && maps.TryGetValue(commander, out var map)
+        return maps.TryGetValue(commander, out var map)
             ? map
             : Empty;
     }

@@ -1,7 +1,6 @@
 using dsstats.db;
 using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace dsstats.dbServices.Builds;
 
@@ -39,25 +38,25 @@ public partial class BuildsService
             || builds.Breakpoint is < Breakpoint.Min5 or > Breakpoint.All)
             return new() { Exclusions = ["Invalid scenario or snapshot."] };
 
-        NormalizeRequest(builds);
+        builds = NormalizeRequest(builds);
+        request = request with { Builds = builds };
         var period = Data.GetTimePeriodInfo(builds.TimePeriod);
         await using var db = await contextFactory.CreateDbContextAsync(token);
         var balance = await ReadBalance(db, token);
         var sampleKey = $"paired_{builds.GetMemKey()}_{balance.Key}";
         var settings = thresholds ?? new BreakpointThresholds();
         var scenarioKey = $"{sampleKey}_{request.Direction}_{request.EnemyLevel}_{PilotBalance.Hash(settings)}";
-        return await memoryCache.GetOrCreateAsync(scenarioKey, async entry =>
+        return await cache.GetOrCreateAsync(scenarioKey, async ct =>
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(3);
-            var sample = await memoryCache.GetOrCreateAsync(sampleKey, async sampleEntry =>
+            var sample = await cache.GetOrCreateAsync(sampleKey, async sampleToken =>
             {
-                sampleEntry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(24);
-                return await LoadSample(db, builds, period, token);
-            });
-            token.ThrowIfCancellationRequested();
-            return PilotMatchups.Calculate(request, period, sample!, balance.Data, balance.Revision,
+                await using var context = await contextFactory.CreateDbContextAsync(sampleToken);
+                return (await LoadSample(context, builds, period, sampleToken)).Snapshot();
+            }, CachePolicies.Daily, cancellationToken: ct);
+            ct.ThrowIfCancellationRequested();
+            return PilotMatchups.Calculate(request, period, sample.Restore(), balance.Data, balance.Revision,
                 Publication.VerifiedCosts, settings);
-        }) ?? new();
+        }, CachePolicies.Stats, cancellationToken: token);
     }
 
     private static async Task<PairedSample> LoadSample(DsstatsContext db, BuildsRequest request,
@@ -130,14 +129,32 @@ internal sealed class PairExposure
 {
     public int Count;
     public int Reactor;
-    public HashSet<int> Replays { get; } = [];
+    public HashSet<int> Replays { get; init; } = [];
 }
 
 internal sealed class PairedSample
 {
     public int Count;
-    public HashSet<int> Replays { get; } = [];
-    public Dictionary<string, long> Own { get; } = [];
-    public Dictionary<string, long> Enemy { get; } = [];
-    public Dictionary<(string Own, string Enemy), PairExposure> Pairs { get; } = [];
+    public HashSet<int> Replays { get; init; } = [];
+    public Dictionary<string, long> Own { get; init; } = [];
+    public Dictionary<string, long> Enemy { get; init; } = [];
+    public Dictionary<(string Own, string Enemy), PairExposure> Pairs { get; init; } = [];
+
+    public PairedSampleSnapshot Snapshot() => new(Count, Replays, Own, Enemy,
+        Pairs.Select(p => new ExposureRow(p.Key.Own, p.Key.Enemy, p.Value.Count, p.Value.Reactor, p.Value.Replays)).ToArray());
+}
+
+internal sealed record ExposureRow(string Own, string Enemy, int Count, int Reactor, HashSet<int> Replays);
+
+internal sealed record PairedSampleSnapshot(int Count, HashSet<int> Replays,
+    Dictionary<string, long> Own, Dictionary<string, long> Enemy, ExposureRow[] Pairs)
+{
+    internal PairedSample Restore() => new()
+    {
+        Count = Count, Replays = Replays, Own = Own, Enemy = Enemy,
+        Pairs = Pairs.ToDictionary(p => (p.Own, p.Enemy), p => new PairExposure
+        {
+            Count = p.Count, Reactor = p.Reactor, Replays = p.Replays
+        })
+    };
 }
