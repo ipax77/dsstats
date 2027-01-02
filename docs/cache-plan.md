@@ -1,7 +1,8 @@
 # HybridCache migration plan
 
-**Status** — Implemented on `codex/hybrid-cache`. The [general priority fix](#general-priority-snapshot)
-passed local checks. Production deployment is pending.
+**Status** — Implemented on `codex/hybrid-cache`. Local checks passed, including
+[published all-time priorities](#published-all-time-priorities). The
+[production rollout](#production-rollout) is pending.
 
 Use `HybridCache` for reusable query results across dsstats. Start with one
 in-process cache per host. The main goal is to run an expensive query once
@@ -201,7 +202,7 @@ dotnet build src/server/dsstats.arcade.migration/dsstats.arcade.migration.csproj
   rollback in an isolated build with the independent stats-key fix.
 - [x] Reduce warm general priority latency and allocations. Verify isolation
   for the first caller and cache hits, and check the 15-minute expiry.
-- [ ] Verify all-time general priorities on MySQL with published monthly scores.
+- [x] Verify [all-time general priorities on MySQL with published monthly scores](#published-all-time-priorities).
 - [ ] Deploy by group in production. Watch database load, response times, memory and
   serialization errors. Revert the affected group if results diverge or
   performance regresses. Keep the independent stats-key fix.
@@ -209,6 +210,28 @@ dotnet build src/server/dsstats.arcade.migration/dsstats.arcade.migration.csproj
 **Follow-up** — Evaluate tag invalidation after rating publication or catalog
 updates separately. Retain the existing expiration schedule during migration.
 Any future distributed deployment needs its own cross-host invalidation design.
+
+### Production rollout
+
+The [server runbook](../DEPLOY.md#deploy-or-roll-back-the-server) deploys
+API and web together. There is no runtime switch per cache group. For
+independent rollback, prepare a reviewed server release with the stats-key
+fix first, then stage cumulative releases by group. Keep shared registration
+and host wiring with the first consumers, and keep arcade reads and import
+invalidation together. A single release of the whole branch allows monitoring
+by group but rolls back all groups together.
+
+1. Record the baseline release and comparable traffic by endpoint. Capture
+   request rate, HTTP p50/p95 and errors, MySQL reads, CPU and I/O, and
+   API/web working set and managed heap. Check logs for serialization
+   failures and `MaximumPayloadBytes`.
+2. Deploy one group and run the release smoke checks. Compare responses
+   for the same inputs and data. Separate cold loads from warm traffic and
+   observe a cache refresh and the nightly publication before advancing.
+3. If results diverge, cache errors appear or performance consistently
+   regresses at comparable load, stop and roll back to the previous compatible
+   server release with the stats-key fix. Record the release, observations
+   and decision for each group before closing the checklist.
 
 ## Implementation notes
 
@@ -315,8 +338,8 @@ Including the two single-caller-only cases, both versions issued 154 cold
 reads and nine warm reads per pass. The all-time Horner versus Nova
 distribution returned 7,070 pairs with 41 cold reads and zero warm reads.
 All-time general priorities returned `AwaitingActivation` in both versions
-with seven cold reads and two warm reads. Published results remain untested
-on this database. Warm top replay reads check the identity revision, and
+with seven cold reads and two warm reads. A [separate run](#published-all-time-priorities)
+verified published results. Warm top replay reads check the identity revision, and
 breakpoints still perform six live balance checks per caller.
 
 Across each three-caller pass, cold allocations fell from 1,009 MB to
@@ -394,6 +417,35 @@ over 90 days and from 303.4 to 296.6 ms over 12 months. Both versions
 made three and five reads respectively. The first caller also gets an
 independent copy, increasing median reload allocations from 4.02 to
 4.09 MB and from 19.47 to 19.60 MB.
+
+#### Published all-time priorities
+
+On 2027-01-02 a Release probe at `5e3309d6` used the development database
+(MySQL 9.7.4). The initial request returned `AwaitingActivation`. A single
+connection held temporary tables for the publication inputs, checkpoints
+and scores. The probe restricted the publisher to Horner versus Nova
+in Commanders and called `RefreshUpgradePriorities` directly. The reader
+used the original replay data and the temporary publication tables.
+Persistent activation, checkpoint and score counts remained zero.
+
+For the reference, the service clock was set before the earliest replay
+so the open-ended live range scored all replays directly. With the clock
+restored, 71 published months from February 2021 through December 2026
+returned `Ready` with the same 22,212 snapshots and two rankings. The
+comparison excluded `UpdatedUtc` and rounded percentages and contribution
+points to nine decimal places, as in the [SQLite tests](../src/tests/dsstats.tests/BuildsService.Priorities.Tests.cs).
+
+The first published read took 273 ms with five SQL reads after the balance
+and coverage start were primed. After 20 warmups, 100 hits measured 0.88 ms
+median, 1.35 ms p95 and about 365 KB allocated per call. Each hit read
+coverage once and skipped monthly totals. Mutating both cold and warm
+responses left subsequent hits intact. No cache errors were logged.
+
+An unchanged refresh published zero months. Invalidating December's revision
+forced live scoring for the gap. The next refresh republished only December.
+Both results matched the reference. This exercised one matchup and the
+service publication path. The scheduled job and full-database backfill
+were outside this check.
 
 ### Steady-state memory with all query caches populated
 
