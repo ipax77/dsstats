@@ -438,6 +438,51 @@ public sealed partial class BuildsServiceTests
     }
 
     [TestMethod]
+    public async Task GeneralPrioritiesIsolateColdAndWarmResultsUntilExpiry()
+    {
+        var clock = new ImpactClock();
+        var start = clock.Now;
+        await using var f = await TestFixture.CreateAsync(clock, maximumPayloadBytes: 128);
+        await SeedPriorityMatch(f, 1, clock.Now.AddDays(-1));
+        var request = GeneralRequest(TimePeriod.Last90Days);
+        var result = await f.Service.GetUpgradePriorities(request);
+        var expected = JsonSerializer.Serialize(result);
+        Assert.AreEqual(2, result.Snapshots);
+
+        // Corrupt the cold response and the first hit. The next hit must still
+        // match every original field, including the time of the first calculation.
+        foreach (var minute in new[] { 1, 14 })
+        {
+            var ranking = result.Rankings.Single(r => r.Name == "Infantry Weapons");
+            var level = ranking.Levels[0];
+            var change = level.Changes.First();
+            Assert.IsNotEmpty(change.Conditions.First().AttackerResearch);
+            foreach (var condition in change.Conditions)
+            {
+                Array.Clear(condition.AttackerResearch);
+                Array.Clear(condition.TargetResearch);
+            }
+            Array.Clear(change.Conditions);
+            Array.Clear(level.Changes);
+            Array.Clear(level.Contributions);
+            Array.Clear(ranking.Levels);
+            Array.Clear(ranking.Contributions);
+            Array.Clear(result.Rankings);
+            Array.Clear(result.Warnings);
+
+            clock.Now = start.AddMinutes(minute);
+            result = await f.Service.GetUpgradePriorities(request);
+            Assert.AreEqual(expected, JsonSerializer.Serialize(result));
+        }
+
+        clock.Now = start.AddMinutes(15);
+        var refreshed = await f.Service.GetUpgradePriorities(request);
+        Assert.AreEqual(clock.Now, refreshed.UpdatedUtc);
+        AssertSameScores(result, refreshed);
+        f.Caching.AssertNoCacheErrors();
+    }
+
+    [TestMethod]
     public async Task GeneralCombinesWeightedMonthsAndLiveGapsWithoutDoubleCounting()
     {
         var clock = new ImpactClock();

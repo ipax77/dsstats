@@ -2,6 +2,7 @@ using dsstats.db;
 using dsstats.shared;
 using dsstats.shared.UpgradeImpact;
 using Microsoft.EntityFrameworkCore;
+using System.ComponentModel;
 using System.Text.Json;
 
 namespace dsstats.dbServices.Builds;
@@ -10,6 +11,42 @@ public partial class BuildsService
 {
     private const int MaxMissingMonths = 12;
     private sealed record Coverage(DateTime Start, List<DateTime> Missing, string Version);
+
+    // Own the freshly scored result exclusively. HybridCache can reuse this local
+    // object without a JSON round trip. Only immutable leaves may escape by reference.
+    [ImmutableObject(true)]
+    private sealed class GeneralSnapshot(UpgradePriorityResult result)
+    {
+        public UpgradePriorityResult CreateResponse() => result with
+        {
+            Own = [.. result.Own],
+            Enemy = [.. result.Enemy],
+            Warnings = [.. result.Warnings],
+            Rankings = Array.ConvertAll(result.Rankings, static ranking => ranking with
+            {
+                Contributions = [.. ranking.Contributions],
+                Changes = CopyChanges(ranking.Changes),
+                Levels = Array.ConvertAll(ranking.Levels, static level => level with
+                {
+                    Contributions = [.. level.Contributions],
+                    Changes = CopyChanges(level.Changes)
+                })
+            })
+        };
+
+        private static UpgradeVolleyChange[] CopyChanges(UpgradeVolleyChange[] changes) =>
+            Array.ConvertAll(changes, static change => change with
+            {
+                Conditions = Array.ConvertAll(change.Conditions, static condition =>
+                    condition.AttackerResearch.Length == 0 && condition.TargetResearch.Length == 0
+                        ? condition
+                        : condition with
+                        {
+                            AttackerResearch = [.. condition.AttackerResearch],
+                            TargetResearch = [.. condition.TargetResearch]
+                        })
+            });
+    }
 
     private async Task<Coverage> GetCoverage(DsstatsContext db, DateTime current, Balance balance,
         CancellationToken token)
@@ -67,10 +104,10 @@ public partial class BuildsService
                     };
                 var key = $"impact:general:{builds.Interest}:{builds.Versus}:{builds.RatingType}:{builds.TimePeriod}"
                     + $":{balance.Revision}:{version}:{now.Date.Ticks}:{period.Start.Ticks}:{period.End.Ticks}:{coverage?.Version}";
-                var cached = await cache.GetOrCreateAsync<UpgradePriorityResult?>(key,
-                    static _ => default, CachePolicies.LookupOnly, cancellationToken: token);
+                var cached = await cache.GetOrCreateAsync<GeneralSnapshot?>(key,
+                    static _ => default, CachePolicies.LocalLookupOnly, cancellationToken: token);
                 if (version != balance.LiveVersion) continue;
-                if (cached != null) return cached;
+                if (cached != null) return cached.CreateResponse();
 
                 PriorityScores scores = new();
                 if (coverage == null)
@@ -89,11 +126,11 @@ public partial class BuildsService
                     foreach (var range in LiveRanges(coverage.Missing, current))
                         await ScoreRange(db, builds, range, scores, balance, token);
                 }
-                var result = scores.Result(time.GetUtcNow().UtcDateTime, balance.Rosters[builds.Interest],
-                    balance.Rosters[builds.Versus]);
+                var snapshot = new GeneralSnapshot(scores.Result(time.GetUtcNow().UtcDateTime,
+                    balance.Rosters[builds.Interest], balance.Rosters[builds.Versus]));
                 if (version != balance.LiveVersion) continue;
-                await cache.SetAsync(key, result, CachePolicies.Live, cancellationToken: token);
-                return result;
+                await cache.SetAsync(key, snapshot, CachePolicies.LocalLive, cancellationToken: token);
+                return snapshot.CreateResponse();
             }
             return new() { Status = UpgradePriorityStatus.Refreshing };
         }

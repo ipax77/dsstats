@@ -1,6 +1,7 @@
 # HybridCache migration plan
 
-**Status** — Implemented and verified locally on `codex/hybrid-cache`. Deployment is pending.
+**Status** — Implemented on `codex/hybrid-cache`. The [general priority fix](#general-priority-snapshot)
+passed local checks. Production deployment is pending.
 
 Use `HybridCache` for reusable query results across dsstats. Start with one
 in-process cache per host. The main goal is to run an expensive query once
@@ -196,7 +197,13 @@ dotnet build src/server/dsstats.arcade.migration/dsstats.arcade.migration.csproj
 - [x] Audit remaining `IMemoryCache`, `MemoryCache` and `AddMemoryCache`
   references. Document local store exceptions and update repository caching
   guidance. Confirm each host resolves its services at startup.
-- [ ] Deploy by group. Watch database load, response times, memory and
+- [x] Rehearse the database-backed groups on local MySQL. Check response
+  equality, SQL reads, latency, memory and cache logs. Test a targeted
+  rollback in an isolated build with the independent stats-key fix.
+- [x] Reduce warm general priority latency and allocations. Verify isolation
+  for the first caller and cache hits, and check the 15-minute expiry.
+- [ ] Verify all-time general priorities on MySQL with published monthly scores.
+- [ ] Deploy by group in production. Watch database load, response times, memory and
   serialization errors. Revert the affected group if results diverge or
   performance regresses. Keep the independent stats-key fix.
 
@@ -215,7 +222,8 @@ coalesce within one host. The following cases have additional rules.
 - Top replays and profile previews look up a key with `DisableUnderlyingData`
   and write only eligible results. Concurrent misses here can still perform
   separate reads. Upgrade general results use the same conditional write
-  pattern under a matchup lock and check the publication version.
+  pattern under a matchup lock and check the publication version. Both
+  reads and writes for the private general snapshot disable distributed caching.
 - [UpgradeBalanceStore](../src/server/dsstats.dbServices/Builds/UpgradeBalanceStore.cs)
   owns shared scoring objects, locks and the live version. It uses local
   memory for sliding expiry and the revision check.
@@ -274,8 +282,176 @@ checks on small fixtures.
 
 ## Local validation
 
-All five build targets above passed. The test solution passed 1,241 tests
-with 20 skipped. The [test project](../src/tests/dsstats.tests/dsstats.tests.csproj)
+### Local rollout rehearsal
+
+On 2027-01-02, separate Release processes ran the database services from
+`4fb04b9b` (IMemoryCache with the stats-key fix) and `572cbea4` (HybridCache)
+against local MySQL. The probe used read-only queries, primed the importer
+name lookup, cleared application cache entries between cases and enabled
+warning and error logs. Each case had a cold load, a first hit and 15 timed
+warm calls. JSON response hashes matched within and across versions after
+excluding the top-level Brawl `AsOfUtc` and upgrade `UpdatedUtc` timestamps.
+There were no cache serialization or size errors.
+
+Of 22 single-caller cases, 20 also ran twice with three callers released
+together for each cold key. Run order reversed for the second comparison.
+Both runs produced the following EF reader counts. Each cell covers one
+pass through the group. Warm reads are per pass with one caller.
+
+| Group | Single cold, both | Three cold, baseline → HybridCache | Warm, both |
+| --- | ---: | ---: | ---: |
+| Dashboard, Count, Winrate, Timeline, Synergy | 9 | 27 → 9 | 0 |
+| Top five players, rating distribution, commander strength | 3 | 9 → 3 | 0 |
+| Patch unit names, dates, unit costs | 3 | 9 → 3 | 0 |
+| Arcade count and top five replays | 4 | 10 → 10 | 1 |
+| Standard build overview, build with spawns, gas and upgrade timings | 9 | 27 → 9 | 0 |
+| General upgrade priorities over 90 days and all-time breakpoints | 32 | 82 → 44 | 6 |
+| All-time Brawl Matrix | 46 | 46 → 46 | 0 |
+| **Total** | **106** | **210 → 124** | **7** |
+
+Including the two single-caller-only cases, both versions issued 154 cold
+reads and nine warm reads per pass. The all-time Horner versus Nova
+distribution returned 7,070 pairs with 41 cold reads and zero warm reads.
+All-time general priorities returned `AwaitingActivation` in both versions
+with seven cold reads and two warm reads. Published results remain untested
+on this database. Warm top replay reads check the identity revision, and
+breakpoints still perform six live balance checks per caller.
+
+Across each three-caller pass, cold allocations fell from 1,009 MB to
+600–601 MB and process peak working set fell from 373–380 MB to 340–341 MB.
+These are decimal MB. The largest allocation reduction came from sharing
+the Brawl calculation. The three Brawl calls finished in 2.61–2.62 s versus
+2.75–2.79 s previously. Cold latency was mixed elsewhere. The all-time
+Standard build overview took 5.42–7.25 s with HybridCache, even with one
+shared query. Single-caller cold allocations across all 22 cases rose from
+776 MB to 791 MB.
+
+#### General upgrade priorities before the fix
+
+Two focused runs per version used Horner versus Nova with 50 extra warmups
+and 100 timed hits per window. Both windows returned identical scores and
+made zero warm database reads. The table shows the range of run medians
+and average managed bytes allocated per hit, rounded.
+
+| Window | Baseline ms | HybridCache ms | Isolated rollback ms | Bytes, baseline → HybridCache → rollback |
+| --- | ---: | ---: | ---: | ---: |
+| 90 days, 197 snapshots | 0.0051–0.0052 | 2.47–3.06 | 0.0054–0.0055 | 1,000 → 646,000 → 1,544 |
+| 12 months, 1,636 snapshots | 0.0061 | 2.39–2.45 | 0.0057–0.0058 | 1,000 → 1,163,000 → 1,552 |
+
+The isolated build changed only the general result lookup and write in
+[BuildsService.General.cs](../src/server/dsstats.dbServices/Builds/BuildsService.General.cs)
+to use the balance store's local memory cache. It preserved the 15-minute
+lifetime, locks, version checks and stats keys. This isolates the cost of
+reconstructing the response on a hit. The experiment shared mutable arrays
+between callers. The application kept HybridCache and addressed the
+copying cost separately.
+
+Before rollout, also watch warm Synergy and patch name reads. In the
+100-hit check they allocated about 13 KB and 42 KB per call respectively,
+with medians of 0.53 ms and 0.29 ms. The local measurements cover service
+calls and SQL counts. Production monitoring still needs HTTP latency,
+database CPU and I/O, sustained memory pressure, and cache errors under
+real traffic. No deployment, import or monthly publication was performed.
+
+#### General priority snapshot
+
+`GeneralSnapshot` exclusively owns the scored result. Its only public
+operation creates a response with independent arrays for both the first
+caller and later readers. It copies nested rankings, levels, changes and
+research arrays while reusing immutable leaves. HybridCache reuses the
+snapshot in process. There are no public data properties for the JSON
+size check, so the same memory accounting caveat as for the other large
+local snapshots applies.
+
+The [regression test](../src/tests/dsstats.tests/BuildsService.Priorities.Tests.cs)
+uses a 128-byte cache limit. It clears arrays in the cold response and the
+first hit, checks the complete original response at minutes 1 and 14,
+and verifies a fresh calculation at minute 15.
+
+The local MySQL comparison used the same Horner versus Nova requests
+against `572cbea4` and the snapshot implementation. In three fresh
+Release processes per version, each window had 50 additional warmups
+and 100 timed hits. The table shows medians across the three runs.
+
+| Window | Warm median ms, before → after | Warm p95 ms, before → after | Allocated bytes per hit, before → after |
+| --- | ---: | ---: | ---: |
+| 90 days | 2.874 → 0.077 | 5.94 → 0.21 | 646,298 → 89,424 |
+| 12 months | 2.546 → 0.170 | 10.10 → 0.35 | 1,163,026 → 167,508 |
+
+Both versions returned the same scores and made zero warm queries.
+Across another 12 rounds per window with the result evicted before each
+round, the median 12-month hit took 2.26 ms before and 0.089 ms after.
+Copying arrays still costs more than the original shared-reference
+baseline. It preserves caller isolation without changing the public DTOs.
+
+Mixed runs showed variable cold timings. A separate check removed only
+the general result, keeping the balance tables hot. Two processes per
+version each ran six warmup reloads and eight measured reloads per window
+without interleaved hits. Median reload times went from 49.3 to 45.6 ms
+over 90 days and from 303.4 to 296.6 ms over 12 months. Both versions
+made three and five reads respectively. The first caller also gets an
+independent copy, increasing median reload allocations from 4.02 to
+4.09 MB and from 19.47 to 19.60 MB.
+
+### Steady-state memory with all query caches populated
+
+The earlier allocation totals count temporary work. This comparison keeps
+the results resident together. It uses the same local MySQL database and
+Release revisions as the rollout rehearsal. The probe primes the importer
+and fills 35 service cache entries, including balance state. A separate
+in-process cache mimics the web host's ratings preview with one profile.
+The measurements exclude the web server, background jobs, authentication
+challenges and single-use replay handoffs.
+
+The workload includes player-specific Count, Winrate, Timeline and Synergy,
+a Winrate comparison, percentile rank and all five build detail queries.
+It uses one representative request per path.
+General priorities use 90 days. The all-time coverage check still returns
+`AwaitingActivation`. The distribution and breakpoint samples both use
+7,070 all-time Horner versus Nova pairs at `Breakpoint.All`.
+
+The first pass uses one all-time Matrix. The second fills its 32 slots
+with four periods (all time, last 90 days, last and previous 12 months),
+two regions (all and region 1), two duration settings (default and at
+least ten minutes) and both leaver settings. The probe drops response
+references and checks that every Matrix hit returns the same object via
+weak references. All other entries remain resident throughout these passes.
+
+Three fresh processes per version ran in alternating order. All 64 requests
+matched across versions after excluding the two load timestamps. All 32
+Matrix filters returned games. Each full warm pass issued 11 expected live
+reads and logged no cache errors. The following medians use decimal MB.
+
+| Measurement | IMemoryCache | HybridCache |
+| --- | ---: | ---: |
+| Estimated cache footprint with one Matrix | 42.28 | 40.34 |
+| Estimated cache footprint with 32 Matrices | 50.30 | 48.37 |
+| Brawl history and 32 Matrices | 40.06 | 40.07 |
+| Breakpoint sample and scenario | 3.98 | 0.71 |
+| Upgrade distribution sample | 5.54 | 6.81 |
+| Remaining cache entries | 0.72 | 0.79 |
+| Whole probe, live managed heap with 32 Matrices | 142.83 | 143.02 |
+| Whole probe, working set with 32 Matrices | 371.61 | 399.28 |
+
+After three warm passes, the probe forced full collections and recorded
+the managed heap and process working set. It then measured the drop in
+live managed bytes after evicting Brawl, reloaded a single Matrix and
+repeated the eviction. It cleared the other entries in groups. Each cache
+estimate sums the drops for the selected Brawl size and the remaining
+groups within each run. Pooled buffers can survive eviction.
+
+HybridCache freed about 1.9 MB less on eviction. The total live managed
+heap was nearly unchanged. Working set ranged from 368–374 MB for
+IMemoryCache and 388–399 MB for HybridCache. It includes runtime and
+native memory and can reflect earlier allocations. These short runs
+do not establish a production memory ceiling. Distinct player, filter,
+matchup and scenario keys can accumulate until expiry.
+
+### Build and dependency checks
+
+All five build targets above passed during migration. After the general
+priority fix, the server build passed and the test solution passed 1,242
+tests with 20 skipped. The [test project](../src/tests/dsstats.tests/dsstats.tests.csproj)
 now references `Microsoft.AspNetCore.App` directly. NuGet prunes the standalone
 `System.Formats.Cbor` 9.0.0 dependency, and the audited restore completed
 without `NU1902`.
