@@ -70,7 +70,6 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" Version="10.0.0" />
         <PackageReference Include="CommunityToolkit.Maui" Version="14.1.1" />
         <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.*" />
         <PackageReference Include="Microsoft.Extensions.Localization" Version="10.0.*" />

@@ -123,7 +123,7 @@ public partial class ReplayRepository
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(request.Name))
+            if (arcadeCounts is not null && string.IsNullOrWhiteSpace(request.Name))
                 return await arcadeCounts.GetAsync(contextFactory, token);
 
             await using var context = await contextFactory.CreateDbContextAsync(token);

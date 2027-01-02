@@ -66,7 +66,6 @@ for serialization, object reuse, limits and per-instance request coordination.
   | --- | --- |
   | [API](../src/server/dsstats.api/Program.cs) | Stats, builds, players, replay repository, imports, catalogs and local challenge store |
   | [Web](../src/server/dsstats.web/Program.cs) | Ratings preview and local replay handoff |
-  | [MAUI](../src/maui/dsstats.maui/MauiProgram.cs) | Local replay repository and imports |
   | [Player profiles tool](../src/tools/dsstats.playerProfiles/Program.cs) | Player service, replay repository and stats providers |
 
 - [x] Preserve the optional import dependency for hosts without a replay cache.
@@ -213,12 +212,15 @@ Any future distributed deployment needs its own cross-host invalidation design.
 
 ## Implementation notes
 
-The API, web, MAUI and player profiles hosts register `AddHybridCache()`
+The API, web and player profiles hosts register `AddHybridCache()`
 once with `Microsoft.Extensions.Caching.Hybrid` 10.0.0. The database services
 use the abstractions package and [shared entry options](../src/server/dsstats.dbServices/CachePolicies.cs).
 There is no distributed backend. Concurrent misses using a shared factory
 coalesce within one host. The following cases have additional rules.
 
+- [MAUI](../src/maui/dsstats.maui/MauiProgram.cs) runs the replay repository
+  and imports without HybridCache. Top replays and arcade counts query SQLite
+  directly. The persistent SQLite replay ratings cache is independent.
 - Top replays and profile previews look up a key with `DisableUnderlyingData`
   and write only eligible results. Concurrent misses here can still perform
   separate reads. Upgrade general results use the same conditional write

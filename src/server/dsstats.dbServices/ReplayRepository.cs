@@ -10,9 +10,9 @@ namespace dsstats.dbServices;
 
 public partial class ReplayRepository(
     IDbContextFactory<DsstatsContext> contextFactory,
-    HybridCache cache,
-    ArcadeReplayCountCache arcadeCounts,
-    ILogger<ReplayRepository> logger) : IReplayRepository
+    ILogger<ReplayRepository> logger,
+    HybridCache? cache = null,
+    ArcadeReplayCountCache? arcadeCounts = null) : IReplayRepository
 {
     public async Task<ReplayDetails?> GetSharedReplay(int version, string digest, CancellationToken token = default)
     {
@@ -326,15 +326,15 @@ public partial class ReplayRepository(
 
     public async Task<List<ReplayListDto>> GetReplays(ReplaysRequest request, CancellationToken token = default)
     {
-        if (IsTopReplaysRequest(request))
+        if (cache is not null && IsTopReplaysRequest(request))
         {
-            return await GetTopReplays(request, token);
+            return await GetTopReplays(request, cache, token);
         }
 
         return await GetReplaysUncached(request, token);
     }
 
-    private async Task<List<ReplayListDto>> GetTopReplays(ReplaysRequest request, CancellationToken token)
+    private async Task<List<ReplayListDto>> GetTopReplays(ReplaysRequest request, HybridCache cache, CancellationToken token)
     {
         var top = new ReplaysRequest
         {

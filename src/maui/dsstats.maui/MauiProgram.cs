@@ -91,8 +91,6 @@ namespace dsstats.maui
                 options.ChartJsPluginDatalabelsLocation = "/_content/dsstats.weblib/js/chartjs-plugin-datalabels.min.js";
                 options.ChartJsCallbacksModuleLocation = "/_content/dsstats.weblib/js/chartJsCallbacks.js?v=0.3";
             });
-            builder.Services.AddHybridCache();
-            builder.Services.AddSingleton<ArcadeReplayCountCache>();
 
             builder.Services.AddSingleton<IImportService, ImportService>();
             builder.Services.AddSingleton<DsstatsService>();

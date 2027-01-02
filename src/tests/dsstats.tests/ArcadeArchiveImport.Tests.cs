@@ -117,7 +117,7 @@ public class ArcadeArchiveImportTests
         reads.Setup(f => f.CreateDbContextAsync(It.IsAny<CancellationToken>()))
             .Returns((CancellationToken token) => factory.CreateDbContextAsync(token));
         Task<int> Count(string? name = null) =>
-            new ReplayRepository(reads.Object, cache.Cache, cache.ArcadeCounts, NullLogger<ReplayRepository>.Instance)
+            new ReplayRepository(reads.Object, NullLogger<ReplayRepository>.Instance, cache.Cache, cache.ArcadeCounts)
                 .GetArcadeReplaysCount(new() { Name = name });
 
         Assert.AreEqual(0, await Count());
