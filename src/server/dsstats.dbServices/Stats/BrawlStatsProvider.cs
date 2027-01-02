@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 
 namespace dsstats.dbServices.Stats;
 
@@ -16,16 +17,11 @@ public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory
         CancellationToken token = default) => throw new NotSupportedException("Global Brawl stats only.");
 
     internal const string SnapshotKey = "stats:brawl:history:v1";
-    private static readonly HybridCacheEntryOptions History = new()
-    {
-        Expiration = TimeSpan.FromHours(3),
-        Flags = HybridCacheEntryFlags.DisableDistributedCache
-    };
 
-    // LoadGames completes all mutations before publication. Share this history across
-    // filters without serializing every game and its player slots on each request.
+    // LoadGames completes all mutations before publication. Only the timestamp
+    // participates in HybridCache's local size check (see CachePolicies).
     [ImmutableObject(true)]
-    private sealed record Snapshot(DateTime AsOf, List<BrawlGame> Games);
+    private sealed record Snapshot(DateTime AsOf, [property: JsonIgnore] List<BrawlGame> Games);
 
     // Keep each bounded matrix cache alive only as long as its exact snapshot.
     private static readonly ConditionalWeakTable<Snapshot, BrawlMatrixCache> Matrices = new();
@@ -40,7 +36,7 @@ public sealed class BrawlStatsProvider(IDbContextFactory<DsstatsContext> factory
             var now = DateTime.UtcNow;
             await using var db = await factory.CreateDbContextAsync(ct);
             return new Snapshot(now, await LoadGames(db, ct));
-        }, History, cancellationToken: token);
+        }, CachePolicies.LocalStats, cancellationToken: token);
 
         var filter = ResolveFilter(request);
         BrawlStatsResponse Calculate(CancellationToken ct) =>

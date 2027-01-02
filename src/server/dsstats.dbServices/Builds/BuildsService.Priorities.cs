@@ -6,6 +6,7 @@ using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 
 namespace dsstats.dbServices.Builds;
 
@@ -79,19 +80,16 @@ public partial class BuildsService
 
     private sealed record UnitTotal(ArmyUnit Unit, double Total);
     private sealed record LevelFrequency(string Own, string Enemy, int Count,
-        [property: System.Text.Json.Serialization.JsonIgnore] FrozenDictionary<(ArmyUnit Own, ArmyUnit Enemy), int> Pairs)
-    {
-        // HybridCache sizes local entries with JSON. Project the tuple keys only on write,
-        // so the shared snapshot keeps just one lookup per observed level combination.
-        public IEnumerable<PairCount> Observations =>
-            Pairs.Select(p => new PairCount(p.Key.Own, p.Key.Enemy, p.Value));
-    }
+        FrozenDictionary<(ArmyUnit Own, ArmyUnit Enemy), int> Pairs);
 
-    private readonly record struct PairCount(ArmyUnit Own, ArmyUnit Enemy, int Count);
-
+    // LocalStats shares the frozen lookups directly. Only size the timestamp and count.
     [ImmutableObject(true)]
-    private sealed record DistributionSnapshot(ImmutableArray<UnitTotal> Ours, ImmutableArray<UnitTotal> Theirs,
-        ImmutableArray<LevelFrequency> Frequencies, ImmutableArray<string> Warnings, DateTime Loaded, int Count)
+    private sealed record DistributionSnapshot(
+        [property: JsonIgnore] ImmutableArray<UnitTotal> Ours,
+        [property: JsonIgnore] ImmutableArray<UnitTotal> Theirs,
+        [property: JsonIgnore] ImmutableArray<LevelFrequency> Frequencies,
+        [property: JsonIgnore] ImmutableArray<string> Warnings,
+        DateTime Loaded, int Count)
     {
         public UpgradePriorityResult Calculate(PriorityScoring model, PriorityRoster own, PriorityRoster enemy,
             UpgradePriorityRequest request, CancellationToken token)

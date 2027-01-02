@@ -626,7 +626,7 @@ public sealed partial class BuildsServiceTests
     public async Task DistributionOverridesShareObservationsUntilThreeHourExpiry()
     {
         var clock = new ImpactClock { Now = DateTime.UtcNow.Date.AddHours(8) };
-        await using var f = await TestFixture.CreateAsync(clock);
+        await using var f = await TestFixture.CreateAsync(clock, maximumPayloadBytes: 128);
         await SeedPriorityMatch(f, 1, clock.Now.AddDays(-1));
         var builds = PriorityBuilds();
         builds.ToRating = Data.MaxBuildRating;
@@ -643,6 +643,7 @@ public sealed partial class BuildsServiceTests
 
         clock.Now = clock.Now.AddHours(1);
         Assert.AreEqual(2, (await f.Service.GetUpgradePriorities(request)).Snapshots);
+        f.Caching.AssertNoCacheErrors();
     }
 
     [TestMethod]

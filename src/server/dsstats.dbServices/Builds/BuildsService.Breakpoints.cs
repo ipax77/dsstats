@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.ComponentModel;
+using System.Text.Json.Serialization;
 
 namespace dsstats.dbServices.Builds;
 
@@ -152,6 +153,10 @@ internal sealed class PairedSampleBuilder
 
 internal readonly record struct ExposureRow(string Own, string Enemy, int Count, int Reactor, ImmutableArray<int> Replays);
 
+// LocalDaily shares the snapshot by reference. Keep only the count in the sizing payload.
 [ImmutableObject(true)]
-internal sealed record PairedSampleSnapshot(int Count, ImmutableArray<int> Replays,
-    FrozenDictionary<string, long> Own, FrozenDictionary<string, long> Enemy, ImmutableArray<ExposureRow> Pairs);
+internal sealed record PairedSampleSnapshot(int Count,
+    [property: JsonIgnore] ImmutableArray<int> Replays,
+    [property: JsonIgnore] FrozenDictionary<string, long> Own,
+    [property: JsonIgnore] FrozenDictionary<string, long> Enemy,
+    [property: JsonIgnore] ImmutableArray<ExposureRow> Pairs);

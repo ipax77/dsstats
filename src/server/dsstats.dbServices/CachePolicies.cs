@@ -12,7 +12,9 @@ internal static class CachePolicies
     internal static readonly HybridCacheEntryOptions Percentile = new() { Expiration = TimeSpan.FromHours(20) };
     internal static readonly HybridCacheEntryOptions Daily = new() { Expiration = TimeSpan.FromDays(1) };
 
-    // These snapshots are immutable and can be shared directly within the host.
+    // HybridCache 10 serializes even immutable local writes for sizing. Brawl history
+    // and both upgrade samples omit large collections from that JSON. Their full
+    // objects stay in memory, so keep them local and don't use JSON size as a RAM budget.
     internal static readonly HybridCacheEntryOptions LocalDaily = new()
     {
         Expiration = Daily.Expiration, Flags = HybridCacheEntryFlags.DisableDistributedCache

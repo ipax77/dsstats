@@ -158,8 +158,9 @@ public sealed class BrawlStatsTests
     {
         var counter = new QueryCount();
         await using var fixture = await TestFixture.CreateAsync(counter);
+        using var caching = new TestCache(maximumPayloadBytes: 128);
         var db = fixture.Context;
-        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
+        var provider = new BrawlStatsProvider(fixture.ContextFactory, caching.Cache);
         await SeedReplayAsync(db, 1, Date, GameMode.BrawlCommanders, ratingType: RatingType.Brawl);
         counter.Reads = 0;
         var first = await provider.GetStatsAsync(Request());
@@ -174,12 +175,13 @@ public sealed class BrawlStatsTests
         request.Brawl = new() { IncludeScheduled = false };
         Assert.AreEqual(0, (await provider.GetStatsAsync(request)).Coverage.Known);
         Assert.AreEqual(0, counter.Reads);
-        await fixture.Caching.Cache.RemoveAsync(BrawlStatsProvider.SnapshotKey);
+        await caching.Cache.RemoveAsync(BrawlStatsProvider.SnapshotKey);
         var refreshed = await provider.GetStatsAsync(Request());
         Assert.AreEqual(1, refreshed.Coverage.Decoded);
         Assert.AreEqual(4, refreshed.Coverage.Scheduled);
         Assert.AreEqual(1, refreshed.Columns.Single(c => c.Key == "Bastion").Games);
         Assert.AreEqual(2, counter.Reads);
+        caching.AssertNoCacheErrors();
     }
 
     [TestMethod]

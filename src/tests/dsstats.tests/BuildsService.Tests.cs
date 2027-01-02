@@ -544,7 +544,7 @@ public sealed partial class BuildsServiceTests
         public UnitLifeCostService UnitLifeCostService { get; }
         public TestCache Caching { get; }
 
-        public static async Task<TestFixture> CreateAsync(TimeProvider? clock = null)
+        public static async Task<TestFixture> CreateAsync(TimeProvider? clock = null, int? maximumPayloadBytes = null)
         {
             var connection = new SqliteConnection("Filename=:memory:");
             await connection.OpenAsync();
@@ -558,7 +558,7 @@ public sealed partial class BuildsServiceTests
             await context.Database.EnsureDeletedAsync();
             await context.Database.MigrateAsync();
 
-            var cache = new TestCache(clock);
+            var cache = new TestCache(clock, maximumPayloadBytes);
             var unitLifeCostService = new UnitLifeCostService(contextFactory, cache.Cache);
             var service = new BuildsService(contextFactory, cache.Cache, cache.Balances, unitLifeCostService, clock: clock);
             return new TestFixture(connection, context, service, unitLifeCostService, cache);

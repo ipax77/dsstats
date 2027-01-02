@@ -4,6 +4,7 @@ using System.Text.Json;
 using dsstats.api.Controllers;
 using dsstats.db;
 using dsstats.db.UnitModels;
+using dsstats.dbServices;
 using dsstats.dbServices.Builds;
 using dsstats.shared;
 using Microsoft.AspNetCore.Mvc;
@@ -88,21 +89,21 @@ public sealed partial class BuildsServiceTests
     [TestMethod]
     public async Task PairedSample_PreservesExposureAndUnitTotalsAcrossCacheReads()
     {
-        using var caching = new TestCache();
+        using var caching = new TestCache(maximumPayloadBytes: 128);
         var sample = new PairedSampleBuilder { Count = 2 };
         sample.Replays.UnionWith([7, 9]);
         sample.Own[Sbc] = 8;
         sample.Enemy[Goliath] = 4;
         sample.Pairs[(Sbc, Goliath)] = new() { Count = 2, Reactor = 1, Replays = { 7, 9 } };
         var original = sample.Snapshot();
-        await caching.Cache.SetAsync("paired:test", original);
+        await caching.Cache.SetAsync("paired:test", original, CachePolicies.LocalDaily);
         sample.Own.Clear();
         sample.Enemy.Clear();
         sample.Replays.Clear();
         sample.Pairs[(Sbc, Goliath)].Replays.Clear();
         sample.Pairs.Clear();
         var snapshot = await caching.Cache.GetOrCreateAsync<PairedSampleSnapshot>("paired:test",
-            _ => throw new AssertFailedException("Expected a cached paired sample."));
+            _ => throw new AssertFailedException("Expected a cached paired sample."), CachePolicies.LocalDaily);
         Assert.AreSame(original, snapshot);
         Assert.AreEqual(2, snapshot.Count);
         CollectionAssert.AreEquivalent(new[] { 7, 9 }, snapshot.Replays.ToArray());
@@ -113,6 +114,7 @@ public sealed partial class BuildsServiceTests
         Assert.AreEqual(2, exposure.Count);
         Assert.AreEqual(1, exposure.Reactor);
         CollectionAssert.AreEquivalent(new[] { 7, 9 }, exposure.Replays.ToArray());
+        caching.AssertNoCacheErrors();
     }
 
     [TestMethod]

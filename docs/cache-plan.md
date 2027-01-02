@@ -153,7 +153,7 @@ group with its tests and keep each change independently buildable.
   and invalidation while a calculation is running.
 - [x] Define explicit snapshots for the 3-hour distribution and 24-hour
   [paired sample](../src/server/dsstats.dbServices/Builds/BuildsService.Breakpoints.cs).
-  Represent tuple keys as rows with named fields. Preserve counts, exposures,
+  Keep frozen distribution lookups and ordered exposure rows. Preserve counts, exposures,
   replay IDs, warnings and timestamps. Compare cold and warm calculations
   using nonempty samples. Keep the 3-hour scenario key sensitive to balance,
   direction, enemy level and thresholds.
@@ -243,16 +243,34 @@ coalesce within one host. The following cases have additional rules.
   balance review still apply independently.
 - [Distribution scoring](../src/server/dsstats.dbServices/Builds/BuildsService.Priorities.cs)
   shares frozen unit-pair counts for each observed combination of upgrade
-  levels. The three-hour sample is local only. HybridCache 10.0.0
-  [serializes on local writes to measure size](https://github.com/dotnet/extensions/blob/v10.0.0/src/Libraries/Microsoft.Extensions.Caching.Hybrid/Internal/DefaultHybridCache.StampedeStateT.cs#L288-L308).
-  JSON reads the counts as named rows during that step because tuple keys
-  cannot be JSON property names. Scoring uses the frozen lookup directly.
-  A distributed tier would need a format that also rebuilds these lookups.
+  levels. Scoring uses the frozen lookup directly for three hours.
 - The Windows service and arcade migration tool omit the optional arcade
   count cache. Scope validation exposed existing importer registration issues.
   The Windows service now uses one EF factory registration and a singleton
   stateless ratings service. The migration tool registers both its normal and
   staging context factories.
+
+### Large local snapshots
+
+HybridCache 10.0.0 [serializes local writes to measure size](https://github.com/dotnet/extensions/blob/v10.0.0/src/Libraries/Microsoft.Extensions.Caching.Hybrid/Internal/DefaultHybridCache.StampedeStateT.cs#L288-L350).
+On a cold cache, Brawl history and the two upgrade samples exceeded the
+default 1 MiB limit. The immutable objects still served subsequent local
+hits, so query counts alone missed the error.
+
+These three snapshots use `[ImmutableObject(true)]` and disable distributed
+caching. `[JsonIgnore]` keeps their collections out of the size check.
+Only counts or timestamps are serialized. API responses are unchanged.
+The full collections remain in memory. Before enabling a byte-based memory
+limit or a distributed tier, provide separate size accounting or a complete
+serialization format for these snapshots.
+
+With error logging enabled, read-only MySQL checks reproduced the error
+before the change and ran cleanly afterward. Brawl covered 140,306 games
+and Horner versus Nova with `TimePeriod.AllTime` and `Breakpoint.All`
+returned 7,070 pairs in both upgrade samples. Warm reads still issued zero
+queries for Brawl and distribution, and six live balance queries for
+breakpoints. Regression tests use a 128-byte quota to exercise the same
+checks on small fixtures.
 
 ## Local validation
 
