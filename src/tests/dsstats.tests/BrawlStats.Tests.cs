@@ -46,7 +46,10 @@ public sealed class BrawlStatsTests
         }
     }
 
+    // Both concurrency tests block a thread-pool worker inside the calculation.
+    // Run them in isolation so other tests cannot starve the cache or its waiters.
     [TestMethod]
+    [DoNotParallelize]
     public async Task ConcurrentMatrixMissesShareWorkOnlyWithinTheSameSnapshotAndKey()
     {
         var matrices = new BrawlMatrixCache();
@@ -64,9 +67,9 @@ public sealed class BrawlStatsTests
         }
 
         var first = matrices.GetAsync(key, Calculate, caller.Token);
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         try
         {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             var second = matrices.GetAsync(key, Calculate, default);
             var third = matrices.GetAsync(key, Calculate, default);
             caller.Cancel();
@@ -93,6 +96,7 @@ public sealed class BrawlStatsTests
     }
 
     [TestMethod]
+    [DoNotParallelize]
     public async Task CancelledAndFailedMatrixCalculationsCanBeRetried()
     {
         var matrices = new BrawlMatrixCache();
@@ -110,14 +114,22 @@ public sealed class BrawlStatsTests
             }
             finally { stopped.SetResult(); }
         }, caller.Token);
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         using var last = new CancellationTokenSource();
-        var joined = matrices.GetAsync("matrix", _ => throw new AssertFailedException(), last.Token);
-        caller.Cancel();
-        await Assert.ThrowsAsync<OperationCanceledException>(() => cancelled);
-        Assert.IsFalse(stopped.Task.IsCompleted);
-        last.Cancel();
-        await Assert.ThrowsAsync<OperationCanceledException>(() => joined);
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var joined = matrices.GetAsync("matrix", _ => throw new AssertFailedException(), last.Token);
+            caller.Cancel();
+            await Assert.ThrowsAsync<OperationCanceledException>(() => cancelled);
+            Assert.IsFalse(stopped.Task.IsCompleted);
+            last.Cancel();
+            await Assert.ThrowsAsync<OperationCanceledException>(() => joined);
+        }
+        finally
+        {
+            caller.Cancel();
+            last.Cancel();
+        }
         await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
