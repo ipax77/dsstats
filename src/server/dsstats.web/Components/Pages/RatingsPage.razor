@@ -4,13 +4,13 @@
 @using dsstats.shared.Extensions
 @using dsstats.shared.Interfaces
 @using dsstats.weblib.Players.Profile
-@using Microsoft.Extensions.Caching.Memory
+@using Microsoft.Extensions.Caching.Hybrid
 @using Microsoft.JSInterop
 @rendermode InteractiveServer
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JSRuntime
 @inject IPlayerProfileService Profiles
-@inject IMemoryCache Cache
+@inject HybridCache Cache
 @inject Microsoft.Extensions.Options.IOptions<dsstats.shared.HostOptions> Host
 @inject ILogger<RatingsPage> Logger
 
@@ -85,16 +85,25 @@
 			profileUrl += $"&Rt={(int)Request.RatingType}";
 	}
 
+	private static readonly HybridCacheEntryOptions PreviewOptions = new() { Expiration = TimeSpan.FromMinutes(15) };
+	private static readonly HybridCacheEntryOptions LookupOnly = new() { Flags = HybridCacheEntryFlags.DisableUnderlyingData };
+
 	private async Task<PlayerProfilePreview?> LoadPreview(PlayerProfileRequest request)
 	{
-		if (Cache.TryGetValue(request, out PlayerProfilePreview? cached)) return cached;
+		request = request with { ToonId = request.ToonId with { } };
+		var toon = request.ToonId;
+		var key = $"preview:{toon.Region}:{toon.Realm}:{toon.Id}:{request.RatingType}";
 
 		using var timeout = CancellationTokenSource.CreateLinkedTokenSource(RequestContext?.RequestAborted ?? default);
 		timeout.CancelAfter(TimeSpan.FromSeconds(3));
 		try
 		{
+			var cached = await Cache.GetOrCreateAsync<PlayerProfilePreview?>(key,
+				static _ => default, LookupOnly, cancellationToken: timeout.Token);
+			if (cached is not null) return cached;
+
 			var profile = await Profiles.GetPreview(request, timeout.Token);
-			if (profile is not null) Cache.Set(request, profile, TimeSpan.FromMinutes(15));
+			if (profile is not null) await Cache.SetAsync(key, profile, PreviewOptions, cancellationToken: timeout.Token);
 			return profile;
 		}
 		catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)

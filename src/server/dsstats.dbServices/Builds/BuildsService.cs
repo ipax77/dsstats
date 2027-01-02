@@ -2,7 +2,7 @@
 using dsstats.shared;
 using dsstats.shared.Interfaces;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
 using System.Runtime.InteropServices;
 
@@ -10,7 +10,8 @@ namespace dsstats.dbServices.Builds;
 
 public partial class BuildsService(
     IDbContextFactory<DsstatsContext> contextFactory,
-    IMemoryCache memoryCache,
+    HybridCache cache,
+    UpgradeBalanceStore balances,
     IUnitLifeCostService unitLifeCostService,
     BreakpointThresholds? thresholds = null,
     TimeProvider? clock = null,
@@ -23,23 +24,22 @@ public partial class BuildsService(
 
     public async Task<BuildsResponse> GetBuildResponse(BuildsRequest request, CancellationToken token = default)
     {
-        NormalizeRequest(request);
+        request = NormalizeRequest(request);
         try
         {
             // Cache raw replay observations only. Apply life and cost on a fresh
             // copy so a balance edit never leaves a stale derived composition.
             var memKey = $"{request.GetMemKey()}_spawn_{request.WithSpawnInfo}";
-            var raw = await memoryCache.GetOrCreateAsync(memKey, async entry =>
+            var raw = await cache.GetOrCreateAsync(memKey, async ct =>
             {
-                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(24);
-                await using var context = await contextFactory.CreateDbContextAsync(token);
-                var response = await CreateBuildsResponse(request, context, token);
+                await using var context = await contextFactory.CreateDbContextAsync(ct);
+                var response = await CreateBuildsResponse(request, context, ct);
                 if (request.WithSpawnInfo)
                 {
-                    response.Replays = await GetBuildReplays(request, context, token);
+                    response.Replays = await GetBuildReplays(request, context, ct);
                 }
                 return response;
-            }) ?? new();
+            }, CachePolicies.Daily, cancellationToken: token);
             var result = new BuildsResponse
             {
                 Stats = raw.Stats,
@@ -58,22 +58,21 @@ public partial class BuildsService(
 
     public async Task<List<BuildUpgradeTimingDto>> GetUpgradeTimings(BuildsRequest request, bool includeAnecdotal = false, CancellationToken token = default)
     {
-        NormalizeRequest(request);
+        request = NormalizeRequest(request);
         var memKey = $"{request.GetMemKey()}_upgrade_timing_{includeAnecdotal}";
         try
         {
-            return await memoryCache.GetOrCreateAsync(memKey, async entry =>
+            return await cache.GetOrCreateAsync(memKey, async ct =>
             {
-                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(24);
-                await using var context = await contextFactory.CreateDbContextAsync(token);
+                await using var context = await contextFactory.CreateDbContextAsync(ct);
                 var timeInfo = Data.GetTimePeriodInfo(request.TimePeriod);
                 if (timeInfo is null)
                 {
                     return [];
                 }
 
-                return await CreateUpgradeTimings(request, timeInfo, includeAnecdotal, context, token);
-            }) ?? [];
+                return await CreateUpgradeTimings(request, timeInfo, includeAnecdotal, context, ct);
+            }, CachePolicies.Daily, cancellationToken: token);
         }
         catch (OperationCanceledException)
         {
@@ -83,22 +82,21 @@ public partial class BuildsService(
 
     public async Task<List<BuildGasTimingDto>> GetGasTimings(BuildsRequest request, bool includeAnecdotal = false, CancellationToken token = default)
     {
-        NormalizeRequest(request);
+        request = NormalizeRequest(request);
         var memKey = $"{request.GetMemKey()}_gas_timing_{includeAnecdotal}";
         try
         {
-            return await memoryCache.GetOrCreateAsync(memKey, async entry =>
+            return await cache.GetOrCreateAsync(memKey, async ct =>
             {
-                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(24);
-                await using var context = await contextFactory.CreateDbContextAsync(token);
+                await using var context = await contextFactory.CreateDbContextAsync(ct);
                 var timeInfo = Data.GetTimePeriodInfo(request.TimePeriod);
                 if (timeInfo is null)
                 {
                     return [];
                 }
 
-                return await CreateGasTimings(request, timeInfo, includeAnecdotal, context, token);
-            }) ?? [];
+                return await CreateGasTimings(request, timeInfo, includeAnecdotal, context, ct);
+            }, CachePolicies.Daily, cancellationToken: token);
         }
         catch (OperationCanceledException)
         {
@@ -106,10 +104,15 @@ public partial class BuildsService(
         }
     }
 
-    private static void NormalizeRequest(BuildsRequest request)
+    private static BuildsRequest NormalizeRequest(BuildsRequest request)
     {
         request.Players ??= [];
         request.TimePeriod = Data.NormalizeBasicTimePeriod(request.TimePeriod);
+        var snapshot = request.Snapshot();
+        // The build queries use only IDs. Detach the mutable player objects as well as the list.
+        for (int i = 0; i < snapshot.Players.Count; i++)
+            snapshot.Players[i] = new PlayerDto { PlayerId = snapshot.Players[i].PlayerId };
+        return snapshot;
     }
 
     private async Task<BuildsResponse> CreateBuildsResponse(BuildsRequest request, DsstatsContext context, CancellationToken token)

@@ -4,6 +4,7 @@ using System.Text.Json;
 using dsstats.api.Controllers;
 using dsstats.db;
 using dsstats.db.UnitModels;
+using dsstats.dbServices;
 using dsstats.dbServices.Builds;
 using dsstats.shared;
 using Microsoft.AspNetCore.Mvc;
@@ -49,7 +50,7 @@ public sealed partial class BuildsServiceTests
         await db.SaveChangesAsync();
         var factory = new TestDbContextFactory<DsstatsContext>(new DbContextOptionsBuilder<DsstatsContext>()
             .UseSqlite(fixture.Connection, o => o.MigrationsAssembly("dsstats.migrations.sqlite")).Options);
-        return new(factory, fixture.MemoryCache, fixture.UnitLifeCostService)
+        return new(factory, fixture.Caching.Cache, fixture.Caching.Balances, fixture.UnitLifeCostService)
         {
             Publication = source with { Data = await PilotBalance.ReadAsync(db, default) }
         };
@@ -83,6 +84,62 @@ public sealed partial class BuildsServiceTests
             upgrades: [(Reactor, 380)]);
         AddPosition(fixture, replay, 4, Commander.Nova, Goliath);
         await fixture.Context.SaveChangesAsync();
+    }
+
+    [TestMethod]
+    public async Task PairedSample_PreservesExposureAndUnitTotalsAcrossCacheReads()
+    {
+        using var caching = new TestCache(maximumPayloadBytes: 128);
+        var sample = new PairedSampleBuilder { Count = 2 };
+        sample.Replays.UnionWith([7, 9]);
+        sample.Own[Sbc] = 8;
+        sample.Enemy[Goliath] = 4;
+        sample.Pairs[(Sbc, Goliath)] = new() { Count = 2, Reactor = 1, Replays = { 7, 9 } };
+        var original = sample.Snapshot();
+        await caching.Cache.SetAsync("paired:test", original, CachePolicies.LocalDaily);
+        sample.Own.Clear();
+        sample.Enemy.Clear();
+        sample.Replays.Clear();
+        sample.Pairs[(Sbc, Goliath)].Replays.Clear();
+        sample.Pairs.Clear();
+        var snapshot = await caching.Cache.GetOrCreateAsync<PairedSampleSnapshot>("paired:test",
+            _ => throw new AssertFailedException("Expected a cached paired sample."), CachePolicies.LocalDaily);
+        Assert.AreSame(original, snapshot);
+        Assert.AreEqual(2, snapshot.Count);
+        CollectionAssert.AreEquivalent(new[] { 7, 9 }, snapshot.Replays.ToArray());
+        Assert.AreEqual(8L, snapshot.Own[Sbc]);
+        Assert.AreEqual(4L, snapshot.Enemy[Goliath]);
+        var exposure = snapshot.Pairs.Single();
+        Assert.AreEqual((Sbc, Goliath), (exposure.Own, exposure.Enemy));
+        Assert.AreEqual(2, exposure.Count);
+        Assert.AreEqual(1, exposure.Reactor);
+        CollectionAssert.AreEquivalent(new[] { 7, 9 }, exposure.Replays.ToArray());
+        caching.AssertNoCacheErrors();
+    }
+
+    [TestMethod]
+    public async Task BreakpointScenariosShareThePairedSampleUntilDailyExpiry()
+    {
+        var clock = new ImpactClock();
+        await using var fixture = await TestFixture.CreateAsync(clock);
+        var service = await SeedProfiles(fixture);
+        await SeedPair(fixture, 1);
+        var request = new UpgradeBreakpointRequest(PilotRequest(), UpgradeDirection.Weapons, 0);
+        var original = await service.GetUpgradeBreakpoints(request);
+        Assert.AreEqual(1, original.EligiblePairs);
+
+        await SeedPair(fixture, 2);
+        clock.Now = clock.Now.AddHours(23);
+        var changed = await service.GetUpgradeBreakpoints(request with { EnemyLevel = 2 });
+        Assert.AreEqual(1, changed.EligiblePairs);
+        Assert.AreEqual(1, changed.Matchups.Single(m => m.Weapon == "Mini Yamato Gun").ResearchedPairs);
+        var rebuilt = await service.GetUpgradeBreakpoints(request);
+        Assert.AreEqual(JsonSerializer.Serialize(original), JsonSerializer.Serialize(rebuilt));
+
+        clock.Now = clock.Now.AddHours(1);
+        var refreshed = await service.GetUpgradeBreakpoints(request with { EnemyLevel = 3 });
+        Assert.AreEqual(2, refreshed.EligiblePairs);
+        Assert.AreEqual(2, refreshed.DistinctReplays);
     }
 
     [TestMethod]
@@ -224,7 +281,7 @@ public sealed partial class BuildsServiceTests
         var db = fixture.Context;
         var factory = new TestDbContextFactory<DsstatsContext>(new DbContextOptionsBuilder<DsstatsContext>()
             .UseSqlite(fixture.Connection, o => o.MigrationsAssembly("dsstats.migrations.sqlite")).Options);
-        var flagged = new BuildsService(factory, fixture.MemoryCache, fixture.UnitLifeCostService)
+        var flagged = new BuildsService(factory, fixture.Caching.Cache, fixture.Caching.Balances, fixture.UnitLifeCostService)
         {
             Publication = service.Publication with
             {
@@ -235,7 +292,7 @@ public sealed partial class BuildsServiceTests
         Assert.IsTrue(held.Matchups.All(m => m.Evidence == BreakpointEvidence.NeedsReview
             && m.Changes.All(c => c.Priority == UpgradePriority.Unranked && c.IncrementalCost == null)));
 
-        var strict = new BuildsService(factory, fixture.MemoryCache, fixture.UnitLifeCostService,
+        var strict = new BuildsService(factory, fixture.Caching.Cache, fixture.Caching.Balances, fixture.UnitLifeCostService,
             new BreakpointThresholds(MinimumReplays: 11)) { Publication = service.Publication };
         var limited = await strict.GetUpgradeBreakpoints(request);
         Assert.AreEqual(BreakpointEvidence.LimitedData, limited.Matchups.Single(p => p.Weapon == "Mini Yamato Gun").Evidence);

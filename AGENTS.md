@@ -92,7 +92,7 @@ Uploads arrive at `UploadController` and are pushed onto a `Channel<UploadJob>` 
 ### Other conventions
 - **API routes**: `[Route("api10/[controller]")]`. Legacy alias `api8/v1/[controller]` exists on `UploadController` for backward compatibility.
 - **Authentication**: `AuthenticationFilterAttribute` checks the `Authorization` header for a static key (singleton).
-- **Caching**: `IMemoryCache` for expensive stats queries (cache keys via `StatsRequest.GetMemKey()`, 3-hour TTL).
+- **Caching** — Use in-process `HybridCache` for reusable queries and pass the factory token to EF Core. Stats use `StatsRequest.GetMemKey()` and a 3-hour lifetime. See [cache policies and local state exceptions](docs/cach-plan.md).
 - **Rate limiting**: Fixed-window policy (`"fixed"`: 4 requests / 12 seconds, queue 2) on replay upload endpoints.
 - **Production config**: Loads `/data/localserverconfig.json`. `TimedHostedService` only runs in production.
 - **SignalR hubs**: `/hubs/upload` (`UploadHub`) and `/hubs/pickban` (`PickBanHub`).

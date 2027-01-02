@@ -404,7 +404,7 @@ public sealed class InHouseAuthServiceTests
             Service = new InHouseAuthService(
                 contextFactory,
                 Mock.Of<IFido2>(),
-                memoryCache,
+                new InHouseChallengeStore(memoryCache, Options.Create(new InHouseAuthOptions())),
                 accountNotifier.Object,
                 Options.Create(new InHouseAuthOptions()));
         }

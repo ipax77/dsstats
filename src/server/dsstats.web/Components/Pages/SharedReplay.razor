@@ -3,7 +3,7 @@
 @using dsstats.weblib.Replays
 @using dsstats.weblib.Players
 @inject dsstats.shared.Interfaces.IReplayRepository Repository
-@inject Microsoft.Extensions.Caching.Memory.IMemoryCache Cache
+@inject SharedReplayPrerender Prerender
 @inject IConfiguration Configuration
 @rendermode InteractiveServer
 @implements IDisposable
@@ -64,13 +64,13 @@ else
         if (PrerenderKey is { } key)
         {
             PrerenderKey = null;
-            details = SharedReplayPrerender.Take(Cache, key, Digest);
+            details = Prerender.Take(key, Digest);
             if (details != null) return;
         }
 
         await Retry();
         if (!RendererInfo.IsInteractive && details != null)
-            PrerenderKey = SharedReplayPrerender.Store(Cache, details);
+            PrerenderKey = Prerender.Store(details);
     }
 
     private async Task Retry()

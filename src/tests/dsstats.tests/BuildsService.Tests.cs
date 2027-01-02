@@ -5,7 +5,6 @@ using dsstats.dbServices.Builds;
 using dsstats.shared;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace dsstats.tests;
 
@@ -166,6 +165,46 @@ public sealed partial class BuildsServiceTests
     }
 
     [TestMethod]
+    public async Task UnitLifeCostService_DeduplicatesOrdinalNamesOnColdAndWarmReads()
+    {
+        await using var fixture = await TestFixture.CreateAsync();
+        await fixture.AddDsUnitAsync("Duplicate", Commander.Abathur, 100, 200);
+        await fixture.AddDsUnitAsync("Duplicate", Commander.Abathur, 100, 200);
+        await fixture.AddDsUnitAsync("duplicate", Commander.Abathur, 300, 400);
+        for (int i = 0; i < 2; i++)
+        {
+            var units = await fixture.UnitLifeCostService.GetUnitLifeCosts(Commander.Abathur);
+            Assert.AreEqual(2, units.Count);
+            Assert.AreEqual(100, units["Duplicate"].Cost);
+            Assert.AreEqual(300, units["duplicate"].Cost);
+        }
+    }
+
+    [TestMethod]
+    public async Task UnitLifeCostService_RefreshesDailyAndKeepsPilotProfilesLive()
+    {
+        var clock = new ImpactClock();
+        await using var fixture = await TestFixture.CreateAsync(clock);
+        var service = fixture.UnitLifeCostService;
+        foreach (var commander in new[] { Commander.Abathur, Commander.Horner, Commander.Nova })
+            await fixture.AddDsUnitAsync("Probe", commander, 100, 200);
+
+        var original = await service.GetUnitLifeCosts(Commander.Abathur);
+        foreach (var unit in fixture.Context.DsUnits.Where(u => u.Name == "Probe"))
+            unit.Cost = 300;
+        await fixture.Context.SaveChangesAsync();
+
+        clock.Now = clock.Now.AddHours(23);
+        Assert.AreSame(original, await service.GetUnitLifeCosts(Commander.Abathur));
+        Assert.AreEqual(100, original["Probe"].Cost);
+        foreach (var pilot in new[] { Commander.Horner, Commander.Nova })
+            Assert.AreEqual(300, (await service.GetUnitLifeCosts(pilot))["Probe"].Cost);
+
+        clock.Now = clock.Now.AddHours(1);
+        Assert.AreEqual(300, (await service.GetUnitLifeCosts(Commander.Abathur))["Probe"].Cost);
+    }
+
+    [TestMethod]
     public async Task UnitLifeCostService_CachesProjectionAndSeparatesCommanders()
     {
         await using var fixture = await TestFixture.CreateAsync();
@@ -187,6 +226,11 @@ public sealed partial class BuildsServiceTests
 
         var cachedAbathurUnits = await fixture.UnitLifeCostService.GetUnitLifeCosts(Commander.Abathur);
 
+        Assert.AreSame(abathurUnits, cachedAbathurUnits);
+        var json = System.Text.Json.JsonSerializer.Serialize(cachedAbathurUnits);
+        var copy = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, DsUnitLifeCostDto>>(json);
+        Assert.AreEqual(abathurUnits["SharedName"], copy!["SharedName"]);
+        Assert.IsFalse(cachedAbathurUnits.ContainsKey("sharedname"));
         Assert.AreEqual(100, cachedAbathurUnits["SharedName"].Cost);
         Assert.AreEqual(200, cachedAbathurUnits["SharedName"].Life);
     }
@@ -485,22 +529,22 @@ public sealed partial class BuildsServiceTests
             DsstatsContext context,
             BuildsService service,
             UnitLifeCostService unitLifeCostService,
-            IMemoryCache memoryCache)
+            TestCache cache)
         {
             Connection = connection;
             Context = context;
             Service = service;
             UnitLifeCostService = unitLifeCostService;
-            MemoryCache = memoryCache;
+            Caching = cache;
         }
 
         public SqliteConnection Connection { get; }
         public DsstatsContext Context { get; }
         public BuildsService Service { get; }
         public UnitLifeCostService UnitLifeCostService { get; }
-        public IMemoryCache MemoryCache { get; }
+        public TestCache Caching { get; }
 
-        public static async Task<TestFixture> CreateAsync(TimeProvider? clock = null)
+        public static async Task<TestFixture> CreateAsync(TimeProvider? clock = null, int? maximumPayloadBytes = null)
         {
             var connection = new SqliteConnection("Filename=:memory:");
             await connection.OpenAsync();
@@ -514,9 +558,9 @@ public sealed partial class BuildsServiceTests
             await context.Database.EnsureDeletedAsync();
             await context.Database.MigrateAsync();
 
-            var cache = new MemoryCache(new MemoryCacheOptions());
-            var unitLifeCostService = new UnitLifeCostService(contextFactory, cache);
-            var service = new BuildsService(contextFactory, cache, unitLifeCostService, clock: clock);
+            var cache = new TestCache(clock, maximumPayloadBytes);
+            var unitLifeCostService = new UnitLifeCostService(contextFactory, cache.Cache);
+            var service = new BuildsService(contextFactory, cache.Cache, cache.Balances, unitLifeCostService, clock: clock);
             return new TestFixture(connection, context, service, unitLifeCostService, cache);
         }
 
@@ -712,7 +756,7 @@ public sealed partial class BuildsServiceTests
         {
             await Context.DisposeAsync();
             await Connection.DisposeAsync();
-            (MemoryCache as MemoryCache)?.Dispose();
+            Caching.Dispose();
         }
     }
 }

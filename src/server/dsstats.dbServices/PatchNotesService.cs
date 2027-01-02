@@ -1,16 +1,15 @@
-using System.Collections.Frozen;
 using dsstats.db;
 using dsstats.shared;
 using dsstats.shared.Interfaces;
 using dsstats.shared.PatchNotes;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
 
 namespace dsstats.dbServices;
 
 public sealed class PatchNotesService(
     IDbContextFactory<DsstatsContext> contextFactory,
-    IMemoryCache memoryCache) : IPatchNotesService
+    HybridCache cache) : IPatchNotesService
 {
     private const int MaximumPageSize = 100;
     private const int MaximumUnitNameLength = 100;
@@ -91,15 +90,14 @@ public sealed class PatchNotesService(
 
     public async Task<IReadOnlyList<string>> GetUnitNames(Commander commander, CancellationToken token = default)
     {
-        var catalog = await memoryCache.GetOrCreateAsync(UnitNamesCacheKey, async entry =>
+        var catalog = await cache.GetOrCreateAsync(UnitNamesCacheKey, async ct =>
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(24);
-            await using var context = await contextFactory.CreateDbContextAsync(token);
+            await using var context = await contextFactory.CreateDbContextAsync(ct);
             var units = await context.DsUnits.AsNoTracking()
                 .Select(unit => new { unit.Commander, unit.Name })
-                .ToListAsync(token);
+                .ToListAsync(ct);
 
-            var namesByCommander = units.GroupBy(unit => unit.Commander).ToFrozenDictionary(
+            var namesByCommander = units.GroupBy(unit => unit.Commander).ToDictionary(
                 group => group.Key,
                 group => (IReadOnlyList<string>)group.Select(unit => unit.Name)
                     .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -110,12 +108,8 @@ public sealed class PatchNotesService(
                 .Order(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             return new UnitNameCatalog(namesByCommander, allNames);
-        });
+        }, CachePolicies.Daily, cancellationToken: token);
 
-        if (catalog is null)
-        {
-            return EmptyUnitNames;
-        }
         if (commander != Commander.None)
         {
             return catalog.ByCommander.TryGetValue(commander, out var names) ? names : EmptyUnitNames;
@@ -127,17 +121,16 @@ public sealed class PatchNotesService(
     public async Task<IReadOnlyList<DateTime>> GetPatchDates(int count = 12, CancellationToken token = default)
     {
         count = Math.Clamp(count, 1, 50);
-        var dates = await memoryCache.GetOrCreateAsync(PatchDatesCacheKey, async entry =>
+        var dates = await cache.GetOrCreateAsync(PatchDatesCacheKey, async ct =>
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(24);
-            await using var context = await contextFactory.CreateDbContextAsync(token);
+            await using var context = await contextFactory.CreateDbContextAsync(ct);
             return await context.PatchNotes.AsNoTracking()
                 .Select(note => note.PublishedAtUtc.Date)
                 .Distinct()
                 .OrderByDescending(date => date)
                 .Take(50)
-                .ToArrayAsync(token);
-        }) ?? [];
+                .ToArrayAsync(ct);
+        }, CachePolicies.Daily, cancellationToken: token);
 
         return count >= dates.Length ? dates : dates[..count];
     }

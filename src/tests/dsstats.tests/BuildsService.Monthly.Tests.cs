@@ -11,7 +11,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -22,11 +21,6 @@ namespace dsstats.tests;
 
 public sealed partial class BuildsServiceTests
 {
-    private sealed class CacheClock(ImpactClock clock) : Microsoft.Extensions.Internal.ISystemClock
-    {
-        public DateTimeOffset UtcNow => clock.GetUtcNow();
-    }
-
     // Pause before reading pairs so the test can control the interleaving without sleeps.
     private sealed class PairReadBarrier : DbCommandInterceptor
     {
@@ -48,12 +42,12 @@ public sealed partial class BuildsServiceTests
         }
     }
 
-    private static BuildsService WithBarrier(TestFixture f, ImpactClock clock, PairReadBarrier barrier, IMemoryCache cache)
+    private static BuildsService WithBarrier(TestFixture f, ImpactClock clock, PairReadBarrier barrier)
     {
         var options = new DbContextOptionsBuilder<DsstatsContext>()
             .UseSqlite(f.Connection, o => o.MigrationsAssembly("dsstats.migrations.sqlite"))
             .AddInterceptors(barrier).Options;
-        return new BuildsService(new TestDbContextFactory<DsstatsContext>(options), cache, f.UnitLifeCostService, clock: clock);
+        return new BuildsService(new TestDbContextFactory<DsstatsContext>(options), f.Caching.Cache, f.Caching.Balances, f.UnitLifeCostService, clock: clock);
     }
 
     [TestMethod]
@@ -63,9 +57,8 @@ public sealed partial class BuildsServiceTests
         await using var f = await TestFixture.CreateAsync(clock);
         await SeedPriorityMatch(f, 1, clock.Current);
         var barrier = new PairReadBarrier();
-        using var cache = new MemoryCache(new MemoryCacheOptions { Clock = new CacheClock(clock) });
-        var first = WithBarrier(f, clock, barrier, cache);
-        var second = WithBarrier(f, clock, barrier, cache);
+        var first = WithBarrier(f, clock, barrier);
+        var second = WithBarrier(f, clock, barrier);
         var request = GeneralRequest(TimePeriod.Last90Days);
         var loading = first.GetUpgradePriorities(request);
         await barrier.Reading.Task.WaitAsync(TimeSpan.FromSeconds(10));
@@ -76,13 +69,37 @@ public sealed partial class BuildsServiceTests
         barrier.Resume.SetResult();
         await Assert.ThrowsAsync<OperationCanceledException>(() => cancelled);
         var result = await loading;
-        Assert.AreSame(result, await queued);
+        AssertSameScores(result, await queued);
         Assert.AreEqual(1, barrier.Reads);
         await SeedPriorityMatch(f, 2, clock.Current);
         clock.Now = clock.Now.AddMinutes(14);
-        Assert.AreSame(result, await second.GetUpgradePriorities(request));
+        AssertSameScores(result, await second.GetUpgradePriorities(request));
         clock.Now = clock.Now.AddMinutes(1);
         Assert.AreEqual(4, (await first.GetUpgradePriorities(request)).Snapshots);
+        Assert.AreEqual(2, barrier.Reads);
+    }
+
+    [TestMethod]
+    public async Task PublicationDuringLiveScoringRetriesUnderTheNewVersion()
+    {
+        var clock = new ImpactClock();
+        await using var f = await TestFixture.CreateAsync(clock);
+        await SeedPriorityMatch(f, 1, clock.Current);
+        var barrier = new PairReadBarrier();
+        var service = WithBarrier(f, clock, barrier);
+        var request = GeneralRequest(TimePeriod.Last90Days);
+        var loading = service.GetUpgradePriorities(request);
+        await barrier.Reading.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            await f.Service.RefreshUpgradePriorities(default);
+        }
+        finally { barrier.Resume.TrySetResult(); }
+
+        var result = await loading;
+        Assert.AreEqual(2, result.Snapshots);
+        Assert.AreEqual(2, barrier.Reads);
+        AssertSameScores(result, await service.GetUpgradePriorities(request));
         Assert.AreEqual(2, barrier.Reads);
     }
 
@@ -93,7 +110,7 @@ public sealed partial class BuildsServiceTests
         await using var f = await TestFixture.CreateAsync(clock);
         await SeedPriorityMatch(f, 1, clock.Current);
         var barrier = new PairReadBarrier();
-        var service = WithBarrier(f, clock, barrier, f.MemoryCache);
+        var service = WithBarrier(f, clock, barrier);
         var request = GeneralRequest(TimePeriod.Last12Months);
         using var cancel = new CancellationTokenSource();
         var loading = service.GetUpgradePriorities(request, cancel.Token);
@@ -112,7 +129,7 @@ public sealed partial class BuildsServiceTests
         await using var f = await TestFixture.CreateAsync(clock);
         await SeedPriorityMatch(f, 1, clock.Current.AddDays(-1));
         var barrier = new PairReadBarrier();
-        var service = WithBarrier(f, clock, barrier, f.MemoryCache);
+        var service = WithBarrier(f, clock, barrier);
         var refresh = service.RefreshUpgradePriorities(default);
         await barrier.Reading.Task.WaitAsync(TimeSpan.FromSeconds(10));
         f.Context.PlayerReplayCounts.Add(new() { PlayerId = 1001, PublishedAtUtc = clock.Now, AsOfUtc = clock.Now });
@@ -207,19 +224,27 @@ public sealed partial class BuildsServiceTests
         if (period.HasEnd) await SeedPriorityMatch(f, 4, period.End);
         await f.Context.Database.ExecuteSqlRawAsync("DROP TABLE UpgradeImpactMonthlyTotals");
         await f.Context.Database.ExecuteSqlRawAsync("DROP TABLE UpgradeImpactMonths");
+        var barrier = new PairReadBarrier();
+        barrier.Resume.SetResult();
+        var service = WithBarrier(f, clock, barrier);
         var request = GeneralRequest(preset);
-        var result = await f.Service.GetUpgradePriorities(request);
+        var result = await service.GetUpgradePriorities(request);
         Assert.AreEqual(4, result.Snapshots);
-        Assert.AreSame(result, await f.Service.GetUpgradePriorities(request));
+        var firstReads = barrier.Reads;
+        AssertSameScores(result, await service.GetUpgradePriorities(request));
+        Assert.AreEqual(firstReads, barrier.Reads);
 
         var reverse = GeneralRequest(preset);
         (reverse.Builds.Interest, reverse.Builds.Versus) = (reverse.Builds.Versus, reverse.Builds.Interest);
-        Assert.AreNotSame(result, await f.Service.GetUpgradePriorities(reverse));
+        await service.GetUpgradePriorities(reverse);
+        Assert.IsTrue(barrier.Reads > firstReads);
         var different = GeneralRequest(preset);
         different.Builds.RatingType = RatingType.Standard;
-        Assert.AreEqual(0, (await f.Service.GetUpgradePriorities(different)).Snapshots);
+        Assert.AreEqual(0, (await service.GetUpgradePriorities(different)).Snapshots);
         clock.Now = clock.Now.AddSeconds(1);
-        Assert.AreNotSame(result, await f.Service.GetUpgradePriorities(request));
+        var beforeRollover = barrier.Reads;
+        await service.GetUpgradePriorities(request);
+        Assert.IsTrue(barrier.Reads > beforeRollover);
     }
 
     [TestMethod]
@@ -290,7 +315,7 @@ public sealed partial class BuildsServiceTests
         await using var f = await TestFixture.CreateAsync(clock);
         await SeedPriorityMatch(f, 1, clock.Current.AddDays(-1));
         var barrier = new PairReadBarrier();
-        var service = WithBarrier(f, clock, barrier, f.MemoryCache);
+        var service = WithBarrier(f, clock, barrier);
         await using var services = new ServiceCollection().AddScoped(_ => service).BuildServiceProvider();
         var scopes = services.GetRequiredService<IServiceScopeFactory>();
         using var job = new UpgradeImpactJob(scopes, PriorityFactory(f), NullLogger<UpgradeImpactJob>.Instance);

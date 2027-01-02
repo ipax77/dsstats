@@ -5,7 +5,6 @@ using dsstats.shared.Arcade;
 using dsstats.shared.Interfaces;
 using dsstats.shared.Upload;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System.Security.Cryptography;
@@ -38,7 +37,7 @@ public partial class ImportService(
     IRatingService ratingService,
     ILogger<ImportService> logger,
     ReplayMatchingOptions? matching = null,
-    IMemoryCache? memoryCache = null) : IImportService
+    ArcadeReplayCountCache? arcadeCounts = null) : IImportService
 {
     bool isInit;
     private Dictionary<ToonIdRec, PlayerInfo> toonIdPlayerIdDict = [];

@@ -1,34 +1,33 @@
 ﻿using dsstats.db;
 using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
 
 namespace dsstats.dbServices.Stats;
 
-public class WinrateStatsProvider(IDbContextFactory<DsstatsContext> contextFactory, IMemoryCache memoryCache) : StatsProviderBase<WinrateResponse>
+public class WinrateStatsProvider(IDbContextFactory<DsstatsContext> contextFactory, HybridCache cache) : StatsProviderBase<WinrateResponse>
 {
     public override StatsType StatsType => StatsType.Winrate;
 
     public override async Task<WinrateResponse> GetStatsAsync(StatsRequest request, CancellationToken token = default)
     {
+        request = request.Snapshot();
         var memKey = request.GetMemKey(StatsType);
 
-        return await memoryCache.GetOrCreateAsync(memKey, async entry =>
+        return await cache.GetOrCreateAsync(memKey, async ct =>
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(3);
-
             if (request.Comparison is not null)
             {
-                var comparisonData = await GetComparisonData(request, token);
+                var comparisonData = await GetComparisonData(request, ct);
                 return new WinrateResponse { ComparisonEnts = comparisonData };
             }
 
             var winrateData = request.Interest == Commander.None
-                ? await GetWinrateBaseData(request, token)
-                : await GetWinrateInterestData(request, token);
+                ? await GetWinrateBaseData(request, ct)
+                : await GetWinrateInterestData(request, ct);
 
             return new WinrateResponse { WinrateEnts = winrateData };
-        }) ?? new();
+        }, CachePolicies.Stats, cancellationToken: token);
     }
 
     private async Task<List<WinrateComparisonEnt>> GetComparisonData(StatsRequest request, CancellationToken token)
@@ -319,16 +318,16 @@ public class WinrateStatsProvider(IDbContextFactory<DsstatsContext> contextFacto
 
     public override async Task<WinrateResponse> GetUserStatsAsync(StatsRequest request, ToonIdDto toonId, CancellationToken token = default)
     {
-        var memKey = request.GetMemKey(StatsType) + $"|{toonId.Id}|{toonId.Realm}|{toonId.Region}";
+        request = request.Snapshot();
+        toonId = toonId with { };
+        var memKey = request.GetMemKey(StatsType, toonId);
 
-        return await memoryCache.GetOrCreateAsync(memKey, async entry =>
+        return await cache.GetOrCreateAsync(memKey, async ct =>
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(3);
-
-            var winrateData = await ProduceUserStatsAsync(request, toonId, token);
+            var winrateData = await ProduceUserStatsAsync(request, toonId, ct);
 
             return new WinrateResponse { WinrateEnts = winrateData };
-        }) ?? new();
+        }, CachePolicies.Stats, cancellationToken: token);
     }
 
     private async Task<List<WinrateEnt>> ProduceUserStatsAsync(StatsRequest request, ToonIdDto toonId, CancellationToken token = default)

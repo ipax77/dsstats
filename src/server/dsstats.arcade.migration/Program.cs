@@ -46,12 +46,16 @@ var host = Host.CreateDefaultBuilder(args)
 
         var serverVersion = new MySqlServerVersion(new Version(8, 4, 7));
 
-        services.AddDbContext<DsstatsContext>(opt =>
+        services.AddDbContextFactory<DsstatsContext>(opt =>
             opt.UseMySql(prodCs, serverVersion, o =>
             {
                 o.MigrationsAssembly("dsstats.migrations.mysql");
                 o.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery);
             }));
+
+        services.AddDbContextFactory<StagingDsstatsContext>(opt =>
+            opt.UseMySql(prodCs, serverVersion, o =>
+                o.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery)));
 
         services.AddSingleton<IImportService, ImportService>();
         services.AddSingleton<IRatingService, RatingService>();

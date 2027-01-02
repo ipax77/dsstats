@@ -1,38 +1,37 @@
 using dsstats.db;
 using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
 
 namespace dsstats.dbServices.Stats;
 
-public sealed class SynergyStatsProvider(IDbContextFactory<DsstatsContext> contextFactory, IMemoryCache memoryCache) : StatsProviderBase<SynergyResponse>
+public sealed class SynergyStatsProvider(IDbContextFactory<DsstatsContext> contextFactory, HybridCache cache) : StatsProviderBase<SynergyResponse>
 {
     public override StatsType StatsType => StatsType.Synergy;
 
     public override async Task<SynergyResponse> GetStatsAsync(StatsRequest request, CancellationToken token = default)
     {
-        var memKey = request.GetMemKeyWithoutInterest(StatsType);
+        request = request.Snapshot();
+        var memKey = request.GetMemKey(StatsType);
 
-        return await memoryCache.GetOrCreateAsync(memKey, async entry =>
+        return await cache.GetOrCreateAsync(memKey, async ct =>
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(3);
-
-            var ents = await GetSynergyDataAsync(request, token);
+            var ents = await GetSynergyDataAsync(request, ct);
             return new SynergyResponse { SynergyEnts = ents };
-        }) ?? new();
+        }, CachePolicies.Stats, cancellationToken: token);
     }
 
     public override async Task<SynergyResponse> GetUserStatsAsync(StatsRequest request, ToonIdDto toonId, CancellationToken token = default)
     {
-        var memKey = request.GetMemKeyWithoutInterest(StatsType) + $"|{toonId.Id}|{toonId.Realm}|{toonId.Region}";
+        request = request.Snapshot();
+        toonId = toonId with { };
+        var memKey = request.GetMemKey(StatsType, toonId);
 
-        return await memoryCache.GetOrCreateAsync(memKey, async entry =>
+        return await cache.GetOrCreateAsync(memKey, async ct =>
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(3);
-
-            var ents = await GetUserSynergyDataAsync(request, toonId, token);
+            var ents = await GetUserSynergyDataAsync(request, toonId, ct);
             return new SynergyResponse { SynergyEnts = ents };
-        }) ?? new();
+        }, CachePolicies.Stats, cancellationToken: token);
     }
 
     private async Task<List<SynergyEnt>> GetUserSynergyDataAsync(StatsRequest request, ToonIdDto toonId, CancellationToken token)

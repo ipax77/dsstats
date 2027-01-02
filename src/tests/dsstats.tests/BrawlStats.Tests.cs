@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -48,12 +47,120 @@ public sealed class BrawlStatsTests
     }
 
     [TestMethod]
+    public async Task ConcurrentMatrixMissesShareWorkOnlyWithinTheSameSnapshotAndKey()
+    {
+        var matrices = new BrawlMatrixCache();
+        var key = new string('a', 1500);
+        using var caller = new CancellationTokenSource();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var resume = new ManualResetEventSlim();
+        int calls = 0;
+        BrawlStatsResponse Calculate(CancellationToken ct)
+        {
+            Interlocked.Increment(ref calls);
+            started.TrySetResult();
+            if (!resume.Wait(TimeSpan.FromSeconds(10), ct)) throw new TimeoutException();
+            return new();
+        }
+
+        var first = matrices.GetAsync(key, Calculate, caller.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        try
+        {
+            var second = matrices.GetAsync(key, Calculate, default);
+            var third = matrices.GetAsync(key, Calculate, default);
+            caller.Cancel();
+            await Assert.ThrowsAsync<OperationCanceledException>(() => first.WaitAsync(TimeSpan.FromSeconds(5)));
+
+            var next = new BrawlMatrixCache();
+            var refreshed = await next.GetAsync(key, _ => new(), default)
+                .WaitAsync(TimeSpan.FromSeconds(5));
+            var other = await matrices.GetAsync("other", _ => new(), default)
+                .WaitAsync(TimeSpan.FromSeconds(5));
+            resume.Set();
+            var result = await second;
+            Assert.AreSame(result, await third);
+            Assert.AreSame(result, await matrices.GetAsync(key, Calculate, default));
+            Assert.AreNotSame(other, result);
+            Assert.AreNotSame(refreshed, result);
+            Assert.AreSame(refreshed, await next.GetAsync(key, Calculate, default));
+            Assert.AreEqual(1, calls);
+        }
+        finally
+        {
+            resume.Set();
+        }
+    }
+
+    [TestMethod]
+    public async Task CancelledAndFailedMatrixCalculationsCanBeRetried()
+    {
+        var matrices = new BrawlMatrixCache();
+        using var caller = new CancellationTokenSource();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = matrices.GetAsync("matrix", ct =>
+        {
+            started.SetResult();
+            try
+            {
+                if (!ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+                ct.ThrowIfCancellationRequested();
+                return new();
+            }
+            finally { stopped.SetResult(); }
+        }, caller.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        using var last = new CancellationTokenSource();
+        var joined = matrices.GetAsync("matrix", _ => throw new AssertFailedException(), last.Token);
+        caller.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => cancelled);
+        Assert.IsFalse(stopped.Task.IsCompleted);
+        last.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => joined);
+        await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
+            await matrices.GetAsync("matrix", _ => throw new InvalidOperationException(), default));
+        var retry = await matrices.GetAsync("matrix", _ => new(), default);
+        Assert.AreSame(retry, await matrices.GetAsync("matrix", _ => throw new AssertFailedException(), default));
+    }
+
+    [TestMethod]
+    public async Task MatrixCacheIsBoundedAndCancellationDoesNotReplaceTheSnapshot()
+    {
+        var counter = new QueryCount();
+        await using var fixture = await TestFixture.CreateAsync(counter);
+        await SeedReplayAsync(fixture.Context, 1, Date, GameMode.BrawlCommanders, ratingType: RatingType.Brawl);
+        counter.Reads = 0;
+        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
+        var requests = Enumerable.Range(1, 33).Select(i => Request($"Modifier{i}")).ToArray();
+        var responses = new List<BrawlStatsResponse>();
+        foreach (var request in requests)
+            responses.Add(await provider.GetStatsAsync(request));
+
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => provider.GetStatsAsync(requests[0], cancellation.Token));
+        int reused = 0;
+        for (int i = 0; i < requests.Length; i++)
+        {
+            var next = await provider.GetStatsAsync(requests[i]);
+            if (ReferenceEquals(next, responses[i])) reused++;
+            Assert.AreEqual(responses[i].AsOfUtc, next.AsOfUtc);
+        }
+        Assert.IsTrue(reused is > 0 and <= 32);
+        Assert.AreEqual(2, counter.Reads);
+    }
+
+    [TestMethod]
     public async Task SnapshotUsesTwoQueriesPerPopulatedBatchAndPicksUpEnrichmentOnRefresh()
     {
         var counter = new QueryCount();
         await using var fixture = await TestFixture.CreateAsync(counter);
+        using var caching = new TestCache(maximumPayloadBytes: 128);
         var db = fixture.Context;
-        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new BrawlStatsProvider(fixture.ContextFactory, caching.Cache);
         await SeedReplayAsync(db, 1, Date, GameMode.BrawlCommanders, ratingType: RatingType.Brawl);
         counter.Reads = 0;
         var first = await provider.GetStatsAsync(Request());
@@ -68,12 +175,13 @@ public sealed class BrawlStatsTests
         request.Brawl = new() { IncludeScheduled = false };
         Assert.AreEqual(0, (await provider.GetStatsAsync(request)).Coverage.Known);
         Assert.AreEqual(0, counter.Reads);
-        ((MemoryCache)fixture.MemoryCache).Clear();
+        await caching.Cache.RemoveAsync(BrawlStatsProvider.SnapshotKey);
         var refreshed = await provider.GetStatsAsync(Request());
         Assert.AreEqual(1, refreshed.Coverage.Decoded);
         Assert.AreEqual(4, refreshed.Coverage.Scheduled);
         Assert.AreEqual(1, refreshed.Columns.Single(c => c.Key == "Bastion").Games);
         Assert.AreEqual(2, counter.Reads);
+        caching.AssertNoCacheErrors();
     }
 
     [TestMethod]
@@ -82,7 +190,7 @@ public sealed class BrawlStatsTests
         await using var fixture = await TestFixture.CreateAsync();
         await SeedReplayAsync(fixture.Context, 1, Date, GameMode.BrawlCommanders, ratingType: RatingType.Brawl,
             team2: [Commander.Dehaka, Commander.Zagara, Commander.Zeratul]);
-        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
         var request = Request("Aura");
         var result = await provider.GetStatsAsync(request);
 
@@ -122,7 +230,7 @@ public sealed class BrawlStatsTests
         db.ReplayBrawlModifiers.Add(new() { ReplayId = 4, UnknownName = "FutureModifier" });
         await db.SaveChangesAsync();
 
-        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
         var service = new StatsService([provider]);
         var result = await service.GetStatsAsync<BrawlStatsResponse>(StatsType.Brawl, Request());
         Assert.AreEqual(4, result.Coverage.Total);
@@ -180,7 +288,7 @@ public sealed class BrawlStatsTests
         db.Replays.Local.Single(x => x.ReplayId == 3).RegionId = 2;
         await db.SaveChangesAsync();
 
-        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
         var request = Request("Aura");
         var matrix = await provider.GetStatsAsync(request);
         Assert.AreEqual(12, matrix.Coverage.Total);
@@ -276,7 +384,7 @@ public sealed class BrawlStatsTests
         await SeedReplayAsync(fixture.Context, 1, Date, GameMode.BrawlCommanders, ratingType: RatingType.Brawl);
         Add(fixture.Context, 1, BrawlModifier.Aura, BrawlModifier.Bastion, BrawlModifier.Aura);
         await fixture.Context.SaveChangesAsync();
-        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.MemoryCache);
+        var provider = new BrawlStatsProvider(fixture.ContextFactory, fixture.Caching.Cache);
         var controller = new StatsController(new StatsService([provider]), Mock.Of<IDashboardStatsService>());
         using var client = new HttpClient(new StatsHandler(controller)) { BaseAddress = new Uri("https://localhost/") };
         var factory = new Mock<IHttpClientFactory>();

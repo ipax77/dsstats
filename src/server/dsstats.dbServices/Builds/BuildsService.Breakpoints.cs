@@ -1,7 +1,10 @@
 using dsstats.db;
 using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using System.Collections.Frozen;
+using System.Collections.Immutable;
+using System.ComponentModel;
+using System.Text.Json.Serialization;
 
 namespace dsstats.dbServices.Builds;
 
@@ -39,28 +42,28 @@ public partial class BuildsService
             || builds.Breakpoint is < Breakpoint.Min5 or > Breakpoint.All)
             return new() { Exclusions = ["Invalid scenario or snapshot."] };
 
-        NormalizeRequest(builds);
+        builds = NormalizeRequest(builds);
+        request = request with { Builds = builds };
         var period = Data.GetTimePeriodInfo(builds.TimePeriod);
         await using var db = await contextFactory.CreateDbContextAsync(token);
         var balance = await ReadBalance(db, token);
         var sampleKey = $"paired_{builds.GetMemKey()}_{balance.Key}";
         var settings = thresholds ?? new BreakpointThresholds();
         var scenarioKey = $"{sampleKey}_{request.Direction}_{request.EnemyLevel}_{PilotBalance.Hash(settings)}";
-        return await memoryCache.GetOrCreateAsync(scenarioKey, async entry =>
+        return await cache.GetOrCreateAsync(scenarioKey, async ct =>
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(3);
-            var sample = await memoryCache.GetOrCreateAsync(sampleKey, async sampleEntry =>
+            var sample = await cache.GetOrCreateAsync(sampleKey, async sampleToken =>
             {
-                sampleEntry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(24);
-                return await LoadSample(db, builds, period, token);
-            });
-            token.ThrowIfCancellationRequested();
-            return PilotMatchups.Calculate(request, period, sample!, balance.Data, balance.Revision,
+                await using var context = await contextFactory.CreateDbContextAsync(sampleToken);
+                return await LoadSample(context, builds, period, sampleToken);
+            }, CachePolicies.LocalDaily, cancellationToken: ct);
+            ct.ThrowIfCancellationRequested();
+            return PilotMatchups.Calculate(request, period, sample, balance.Data, balance.Revision,
                 Publication.VerifiedCosts, settings);
-        }) ?? new();
+        }, CachePolicies.Stats, cancellationToken: token);
     }
 
-    private static async Task<PairedSample> LoadSample(DsstatsContext db, BuildsRequest request,
+    private static async Task<PairedSampleSnapshot> LoadSample(DsstatsContext db, BuildsRequest request,
         TimePeriodInfo period, CancellationToken token)
     {
         int cutoff = GetBreakpointSeconds(request.Breakpoint);
@@ -89,7 +92,7 @@ public partial class BuildsService
                     : enemy.Upgrades.Any(u => u.Gameloop <= cutoff && u.Upgrade!.Name == reactor)
             }).Distinct().ToListAsync(token);
 
-        var sample = new PairedSample();
+        var sample = new PairedSampleBuilder();
         foreach (var batch in pairs.Chunk(400))
         {
             var ids = batch.SelectMany(p => new[] { p.Own, p.Enemy }).ToArray();
@@ -122,22 +125,38 @@ public partial class BuildsService
                 }
             }
         }
-        return sample;
+        return sample.Snapshot();
     }
 }
 
-internal sealed class PairExposure
+internal sealed class PairedSampleBuilder
 {
-    public int Count;
-    public int Reactor;
-    public HashSet<int> Replays { get; } = [];
-}
+    internal sealed class PairExposure
+    {
+        public int Count;
+        public int Reactor;
+        public HashSet<int> Replays { get; } = [];
+    }
 
-internal sealed class PairedSample
-{
     public int Count;
     public HashSet<int> Replays { get; } = [];
     public Dictionary<string, long> Own { get; } = [];
     public Dictionary<string, long> Enemy { get; } = [];
     public Dictionary<(string Own, string Enemy), PairExposure> Pairs { get; } = [];
+
+    // Keep insertion order for the public matchup list. Replay IDs are already distinct.
+    public PairedSampleSnapshot Snapshot() => new(Count, [.. Replays],
+        Own.ToFrozenDictionary(StringComparer.Ordinal), Enemy.ToFrozenDictionary(StringComparer.Ordinal),
+        Pairs.Select(p => new ExposureRow(p.Key.Own, p.Key.Enemy, p.Value.Count,
+            p.Value.Reactor, [.. p.Value.Replays])).ToImmutableArray());
 }
+
+internal readonly record struct ExposureRow(string Own, string Enemy, int Count, int Reactor, ImmutableArray<int> Replays);
+
+// LocalDaily shares the snapshot by reference. Keep only the count in the sizing payload.
+[ImmutableObject(true)]
+internal sealed record PairedSampleSnapshot(int Count,
+    [property: JsonIgnore] ImmutableArray<int> Replays,
+    [property: JsonIgnore] FrozenDictionary<string, long> Own,
+    [property: JsonIgnore] FrozenDictionary<string, long> Enemy,
+    [property: JsonIgnore] ImmutableArray<ExposureRow> Pairs);

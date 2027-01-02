@@ -46,10 +46,10 @@ public record DsUnitListDto
 
 public sealed record DsUnitLifeCostDto
 {
-    public string Name { get; set; } = string.Empty;
-    public Commander Commander { get; set; }
-    public int Cost { get; set; }
-    public int Life { get; set; }
+    public string Name { get; init; } = string.Empty;
+    public Commander Commander { get; init; }
+    public int Cost { get; init; }
+    public int Life { get; init; }
 }
 
 public record DsAbilityDto

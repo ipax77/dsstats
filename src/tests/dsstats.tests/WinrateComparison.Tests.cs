@@ -3,7 +3,6 @@ using dsstats.dbServices.Stats;
 using dsstats.shared;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace dsstats.tests;
 
@@ -229,18 +228,18 @@ public sealed class WinrateComparisonTests
     private sealed class TestFixture : IAsyncDisposable
     {
         private readonly SqliteConnection connection;
-        private readonly IMemoryCache cache;
+        private readonly TestCache cache;
 
         private TestFixture(
             SqliteConnection connection,
             DsstatsContext context,
             DbContextOptions<DsstatsContext> options,
-            IMemoryCache cache)
+            TestCache cache)
         {
             this.connection = connection;
             this.cache = cache;
             Context = context;
-            Provider = new WinrateStatsProvider(new TestDbContextFactory<DsstatsContext>(options), cache);
+            Provider = new WinrateStatsProvider(new TestDbContextFactory<DsstatsContext>(options), cache.Cache);
         }
 
         public DsstatsContext Context { get; }
@@ -253,7 +252,7 @@ public sealed class WinrateComparisonTests
             var options = new DbContextOptionsBuilder<DsstatsContext>().UseSqlite(connection).Options;
             var context = new DsstatsContext(options);
             await context.Database.EnsureCreatedAsync();
-            var cache = new MemoryCache(new MemoryCacheOptions());
+            var cache = new TestCache();
             return new TestFixture(connection, context, options, cache);
         }
 

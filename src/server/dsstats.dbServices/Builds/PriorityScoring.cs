@@ -190,7 +190,7 @@ internal sealed class PriorityScoring(PriorityRoster own, PriorityRoster enemy)
 
     private bool Collect(VolleyStatistics totals, int line, Force attackers, Force targets, bool incoming,
         ReadOnlySpan<AttackResult> before, ReadOnlySpan<AttackResult> after, double pointsPerRate, int frequency,
-        Dictionary<(ArmyUnit Own, ArmyUnit Enemy), int>? observed)
+        IReadOnlyDictionary<(ArmyUnit Own, ArmyUnit Enemy), int>? observed)
     {
         // Same slot order as Rate. Composition scores average armies, but only
         // real opposing pairs contribute to the explanation of that estimate.
@@ -232,7 +232,7 @@ internal sealed class PriorityScoring(PriorityRoster own, PriorityRoster enemy)
 
     public void Score(PriorityScores scores, Dictionary<ArmyUnit, double> ourCounts,
         Dictionary<ArmyUnit, double> theirCounts, char[] ours, char[] theirs, int frequency = 1,
-        Dictionary<(ArmyUnit Own, ArmyUnit Enemy), int>? observed = null)
+        IReadOnlyDictionary<(ArmyUnit Own, ArmyUnit Enemy), int>? observed = null)
     {
         scores.Samples += frequency;
         if (own.Commander > Commander.Zerg || enemy.Commander > Commander.Zerg)

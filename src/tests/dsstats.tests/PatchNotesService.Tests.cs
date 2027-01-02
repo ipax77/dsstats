@@ -5,7 +5,6 @@ using dsstats.shared;
 using dsstats.shared.PatchNotes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace dsstats.tests;
 
@@ -108,12 +107,12 @@ public sealed class PatchNotesServiceTests
     {
         private readonly SqliteConnection connection;
         private readonly DsstatsContext context;
-        private readonly IMemoryCache cache;
+        private readonly TestCache cache;
 
         private TestFixture(
             SqliteConnection connection,
             DsstatsContext context,
-            IMemoryCache cache,
+            TestCache cache,
             PatchNotesService service)
         {
             this.connection = connection;
@@ -146,8 +145,8 @@ public sealed class PatchNotesServiceTests
                 new DsUnit { Name = "Marine", Commander = Commander.Raynor });
             await context.SaveChangesAsync();
 
-            var cache = new MemoryCache(new MemoryCacheOptions());
-            var service = new PatchNotesService(new TestDbContextFactory<DsstatsContext>(options), cache);
+            var cache = new TestCache();
+            var service = new PatchNotesService(new TestDbContextFactory<DsstatsContext>(options), cache.Cache);
             return new TestFixture(connection, context, cache, service);
         }
 

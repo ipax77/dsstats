@@ -18,7 +18,6 @@ builder.Services.Configure<DsstatsConfig>(
 
 var servicePaths = DsstatsServicePaths.Initialize();
 var sqliteConnectionString = $"Data Source={servicePaths.DatabasePath}";
-builder.Services.AddDbContext<DsstatsContext>(ConfigureDsstatsContext);
 builder.Services.AddDbContextFactory<DsstatsContext>(ConfigureDsstatsContext);
 
 var dsstats = builder.Configuration.GetSection("DsstatsConfig").Get<DsstatsConfig>();
@@ -42,7 +41,7 @@ builder.Services.AddHttpClient("update")
     });
 
 builder.Services.AddSingleton<IImportService, ImportService>();
-builder.Services.AddScoped<IRatingService, RatingsService>();
+builder.Services.AddSingleton<IRatingService, RatingsService>();
 builder.Services.AddSingleton<DsstatsService>();
 builder.Services.AddOptions();
 builder.Services.AddHostedService<Worker>();

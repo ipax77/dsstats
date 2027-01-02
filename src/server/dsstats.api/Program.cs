@@ -154,7 +154,8 @@ if (builder.Environment.IsProduction())
 }
 
 builder.Services.AddSignalR();
-builder.Services.AddMemoryCache();
+builder.Services.AddHybridCache();
+builder.Services.AddSingleton<ArcadeReplayCountCache>();
 builder.Services.AddSC2ArcadeCrawler();
 
 var inHouseAuthOptions = builder.Configuration.GetSection(InHouseAuthOptions.SectionName).Get<InHouseAuthOptions>() ?? new();
@@ -220,11 +221,13 @@ builder.Services.AddScoped<IReplayRepository, ReplayRepository>();
 builder.Services.AddScoped<IPlayerService, PlayerService>();
 builder.Services.AddScoped<IPlayerProfileService, PlayerService>();
 builder.Services.AddScoped<TransitionService>();
+builder.Services.AddSingleton<InHouseChallengeStore>();
 builder.Services.AddScoped<IInHouseAuthService, InHouseAuthService>();
 
 builder.Services.AddStats();
 builder.Services.AddSingleton(builder.Configuration.GetSection("UpgradeBreakpoints:Thresholds")
     .Get<dsstats.shared.BreakpointThresholds>() ?? new dsstats.shared.BreakpointThresholds());
+builder.Services.AddSingleton<UpgradeBalanceStore>();
 builder.Services.AddScoped<BuildsService>();
 builder.Services.AddScoped<IBuildsService>(sp => sp.GetRequiredService<BuildsService>());
 builder.Services.AddScoped<IUnitLifeCostService, UnitLifeCostService>();

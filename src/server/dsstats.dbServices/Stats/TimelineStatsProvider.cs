@@ -1,41 +1,54 @@
 using dsstats.db;
 using dsstats.shared;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
+using System.Collections.Immutable;
+using System.ComponentModel;
 
 namespace dsstats.dbServices.Stats;
 
-public sealed class TimelineStatsProvider(IDbContextFactory<DsstatsContext> contextFactory, IMemoryCache memoryCache) : StatsProviderBase<TimelineResponse>
+public sealed class TimelineStatsProvider(IDbContextFactory<DsstatsContext> contextFactory, HybridCache cache) : StatsProviderBase<TimelineResponse>
 {
     public override StatsType StatsType => StatsType.Timeline;
 
-    public override async Task<TimelineResponse> GetStatsAsync(StatsRequest request, CancellationToken token = default)
+    public override Task<TimelineResponse> GetStatsAsync(StatsRequest request, CancellationToken token = default)
+        => GetTimeline(request.Snapshot(), null, token);
+
+    public override Task<TimelineResponse> GetUserStatsAsync(StatsRequest request, ToonIdDto toonId, CancellationToken token = default)
+        => GetTimeline(request.Snapshot(), toonId with { }, token);
+
+    // Share immutable steps locally. Each caller still owns both mutable list layers.
+    private sealed record Series(Commander Commander, ImmutableArray<TimelineStep> Steps);
+    [ImmutableObject(true)]
+    private sealed record Timeline(ImmutableArray<Series> Series);
+
+    private async Task<TimelineResponse> GetTimeline(StatsRequest request, ToonIdDto? player, CancellationToken token)
     {
-        var memKey = request.GetMemKeyWithoutInterest(StatsType);
-
-        return await memoryCache.GetOrCreateAsync(memKey, async entry =>
+        var timeline = await cache.GetOrCreateAsync(request.GetMemKey(StatsType, player), async ct =>
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(3);
+            var rows = player == null
+                ? await GetTimelineDataAsync(request, ct)
+                : await GetUserTimelineDataAsync(request, player, ct);
+            return new Timeline(rows.GroupBy(e => e.Commander)
+                .Select(g => new Series(g.Key, g.OrderBy(e => e.BucketStart).Select(e => new TimelineStep
+                {
+                    BucketStart = e.BucketStart,
+                    Count = e.Count,
+                    Wins = e.Wins,
+                    AvgGain = e.AvgGain
+                }).ToImmutableArray())).ToImmutableArray());
+        }, CachePolicies.Stats, cancellationToken: token);
 
-            var ents = await GetTimelineDataAsync(request, token);
-            return new TimelineResponse { TimelineEnts = ents };
-        }) ?? new();
+        return new TimelineResponse
+        {
+            TimelineEnts = timeline.Series.Select(s => new TimelineEnt
+            {
+                Commander = s.Commander, Steps = [.. s.Steps]
+            }).ToList()
+        };
     }
 
-    public override async Task<TimelineResponse> GetUserStatsAsync(StatsRequest request, ToonIdDto toonId, CancellationToken token = default)
-    {
-        var memKey = request.GetMemKeyWithoutInterest(StatsType) + $"|{toonId.Id}|{toonId.Realm}|{toonId.Region}";
-
-        return await memoryCache.GetOrCreateAsync(memKey, async entry =>
-        {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(3);
-
-            var ents = await GetUserTimelineDataAsync(request, toonId, token);
-            return new TimelineResponse { TimelineEnts = ents };
-        }) ?? new();
-    }
-
-    private async Task<List<TimelineEnt>> GetUserTimelineDataAsync(StatsRequest request, ToonIdDto toonId, CancellationToken token)
+    private async Task<List<TimelineDbEnt>> GetUserTimelineDataAsync(StatsRequest request, ToonIdDto toonId, CancellationToken token)
     {
         await using var context = await contextFactory.CreateDbContextAsync(token);
         var f = StatsFilterResolver.Resolve(request);
@@ -102,27 +115,10 @@ public sealed class TimelineStatsProvider(IDbContextFactory<DsstatsContext> cont
                 Math.Round(g.Average(x => x.rpr.RatingDelta), 2)
             );
 
-        var dbEnts = await query.ToListAsync(token);
-
-        var timelineEnts = dbEnts
-            .GroupBy(e => e.Commander)
-            .Select(g => new TimelineEnt
-            {
-                Commander = g.Key,
-                Steps = g.Select(e => new TimelineStep
-                {
-                    BucketStart = e.BucketStart,
-                    Count = e.Count,
-                    Wins = e.Wins,
-                    AvgGain = e.AvgGain
-                }).OrderBy(s => s.BucketStart).ToList()
-            })
-            .ToList();
-
-        return timelineEnts;
+        return await query.ToListAsync(token);
     }
 
-    private async Task<List<TimelineEnt>> GetTimelineDataAsync(StatsRequest request, CancellationToken token)
+    private async Task<List<TimelineDbEnt>> GetTimelineDataAsync(StatsRequest request, CancellationToken token)
     {
         await using var context = await contextFactory.CreateDbContextAsync(token);
         var f = StatsFilterResolver.Resolve(request);
@@ -181,24 +177,7 @@ public sealed class TimelineStatsProvider(IDbContextFactory<DsstatsContext> cont
                 Math.Round(g.Average(x => x.rpr.RatingDelta), 2)
             );
 
-        var dbEnts = await query.ToListAsync(token);
-
-        var timelineEnts = dbEnts
-            .GroupBy(e => e.Commander)
-            .Select(g => new TimelineEnt
-            {
-                Commander = g.Key,
-                Steps = g.Select(e => new TimelineStep
-                {
-                    BucketStart = e.BucketStart,
-                    Count = e.Count,
-                    Wins = e.Wins,
-                    AvgGain = e.AvgGain
-                }).OrderBy(s => s.BucketStart).ToList()
-            })
-            .ToList();
-
-        return timelineEnts;
+        return await query.ToListAsync(token);
     }
 }
 

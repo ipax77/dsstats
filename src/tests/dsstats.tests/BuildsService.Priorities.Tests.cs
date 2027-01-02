@@ -18,6 +18,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using System.Collections.Frozen;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -137,7 +138,10 @@ public sealed partial class BuildsServiceTests
         // The average armies contain all four pairings. Only two were observed.
         var modeled = new PriorityScores();
         scoring.Score(modeled, army, army, left, right.ToCharArray(), 5,
-            new() { [(first, second)] = 2, [(second, first)] = 3 });
+            new Dictionary<(ArmyUnit, ArmyUnit), int>
+            {
+                [(first, second)] = 2, [(second, first)] = 3
+            }.ToFrozenDictionary());
         Assert.IsFalse(Step(modeled).Changes.Any(c => c.Attacker == "Adept" && c.Target == "Marine"));
         Assert.IsFalse(Step(modeled).Contributions.Any(c => c.Attacker == "Adept" && c.Target == "Marine"));
         Assert.IsTrue(Step(modeled).Changes.All(c => c.Comparable is 2 or 3));
@@ -376,7 +380,7 @@ public sealed partial class BuildsServiceTests
             .UseSqlite(f.Connection, o => o.MigrationsAssembly("dsstats.migrations.sqlite"))
             .ConfigureWarnings(w => w.Throw(CoreEventId.FirstWithoutOrderByAndFilterWarning)).Options;
         var service = new BuildsService(new TestDbContextFactory<DsstatsContext>(options),
-            f.MemoryCache, f.UnitLifeCostService);
+            f.Caching.Cache, f.Caching.Balances, f.UnitLifeCostService);
         if (priorities)
         {
             Assert.AreEqual(2, (await service.GetUpgradePriorities(new(PriorityBuilds()))).Snapshots);
@@ -434,6 +438,51 @@ public sealed partial class BuildsServiceTests
     }
 
     [TestMethod]
+    public async Task GeneralPrioritiesIsolateColdAndWarmResultsUntilExpiry()
+    {
+        var clock = new ImpactClock();
+        var start = clock.Now;
+        await using var f = await TestFixture.CreateAsync(clock, maximumPayloadBytes: 128);
+        await SeedPriorityMatch(f, 1, clock.Now.AddDays(-1));
+        var request = GeneralRequest(TimePeriod.Last90Days);
+        var result = await f.Service.GetUpgradePriorities(request);
+        var expected = JsonSerializer.Serialize(result);
+        Assert.AreEqual(2, result.Snapshots);
+
+        // Corrupt the cold response and the first hit. The next hit must still
+        // match every original field, including the time of the first calculation.
+        foreach (var minute in new[] { 1, 14 })
+        {
+            var ranking = result.Rankings.Single(r => r.Name == "Infantry Weapons");
+            var level = ranking.Levels[0];
+            var change = level.Changes.First();
+            Assert.IsNotEmpty(change.Conditions.First().AttackerResearch);
+            foreach (var condition in change.Conditions)
+            {
+                Array.Clear(condition.AttackerResearch);
+                Array.Clear(condition.TargetResearch);
+            }
+            Array.Clear(change.Conditions);
+            Array.Clear(level.Changes);
+            Array.Clear(level.Contributions);
+            Array.Clear(ranking.Levels);
+            Array.Clear(ranking.Contributions);
+            Array.Clear(result.Rankings);
+            Array.Clear(result.Warnings);
+
+            clock.Now = start.AddMinutes(minute);
+            result = await f.Service.GetUpgradePriorities(request);
+            Assert.AreEqual(expected, JsonSerializer.Serialize(result));
+        }
+
+        clock.Now = start.AddMinutes(15);
+        var refreshed = await f.Service.GetUpgradePriorities(request);
+        Assert.AreEqual(clock.Now, refreshed.UpdatedUtc);
+        AssertSameScores(result, refreshed);
+        f.Caching.AssertNoCacheErrors();
+    }
+
+    [TestMethod]
     public async Task GeneralCombinesWeightedMonthsAndLiveGapsWithoutDoubleCounting()
     {
         var clock = new ImpactClock();
@@ -453,15 +502,17 @@ public sealed partial class BuildsServiceTests
         Assert.AreEqual(0, await f.Service.RefreshUpgradePriorities(default));
         Assert.IsFalse(await f.Context.UpgradeImpactMonthlyTotals.AnyAsync(t => t.Month == date.AddMonths(1)));
         Assert.IsFalse(await f.Context.UpgradeImpactMonths.AnyAsync(m => m.Month == clock.Current));
+        clock.Now = clock.Now.AddSeconds(1);
         var stored = await f.Service.GetUpgradePriorities(request);
-        Assert.AreNotSame(direct, stored);
-        Assert.AreSame(stored, await f.Service.GetUpgradePriorities(request));
+        Assert.AreNotEqual(direct.UpdatedUtc, stored.UpdatedUtc);
+        clock.Now = clock.Now.AddSeconds(1);
+        Assert.AreEqual(stored.UpdatedUtc, (await f.Service.GetUpgradePriorities(request)).UpdatedUtc);
         AssertSameScores(direct, stored);
 
         await f.Context.UpgradeImpactMonths.Where(m => m.Month != date.AddMonths(1))
             .ExecuteUpdateAsync(set => set.SetProperty(m => m.Revision, "old"));
         var fallback = await f.Service.GetUpgradePriorities(request);
-        Assert.AreNotSame(stored, fallback);
+        Assert.AreNotEqual(stored.UpdatedUtc, fallback.UpdatedUtc);
         AssertSameScores(direct, fallback);
         Assert.AreEqual(2, await f.Service.RefreshUpgradePriorities(default));
         await SeedPriorityMatch(f, 6, date);
@@ -617,6 +668,30 @@ public sealed partial class BuildsServiceTests
     }
 
     [TestMethod]
+    public async Task DistributionOverridesShareObservationsUntilThreeHourExpiry()
+    {
+        var clock = new ImpactClock { Now = DateTime.UtcNow.Date.AddHours(8) };
+        await using var f = await TestFixture.CreateAsync(clock, maximumPayloadBytes: 128);
+        await SeedPriorityMatch(f, 1, clock.Now.AddDays(-1));
+        var builds = PriorityBuilds();
+        builds.ToRating = Data.MaxBuildRating;
+        var request = new UpgradePriorityRequest(builds, true);
+        var original = await f.Service.GetUpgradePriorities(request);
+        Assert.AreEqual(1, original.Snapshots);
+
+        await SeedPriorityMatch(f, 2, clock.Now.AddDays(-1));
+        clock.Now = clock.Now.AddHours(2);
+        var changed = await f.Service.GetUpgradePriorities(request with { Enemy = new() { ["Ground Armor"] = 2 } });
+        Assert.AreEqual(1, changed.Snapshots);
+        Assert.AreEqual(original.UpdatedUtc, changed.UpdatedUtc);
+        AssertSameScores(original, await f.Service.GetUpgradePriorities(request));
+
+        clock.Now = clock.Now.AddHours(1);
+        Assert.AreEqual(2, (await f.Service.GetUpgradePriorities(request)).Snapshots);
+        f.Caching.AssertNoCacheErrors();
+    }
+
+    [TestMethod]
     public async Task PrioritiesDistributionOverridesReuseTheSamePairedSampleAndRoundTrip()
     {
         await using var f = await TestFixture.CreateAsync();
@@ -625,6 +700,9 @@ public sealed partial class BuildsServiceTests
         var request = new UpgradePriorityRequest(PriorityBuilds(), true);
         var response = await f.Service.GetUpgradePriorities(request);
         Assert.AreEqual(1, response.Snapshots);
+        var warm = await f.Service.GetUpgradePriorities(request);
+        AssertSameScores(response, warm);
+        Assert.AreEqual(response.UpdatedUtc, warm.UpdatedUtc);
         double Gain(UpgradePriorityResult r) => r.Rankings.Single(x => x.Name == "Infantry Weapons").Percent;
         Assert.AreEqual(100 * (15d / 13 - 1), Gain(response), 1e-8);
         var controller = new BuildsController(f.Service, f.UnitLifeCostService);

@@ -2,87 +2,25 @@ using dsstats.db;
 using dsstats.shared;
 using dsstats.shared.UpgradeImpact;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
-using System.Collections.Concurrent;
+using System.Collections.Frozen;
+using System.Collections.Immutable;
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 
 namespace dsstats.dbServices.Builds;
 
 public partial class BuildsService
 {
-    private sealed class Balance(List<ImpactUnit> units, string revision)
-    {
-        public string Revision { get; } = revision;
-        public Dictionary<Commander, PriorityRoster> Rosters { get; } = units.GroupBy(u => u.Commander)
-            .ToDictionary(g => g.Key, g => new PriorityRoster(g.ToArray()));
-        private readonly ConcurrentDictionary<(Commander, Commander), Lazy<PriorityScoring>> matchups = new();
-
-        public readonly ConcurrentDictionary<(Commander, Commander, RatingType, TimePeriod), SemaphoreSlim> Reads = new();
-        private long liveVersion;
-        public long LiveVersion => Interlocked.Read(ref liveVersion);
-        public void InvalidateLiveResults() => Interlocked.Increment(ref liveVersion);
-
-        public PriorityScoring Matchup(Commander own, Commander enemy) =>
-            matchups.GetOrAdd((own, enemy), key => new(() =>
-            {
-                var scoring = new PriorityScoring(Rosters[key.Item1], Rosters[key.Item2]);
-                scoring.Precompute();
-                return scoring;
-            })).Value;
-    }
-
-    // Cold requests from different scopes must get the same scoring tables and
-    // per-matchup gates. IMemoryCache.GetOrCreateAsync can run factories in parallel.
-    private static readonly ConditionalWeakTable<IMemoryCache, SemaphoreSlim> BalanceLocks = new();
-
-    private async Task<Balance> GetBalance(DsstatsContext db, CancellationToken token, bool refresh = false)
-    {
-        const string key = "builds-priority-balance";
-        bool IsCurrent(Balance value) => !refresh &&
-            memoryCache.Get<string>(key + "_checked") == value.Revision;
-        if (memoryCache.Get<Balance>(key) is { } cached && IsCurrent(cached)) return cached;
-
-        var gate = BalanceLocks.GetValue(memoryCache, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync(token);
-        try
-        {
-            var balance = memoryCache.Get<Balance>(key);
-            if (balance != null && IsCurrent(balance)) return balance;
-            return await LoadBalance(db, key, balance, token);
-        }
-        finally
-        {
-            gate.Release();
-        }
-    }
-
-    private async Task<Balance> LoadBalance(DsstatsContext db, string key, Balance? balance, CancellationToken token)
-    {
-        var units = await ReadRosters(db.DsUnits, token);
-        // Bump Rules when scoring, replay mappings or unit normalization change.
-        var revision = PilotBalance.Hash(new
-        {
-            Rules = 4, Units = units,
-            Research = units.GroupBy(u => u.Commander).Select(g => ImpactResearch.Available(g.ToList()))
-        });
-        if (balance?.Revision != revision)
-        {
-            balance = new Balance(units, revision);
-            memoryCache.Set(key, balance, new MemoryCacheEntryOptions { SlidingExpiration = TimeSpan.FromHours(24) });
-        }
-        memoryCache.Set(key + "_checked", revision, TimeSpan.FromMinutes(15));
-        return balance;
-    }
-
     public async Task<UpgradePriorityResult> GetUpgradePriorities(UpgradePriorityRequest request,
         CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
         if (!request.IsValid()) return new() { Warnings = ["Choose a specific matchup and a valid snapshot."] };
-        var builds = request.Builds;
-        NormalizeRequest(builds);
+        var builds = NormalizeRequest(request.Builds);
+        request = request with { Builds = builds, Own = new(request.Own), Enemy = new(request.Enemy) };
         await using var db = await contextFactory.CreateDbContextAsync(token);
-        var balance = await GetBalance(db, token);
+        var balance = await balances.GetAsync(db, token);
         if (!balance.Rosters.TryGetValue(builds.Interest, out var own) ||
             !balance.Rosters.TryGetValue(builds.Versus, out var enemy))
             return new() { Warnings = ["Combat data is unavailable for this matchup."] };
@@ -92,16 +30,17 @@ public partial class BuildsService
         if (!request.Distribution)
             return await General(db, builds, period, now, balance, token);
 
-        var sample = await memoryCache.GetOrCreateAsync($"distribution_{balance.Revision}_{builds.GetMemKey()}", async entry =>
+        var key = $"distribution_{balance.Revision}_{builds.GetMemKey()}";
+        var sample = await cache.GetOrCreateAsync(key, async ct =>
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(3);
+            await using var context = await contextFactory.CreateDbContextAsync(ct);
             var distribution = new Distribution();
-            var ratings = MatchingRatings(builds, period, db);
-            await foreach (var pair in Pairs(db, ratings, builds.Breakpoint, balance, token))
+            var ratings = MatchingRatings(builds, period, context);
+            await foreach (var pair in Pairs(context, ratings, builds.Breakpoint, balance, ct))
                 distribution.Add(pair);
-            return distribution;
-        });
-        return sample!.Calculate(balance.Matchup(builds.Interest, builds.Versus), own, enemy, request, token);
+            return distribution.Snapshot();
+        }, CachePolicies.LocalStats, cancellationToken: token);
+        return sample.Calculate(balance.Matchup(builds.Interest, builds.Versus), own, enemy, request, token);
     }
 
     private sealed class Distribution
@@ -131,20 +70,41 @@ public partial class BuildsService
             warnings.UnionWith(pair.Warnings);
         }
 
+        public DistributionSnapshot Snapshot() => new(
+            ours.Select(x => new UnitTotal(x.Key, x.Value)).ToImmutableArray(),
+            theirs.Select(x => new UnitTotal(x.Key, x.Value)).ToImmutableArray(),
+            frequencies.Select(x => new LevelFrequency(x.Key.Own, x.Key.Enemy, x.Value.Count,
+                x.Value.Pairs.ToFrozenDictionary())).ToImmutableArray(),
+            [.. warnings], loaded, count);
+    }
+
+    private sealed record UnitTotal(ArmyUnit Unit, double Total);
+    private sealed record LevelFrequency(string Own, string Enemy, int Count,
+        FrozenDictionary<(ArmyUnit Own, ArmyUnit Enemy), int> Pairs);
+
+    // LocalStats shares the frozen lookups directly. Only size the timestamp and count.
+    [ImmutableObject(true)]
+    private sealed record DistributionSnapshot(
+        [property: JsonIgnore] ImmutableArray<UnitTotal> Ours,
+        [property: JsonIgnore] ImmutableArray<UnitTotal> Theirs,
+        [property: JsonIgnore] ImmutableArray<LevelFrequency> Frequencies,
+        [property: JsonIgnore] ImmutableArray<string> Warnings,
+        DateTime Loaded, int Count)
+    {
         public UpgradePriorityResult Calculate(PriorityScoring model, PriorityRoster own, PriorityRoster enemy,
             UpgradePriorityRequest request, CancellationToken token)
         {
             var scores = new PriorityScores();
-            scores.Warnings.UnionWith(warnings);
-            var a = ours.ToDictionary(x => x.Key, x => x.Value / count);
-            var b = theirs.ToDictionary(x => x.Key, x => x.Value / count);
-            foreach (var (levels, observed) in frequencies)
+            scores.Warnings.UnionWith(Warnings);
+            var a = Ours.ToDictionary(x => x.Unit, x => x.Total / Count);
+            var b = Theirs.ToDictionary(x => x.Unit, x => x.Total / Count);
+            foreach (var observed in Frequencies)
             {
                 token.ThrowIfCancellationRequested();
-                model.Score(scores, a, b, own.Apply(levels.Own, request.Own),
-                    enemy.Apply(levels.Enemy, request.Enemy), observed.Count, observed.Pairs);
+                model.Score(scores, a, b, own.Apply(observed.Own, request.Own),
+                    enemy.Apply(observed.Enemy, request.Enemy), observed.Count, observed.Pairs);
             }
-            return scores.Result(loaded, own, enemy, composition: true);
+            return scores.Result(Loaded, own, enemy, composition: true);
         }
     }
 
